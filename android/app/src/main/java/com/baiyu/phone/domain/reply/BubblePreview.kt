@@ -9,6 +9,7 @@ object BubblePreview {
         MessageType.STICKER -> "[表情]"
         MessageType.IMAGE -> "[图片]"
         MessageType.TRANSFER -> "[转账]"
+        MessageType.RED_PACKET -> "[红包]"
         else -> content
     }
 

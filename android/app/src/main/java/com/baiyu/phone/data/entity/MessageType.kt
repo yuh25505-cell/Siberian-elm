@@ -10,8 +10,14 @@ object MessageType {
     const val PAT = "pat_message"
     const val NARRATIVE = "narrative"
 
-    /** 系统提示（比如“你创建了群聊…”），显示在聊天中间，不发给AI。 */
+    /** 系统提示（比如“你创建了群聊…”“某某领取了红包”），显示在聊天中间；补充内容里有字的话是给AI看的提示。 */
     const val SYSTEM = "system_notice"
+
+    /** 只给AI看的隐藏提示（比如“用户领取了红包”），不显示在聊天里，内容就是提示原文。 */
+    const val HINT = "hidden_hint"
+
+    /** 群聊红包。content 是祝福语，extra 里是红包的全部信息（见 RedPacketCodec）。 */
+    const val RED_PACKET = "red_packet"
 
     /** 转账卡片。content 是备注，extra 里是金额、状态、是否退款（见 TransferCodec）。 */
     const val TRANSFER = "transfer"

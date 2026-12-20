@@ -10,7 +10,8 @@ import org.json.JSONObject
  * 2. 不行就当数组解析，再不行就把里面所有独立的 {...} 都捞出来
  * 3. 都不行，整段当一条文字
  * 收款/拒收转账的指令不变成气泡，单独收进 actions。
- * 群聊（group = true）：每条指令里的 name 是发言的成员本名，记进气泡的 name。
+ * 群聊（group = true）：每条指令里的 name 是发言的成员本名，记进气泡的 name；
+ * 发红包变成红包气泡，抢红包（open_red_packet）不变成气泡，单独收进 opens。
  */
 object ReplyParser {
 
@@ -35,6 +36,7 @@ object ReplyParser {
         if (items.isNullOrEmpty() && inner == null) items = legacy(raw)
 
         val actions = ArrayList<TransferAction>()
+        val opens = ArrayList<PacketOpen>()
         val bubbles = (items ?: emptyList()).mapNotNull { item ->
             val action = toAction(item)
             if (action != null) {
@@ -42,12 +44,17 @@ object ReplyParser {
                 null
             } else if (group && item is JSONObject) {
                 val who = item.optString("name").trim()
-                toBubble(item, who.ifBlank { characterName })?.copy(name = who)
+                if (item.optString("type") == "open_red_packet") {
+                    opens.add(PacketOpen(who, item.optLong("packet_timestamp")))
+                    null
+                } else {
+                    toBubble(item, who.ifBlank { characterName }, true)?.copy(name = who)
+                }
             } else {
-                toBubble(item, characterName)
+                toBubble(item, characterName, false)
             }
         }
-        return ParsedReply(bubbles, if (group) null else inner, actions)
+        return ParsedReply(bubbles, if (group) null else inner, actions, opens)
     }
 
     private fun cut(raw: String): String {
@@ -90,7 +97,23 @@ object ReplyParser {
         }
     }
 
-    private fun toBubble(item: Any, name: String): Bubble? {
+    /** 群里AI发红包：拼手气要有个数且每个不少于 0.01 元；专属要有接收人。不合规矩的丢掉。 */
+    private fun toRedPacket(item: JSONObject, sender: String): Bubble? {
+        val amount = RedPacketCodec.round2(item.optDouble("amount", 0.0))
+        val greeting = item.optString("greeting").trim()
+        if (item.optString("packetType") == RedPacketCodec.DIRECT) {
+            val receiver = item.optString("receiver").trim()
+            if (amount < 0.01 || receiver.isEmpty()) return null
+            val p = RedPacket(RedPacketCodec.DIRECT, amount, 1, receiver, sender)
+            return Bubble(MessageType.RED_PACKET, greeting.ifBlank { "给你准备了一个红包" }, RedPacketCodec.encode(p))
+        }
+        val count = item.optInt("count", 1).coerceIn(1, 200)
+        if (amount < 0.01 || Math.round(amount * 100) < count) return null
+        val p = RedPacket(RedPacketCodec.LUCKY, amount, count, "", sender)
+        return Bubble(MessageType.RED_PACKET, greeting.ifBlank { "恭喜发财，大吉大利！" }, RedPacketCodec.encode(p))
+    }
+
+    private fun toBubble(item: Any, name: String, group: Boolean): Bubble? {
         if (item is String) return item.trim().takeIf { it.isNotEmpty() }?.let { Bubble(MessageType.TEXT, it) }
         if (item !is JSONObject) return null
         val content = item.optString("content").ifBlank { item.optString("message") }.trim()
@@ -106,6 +129,7 @@ object ReplyParser {
             "send_and_recall" -> content.takeIf { it.isNotEmpty() }
                 ?.let { Bubble(MessageType.RECALLED, "对方撤回了一条消息", it) }
             "pat_user" -> Bubble(MessageType.PAT, "$name 拍了拍你${item.optString("suffix").trim()}")
+            "red_packet" -> if (group) toRedPacket(item, name) else null
             "transfer" -> {
                 val amount = Math.round(item.optDouble("amount", 0.0) * 100) / 100.0
                 if (amount >= 0.01) {
