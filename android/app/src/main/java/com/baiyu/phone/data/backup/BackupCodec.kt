@@ -1,5 +1,6 @@
 package com.baiyu.phone.data.backup
 
+import com.baiyu.phone.data.entity.CallRecordEntity
 import com.baiyu.phone.data.entity.CharacterEntity
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.entity.MessageType
@@ -26,6 +27,23 @@ object BackupCodec {
         .put("summaryLastAt", c.summaryLastAt).put("summaryDue", c.summaryDue)
         .put("isGroup", c.isGroup).put("members", c.members)
         .put("groupAnnouncement", c.groupAnnouncement).put("groupMeta", c.groupMeta)
+        .put("visualCall", c.visualCall)
+        .put("charCallImage", refs.ref(c.charCallImage)).put("userCallImage", refs.ref(c.userCallImage))
+
+    fun callRecord(r: CallRecordEntity) = JSONObject()
+        .put("id", r.id).put("chatId", r.chatId).put("startedAt", r.startedAt)
+        .put("duration", r.duration).put("participants", r.participants)
+        .put("transcript", r.transcript).put("customName", r.customName)
+
+    fun callRecord(o: JSONObject) = CallRecordEntity(
+        id = o.getString("id"),
+        chatId = o.optString("chatId"),
+        startedAt = o.optLong("startedAt"),
+        duration = o.optInt("duration", 0),
+        participants = o.optString("participants"),
+        transcript = o.optString("transcript"),
+        customName = o.optString("customName")
+    )
 
     fun character(o: JSONObject, file: (String) -> String) = CharacterEntity(
         id = o.getString("id"),
@@ -54,7 +72,10 @@ object BackupCodec {
         isGroup = o.optBoolean("isGroup", false),
         members = o.optString("members"),
         groupAnnouncement = o.optString("groupAnnouncement"),
-        groupMeta = o.optString("groupMeta")
+        groupMeta = o.optString("groupMeta"),
+        visualCall = o.optBoolean("visualCall", false),
+        charCallImage = file(o.optString("charCallImage")),
+        userCallImage = file(o.optString("userCallImage"))
     )
 
     fun worldBook(b: WorldBookEntity) = JSONObject()

@@ -17,6 +17,9 @@ import com.baiyu.phone.data.settings.WalletStore
 import com.baiyu.phone.domain.BackupRunner
 import com.baiyu.phone.domain.CardImporter
 import com.baiyu.phone.domain.SummaryRunner
+import com.baiyu.phone.domain.call.CallController
+import com.baiyu.phone.domain.call.CallRunner
+import com.baiyu.phone.service.ReplyService
 import com.baiyu.phone.net.ChatClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +38,9 @@ class BaiyuApp : Application() {
     val apiSettings: ApiSettingsStore by lazy { ApiSettingsStore(this) }
     val themeSettings: ThemeSettingsStore by lazy { ThemeSettingsStore(this) }
     val summaryRunner: SummaryRunner by lazy { SummaryRunner(db, ChatClient()) }
+    val calls: CallController by lazy {
+        CallController(db, apiSettings, CallRunner(db, ChatClient())) { cid -> ReplyService.start(this, cid) }
+    }
     val backup: BackupRunner by lazy {
         BackupRunner(
             BackupExporter(this, db, apiSettings, themeSettings, wallet),

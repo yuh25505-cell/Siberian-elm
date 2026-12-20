@@ -64,6 +64,8 @@ object GroupPromptBuilder {
             append("-   **发送图片**: `{\"type\": \"ai_image\", \"name\": \"角色名\", \"description\": \"图片的详细文字描述\"}`\n")
             append("-   **发送语音**: `{\"type\": \"voice_message\", \"name\": \"角色名\", \"content\": \"语音的文字内容\"}`\n")
             append("-   **拍一拍用户**: `{\"type\": \"pat_user\", \"name\": \"你的角色名\", \"suffix\": \"(可选)你想加的后缀\"}`\n")
+            append("-   **发起群视频**: `{\"type\": \"group_call_request\", \"name\": \"你的角色名\"}`\n")
+            append("-   **回应群视频**: `{\"type\": \"group_call_response\", \"name\": \"你的角色名\", \"decision\": \"join\" or \"decline\"}`\n")
             append("- **引用回复**: `{\"type\": \"quote_reply\", \"name\": \"你的角色名\", \"target_timestamp\": (你想引用的消息的时间戳), \"reply_content\": \"你的回复内容\"}` ")
             append("(提示：每条历史消息的开头都提供了 `(Timestamp: ...)`，请使用它！)\n\n")
             append("# 如何区分图片与表情:\n")

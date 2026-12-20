@@ -74,6 +74,7 @@ class BackupExporter(
             .put("worldBooks", array(db.worldBookDao().list()) { BackupCodec.worldBook(it) })
             .put("stickerCategories", array(db.stickerCategoryDao().list()) { BackupCodec.stickerCategory(it) })
             .put("stickers", array(db.stickerDao().list()) { BackupCodec.sticker(it, refs) })
+            .put("callRecords", array(db.callRecordDao().list()) { BackupCodec.callRecord(it) })
     }
 
     private fun <T> array(list: List<T>, f: (T) -> JSONObject) =

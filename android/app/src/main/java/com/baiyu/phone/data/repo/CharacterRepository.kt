@@ -6,7 +6,6 @@ import com.baiyu.phone.data.entity.CharacterEntity
 import com.baiyu.phone.data.files.AvatarStore
 import kotlinx.coroutines.flow.Flow
 
-/** 角色的存取。删除角色时连同聊天记录和头像文件一起清掉。 */
 class CharacterRepository(private val db: AppDatabase, private val avatars: AvatarStore) {
 
     private val dao get() = db.characterDao()
@@ -24,11 +23,13 @@ class CharacterRepository(private val db: AppDatabase, private val avatars: Avat
     suspend fun markRead(id: String) = dao.clearUnread(id)
 
     suspend fun delete(id: String) {
-        val avatar = dao.get(id)?.avatarPath.orEmpty()
+        val old = dao.get(id)
         db.withTransaction {
             db.messageDao().deleteIn(id)
             dao.delete(id)
         }
-        avatars.delete(avatar)
+        avatars.delete(old?.avatarPath.orEmpty())
+        avatars.delete(old?.charCallImage.orEmpty())
+        avatars.delete(old?.userCallImage.orEmpty())
     }
 }

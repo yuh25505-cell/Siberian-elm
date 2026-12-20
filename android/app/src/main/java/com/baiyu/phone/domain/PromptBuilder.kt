@@ -159,6 +159,7 @@ object PromptBuilder {
         append("- **引用回复**: `{\"type\": \"quote_reply\", \"target_timestamp\": (被引用消息的时间戳), \"reply_content\": \"你的回复内容\"}`\n")
         append("- **拍一拍用户**: `{\"type\": \"pat_user\", \"suffix\": \"(可选后缀，如“的脑袋”)\"}`\n")
         append("- **发送后立刻撤回**: `{\"type\": \"send_and_recall\", \"content\": \"说错话或想表达犹豫的内容\"}`\n")
+        append("- **发起视频通话**: `{\"type\": \"video_call_request\"}`\n")
         if (stickers.isNotEmpty()) {
             append("\n**可用表情列表**:\n")
             stickers.forEach { append("- ").append(it).append("\n") }
