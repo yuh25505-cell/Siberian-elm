@@ -8,8 +8,11 @@ import com.baiyu.phone.data.entity.CharacterEntity
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.entity.MessageType
 import com.baiyu.phone.data.entity.StickerEntity
+import com.baiyu.phone.domain.RedPacketFlow
 import com.baiyu.phone.domain.reply.Quote
 import com.baiyu.phone.domain.reply.QuoteCodec
+import com.baiyu.phone.domain.reply.RedPacket
+import com.baiyu.phone.domain.reply.RedPacketCodec
 import com.baiyu.phone.service.ReplyService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -45,6 +48,16 @@ class ChatViewModel(private val app: BaiyuApp, private val cid: String) : ViewMo
         }
         all.filter { it.id in ids }.associateBy { it.id }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap<String, CharacterEntity>())
+
+    /** 群成员的本名列表（发专属红包选接收人用）。 */
+    val memberNames = members
+        .map { m -> m.values.map { it.name } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList<String>())
+
+    /** 我在这个聊天里的名字（默认“我”）。 */
+    val myName = character
+        .map { c -> c?.myName?.takeIf { it.isNotBlank() } ?: "我" }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "我")
 
     /**
      * 标题：平时是角色名（群聊是“群名(人数)”，人数含我自己）；
@@ -84,6 +97,8 @@ class ChatViewModel(private val app: BaiyuApp, private val cid: String) : ViewMo
     fun apiReady(): Boolean = app.apiSettings.config.value.ready
 
     fun characterName(): String = character.value?.name.orEmpty()
+
+    private fun me(): String = character.value?.myName?.takeIf { it.isNotBlank() } ?: "我"
 
     /** 一条消息是谁说的：我自己、群里的某个成员（认不出就叫“成员”）、或单聊里的角色。 */
     fun senderName(m: MessageEntity): String {
@@ -150,6 +165,20 @@ class ChatViewModel(private val app: BaiyuApp, private val cid: String) : ViewMo
     /** 处理对方发来的转账：accept 为 true 是收款，false 是退还。 */
     fun respondTransfer(m: MessageEntity, accept: Boolean) {
         viewModelScope.launch { repo.respondTransfer(cid, m, accept) }
+    }
+
+    /** 群里发红包。祝福语空的话用网页版的默认祝福语。 */
+    fun sendRedPacket(kind: String, total: Double, count: Int, receiver: String, greeting: String) {
+        val text = greeting.trim().ifBlank {
+            if (kind == RedPacketCodec.DIRECT) "给你准备了一个红包" else "恭喜发财，大吉大利！"
+        }
+        val p = RedPacket(kind, total, count, receiver, me())
+        viewModelScope.launch { repo.sendRedPacket(cid, p, text) }
+    }
+
+    /** 领红包：结果为 null 表示没领到（已被领完等）。 */
+    fun claimRedPacket(m: MessageEntity, onDone: (RedPacketFlow.Result?) -> Unit) {
+        viewModelScope.launch { onDone(repo.claimRedPacket(cid, m, me())) }
     }
 
     fun requestReply() = ReplyService.start(app, cid)

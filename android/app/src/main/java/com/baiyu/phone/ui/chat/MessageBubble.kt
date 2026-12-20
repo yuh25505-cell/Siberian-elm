@@ -40,9 +40,10 @@ import com.baiyu.phone.ui.components.StickerImage
 data class Speaker(val name: String, val avatarPath: String)
 
 /**
- * 一条消息。平时点一下：语音/图片展开或收起文字，转账卡片触发收款；长按：弹出消息菜单；
- * 多选模式下点一下：选中或取消选中。线下模式的叙事显示成整宽卡片。
+ * 一条消息。平时点一下：语音/图片展开或收起文字，转账卡片触发收款，红包卡片触发领取或看详情；
+ * 长按：弹出消息菜单；多选模式下点一下：选中或取消选中。线下模式的叙事显示成整宽卡片。
  * speaker 不为空时（群聊里成员说的话），气泡左边带头像、上面带名字。
+ * myName 是我在群里的名字（红包卡片用它判断“你领取了”）。
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -53,9 +54,11 @@ fun MessageBubble(
     onTap: () -> Unit,
     onLongPress: () -> Unit,
     onTransferTap: () -> Unit,
-    speaker: Speaker? = null
+    speaker: Speaker? = null,
+    myName: String = "我",
+    onPacketTap: () -> Unit = {}
 ) {
-    if (m.type == MessageType.INNER_VOICE || m.type == MessageType.SUMMARY) return
+    if (m.type == MessageType.INNER_VOICE || m.type == MessageType.SUMMARY || m.type == MessageType.HINT) return
     var open by remember { mutableStateOf(false) }
     val tap: () -> Unit = {
         if (selecting) {
@@ -85,6 +88,13 @@ fun MessageBubble(
                 MessageType.TRANSFER -> TransferCard(
                     m = m,
                     onTap = { if (selecting) onTap() else onTransferTap() },
+                    onLongPress = onLongPress
+                )
+                MessageType.RED_PACKET -> RedPacketRow(
+                    m = m,
+                    myName = myName,
+                    speaker = speaker,
+                    onTap = { if (selecting) onTap() else onPacketTap() },
                     onLongPress = onLongPress
                 )
                 else -> SideBubble(m, open, tap, onLongPress, speaker)
