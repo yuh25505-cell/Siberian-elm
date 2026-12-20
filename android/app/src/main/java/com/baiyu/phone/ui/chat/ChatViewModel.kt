@@ -16,14 +16,18 @@ class ChatViewModel(private val app: BaiyuApp, private val cid: String) : ViewMo
 
     val messages = repo.messages(cid).cachedIn(viewModelScope)
 
-    val title = repo.conversation(cid)
-        .map { it?.title.orEmpty() }
+    val title = app.characters.observe(cid)
+        .map { it?.name.orEmpty() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
 
     val busy = repo.isBusy(cid)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     fun apiReady(): Boolean = app.apiSettings.config.value.ready
+
+    fun markRead() {
+        viewModelScope.launch { app.characters.markRead(cid) }
+    }
 
     fun send(text: String) {
         viewModelScope.launch {

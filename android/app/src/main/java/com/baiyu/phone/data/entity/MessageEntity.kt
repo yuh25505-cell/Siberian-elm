@@ -6,14 +6,14 @@ import androidx.room.PrimaryKey
 
 object MessageStatus {
     const val DONE = "done"
-    const val STREAMING = "streaming"
+    const val PENDING = "pending"
     const val ERROR = "error"
 }
 
-@Entity(tableName = "message", indices = [Index("conversationId", "createdAt")])
+@Entity(tableName = "message", indices = [Index("characterId", "createdAt")])
 data class MessageEntity(
     @PrimaryKey val id: String,
-    val conversationId: String,
+    val characterId: String,
     val role: String,
     val content: String,
     val status: String,

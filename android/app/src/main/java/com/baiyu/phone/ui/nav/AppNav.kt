@@ -5,20 +5,29 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.baiyu.phone.common.NEW_ID
+import com.baiyu.phone.ui.characters.CharacterEditScreen
 import com.baiyu.phone.ui.chat.ChatScreen
-import com.baiyu.phone.ui.home.ConversationListScreen
+import com.baiyu.phone.ui.home.CharacterListScreen
 import com.baiyu.phone.ui.settings.ApiSettingsScreen
 import com.baiyu.phone.ui.settings.SettingsScreen
+import com.baiyu.phone.ui.worldbook.WorldBookEditScreen
+import com.baiyu.phone.ui.worldbook.WorldBookListScreen
 
 private object Route {
     const val HOME = "home"
     const val CHAT = "chat/{cid}"
     const val SETTINGS = "settings"
     const val API = "settings/api"
+    const val CHARACTER = "character/{id}"
+    const val WORLD_BOOKS = "worldbooks"
+    const val WORLD_BOOK = "worldbook/{id}"
     fun chat(cid: String) = "chat/$cid"
+    fun character(id: String) = "character/$id"
+    fun worldBook(id: String) = "worldbook/$id"
 }
 
-/** 页面之间怎么跳，只在这里管。点通知进来时会直接跳到对应对话。 */
+/** 页面之间怎么跳，只在这里管。点通知进来时会直接跳到对应角色的聊天。 */
 @Composable
 fun AppNav(openChat: String?, onOpenChatHandled: () -> Unit) {
     val nav = rememberNavController()
@@ -32,20 +41,44 @@ fun AppNav(openChat: String?, onOpenChatHandled: () -> Unit) {
 
     NavHost(navController = nav, startDestination = Route.HOME) {
         composable(Route.HOME) {
-            ConversationListScreen(
+            CharacterListScreen(
                 onOpenChat = { nav.navigate(Route.chat(it)) },
-                onOpenSettings = { nav.navigate(Route.SETTINGS) }
+                onOpenSettings = { nav.navigate(Route.SETTINGS) },
+                onCreateCharacter = { nav.navigate(Route.character(NEW_ID)) },
+                onEditCharacter = { nav.navigate(Route.character(it)) }
             )
         }
         composable(Route.CHAT) { entry ->
             val cid = entry.arguments?.getString("cid") ?: return@composable
-            ChatScreen(cid = cid, onOpenApiSettings = { nav.navigate(Route.API) })
+            ChatScreen(
+                cid = cid,
+                onOpenApiSettings = { nav.navigate(Route.API) },
+                onOpenCharacter = { nav.navigate(Route.character(it)) }
+            )
+        }
+        composable(Route.CHARACTER) { entry ->
+            val id = entry.arguments?.getString("id") ?: return@composable
+            CharacterEditScreen(
+                id = id,
+                onClose = { nav.popBackStack() },
+                onDeleted = { nav.popBackStack(Route.HOME, false) }
+            )
         }
         composable(Route.SETTINGS) {
-            SettingsScreen(onOpenApi = { nav.navigate(Route.API) })
+            SettingsScreen(
+                onOpenApi = { nav.navigate(Route.API) },
+                onOpenWorldBooks = { nav.navigate(Route.WORLD_BOOKS) }
+            )
         }
         composable(Route.API) {
             ApiSettingsScreen(onDone = { nav.popBackStack() })
+        }
+        composable(Route.WORLD_BOOKS) {
+            WorldBookListScreen(onOpenBook = { nav.navigate(Route.worldBook(it)) })
+        }
+        composable(Route.WORLD_BOOK) { entry ->
+            val id = entry.arguments?.getString("id") ?: return@composable
+            WorldBookEditScreen(id = id, onClose = { nav.popBackStack() })
         }
     }
 }

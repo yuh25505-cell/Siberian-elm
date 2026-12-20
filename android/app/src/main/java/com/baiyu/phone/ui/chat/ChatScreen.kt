@@ -12,6 +12,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -21,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -33,7 +36,7 @@ import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.ScreenTopBar
 
 @Composable
-fun ChatScreen(cid: String, onOpenApiSettings: () -> Unit) {
+fun ChatScreen(cid: String, onOpenApiSettings: () -> Unit, onOpenCharacter: (String) -> Unit) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val vm: ChatViewModel = viewModel(key = "chat-$cid") { ChatViewModel(app, cid) }
     val items = vm.messages.collectAsLazyPagingItems()
@@ -44,6 +47,7 @@ fun ChatScreen(cid: String, onOpenApiSettings: () -> Unit) {
 
     LifecycleResumeEffect(cid) {
         AppState.openChatId = cid
+        vm.markRead()
         onPauseOrDispose { if (AppState.openChatId == cid) AppState.openChatId = null }
     }
 
@@ -58,7 +62,12 @@ fun ChatScreen(cid: String, onOpenApiSettings: () -> Unit) {
             .statusBarsPadding()
             .imePadding()
     ) {
-        ScreenTopBar(title = title)
+        ScreenTopBar(
+            title = title,
+            trailing = {
+                TextButton(onClick = { onOpenCharacter(cid) }) { Text("设定", fontSize = 17.sp) }
+            }
+        )
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         LazyColumn(
             state = listState,

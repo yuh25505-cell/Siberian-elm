@@ -1,0 +1,225 @@
+package com.baiyu.phone.ui.home
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.baiyu.phone.BaiyuApp
+import com.baiyu.phone.common.formatListTime
+import com.baiyu.phone.data.entity.CharacterEntity
+import com.baiyu.phone.ui.components.AppleAction
+import com.baiyu.phone.ui.components.AppleDialog
+import com.baiyu.phone.ui.components.Avatar
+import com.baiyu.phone.ui.components.ScreenTopBar
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun CharacterListScreen(
+    onOpenChat: (String) -> Unit,
+    onOpenSettings: () -> Unit,
+    onCreateCharacter: () -> Unit,
+    onEditCharacter: (String) -> Unit
+) {
+    val app = LocalContext.current.applicationContext as BaiyuApp
+    val vm: CharacterListViewModel = viewModel { CharacterListViewModel(app.characters, app.cardImporter) }
+    val list by vm.characters.collectAsStateWithLifecycle()
+
+    var creating by remember { mutableStateOf(false) }
+    var menuFor by remember { mutableStateOf<CharacterEntity?>(null) }
+    var deleting by remember { mutableStateOf<CharacterEntity?>(null) }
+    var importFailed by remember { mutableStateOf(false) }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            vm.import(uri) { id ->
+                if (id != null) {
+                    onOpenChat(id)
+                } else {
+                    importFailed = true
+                }
+            }
+        }
+    }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding()
+    ) {
+        ScreenTopBar(
+            title = "",
+            leading = { TextButton(onClick = onOpenSettings) { Text("设置", fontSize = 17.sp) } },
+            trailing = { TextButton(onClick = { creating = true }) { Text("新建", fontSize = 17.sp) } }
+        )
+        Text(
+            text = "白榆",
+            fontSize = 34.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)
+        )
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surface),
+            contentPadding = PaddingValues(bottom = 24.dp)
+        ) {
+            items(list, key = { it.id }) { c ->
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(
+                            if (c.isPinned) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                            else Color.Transparent
+                        )
+                        .combinedClickable(
+                            onClick = { onOpenChat(c.id) },
+                            onLongClick = { menuFor = c }
+                        )
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Avatar(c.avatarPath, c.name, 50.dp)
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    c.name,
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    formatListTime(c.updatedAt),
+                                    fontSize = 14.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(start = 8.dp)
+                                )
+                            }
+                            Row(
+                                Modifier.fillMaxWidth().padding(top = 2.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    c.lastPreview,
+                                    fontSize = 15.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (c.unreadCount > 0) {
+                                    Text(
+                                        text = if (c.unreadCount > 99) "99+" else c.unreadCount.toString(),
+                                        fontSize = 12.sp,
+                                        color = Color.White,
+                                        modifier = Modifier
+                                            .padding(start = 8.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.error)
+                                            .padding(horizontal = 7.dp, vertical = 1.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 78.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant
+                    )
+                }
+            }
+        }
+        Column(Modifier.navigationBarsPadding()) {}
+    }
+
+    if (creating) {
+        AppleDialog(
+            title = "新建角色",
+            onDismiss = { creating = false },
+            actions = listOf(
+                AppleAction("手动创建") { creating = false; onCreateCharacter() },
+                AppleAction("导入角色卡") { creating = false; picker.launch(arrayOf("*/*")) },
+                AppleAction("取消", AppleAction.Style.Bold) { creating = false }
+            )
+        )
+    }
+
+    menuFor?.let { c ->
+        AppleDialog(
+            title = c.name,
+            onDismiss = { menuFor = null },
+            actions = listOf(
+                AppleAction(if (c.isPinned) "取消置顶" else "置顶") { menuFor = null; vm.togglePin(c) },
+                AppleAction("角色设定") { menuFor = null; onEditCharacter(c.id) },
+                AppleAction("删除", AppleAction.Style.Destructive) { menuFor = null; deleting = c },
+                AppleAction("取消", AppleAction.Style.Bold) { menuFor = null }
+            )
+        )
+    }
+
+    deleting?.let { c ->
+        AppleDialog(
+            title = "删除这个角色？",
+            message = "聊天记录会一起删除",
+            onDismiss = { deleting = null },
+            actions = listOf(
+                AppleAction("取消") { deleting = null },
+                AppleAction("删除", AppleAction.Style.Destructive) {
+                    deleting = null
+                    vm.delete(c.id)
+                }
+            )
+        )
+    }
+
+    if (importFailed) {
+        AppleDialog(
+            title = "导入失败",
+            message = "这个文件不是能识别的角色卡",
+            onDismiss = { importFailed = false },
+            actions = listOf(AppleAction("好", AppleAction.Style.Bold) { importFailed = false })
+        )
+    }
+}

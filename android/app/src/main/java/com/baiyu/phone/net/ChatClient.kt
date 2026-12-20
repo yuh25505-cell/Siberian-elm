@@ -1,83 +1,135 @@
 package com.baiyu.phone.net
 
-import kotlinx.coroutines.channels.awaitClose
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
+import com.baiyu.phone.data.settings.ApiConfig
+import kotlinx.coroutines.suspendCancellableCoroutine
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
-import okhttp3.sse.EventSource
-import okhttp3.sse.EventSourceListener
-import okhttp3.sse.EventSources
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
-/** 只负责和AI接口通话：发出对话，边收边吐出文字片段。 */
+/** 只负责和AI接口通话：一次发出去，等整段回复回来（和网页版一样不是边生成边显示）。 */
 class ChatClient {
 
     private val http = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
-        .readTimeout(0, TimeUnit.MILLISECONDS)
+        .writeTimeout(60, TimeUnit.SECONDS)
+        .readTimeout(180, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
         .build()
 
-    fun stream(
-        baseUrl: String,
-        apiKey: String,
-        model: String,
-        messages: List<Pair<String, String>>
-    ): Flow<String> = callbackFlow {
-        val arr = JSONArray()
-        messages.forEach { (role, text) ->
-            arr.put(JSONObject().put("role", role).put("content", text))
+    /** turns 里每项是 角色(user/assistant) 对 文字。 */
+    suspend fun complete(cfg: ApiConfig, system: String, turns: List<Pair<String, String>>): String {
+        val gemini = cfg.isGemini
+        val request = if (gemini) geminiRequest(cfg, system, turns) else compatRequest(cfg, system, turns)
+        val raw = send(request)
+        val text = if (gemini) readGemini(raw) else readCompat(raw)
+        if (text.isBlank()) throw IOException("接口没有返回内容")
+        return text
+    }
+
+    private fun compatRequest(cfg: ApiConfig, system: String, turns: List<Pair<String, String>>): Request {
+        val messages = JSONArray()
+        if (system.isNotBlank()) {
+            messages.put(JSONObject().put("role", "system").put("content", system))
+        }
+        turns.forEach { (role, text) ->
+            messages.put(JSONObject().put("role", role).put("content", text))
         }
         val body = JSONObject()
-            .put("model", model)
-            .put("stream", true)
-            .put("messages", arr)
-            .toString()
-            .toRequestBody("application/json".toMediaType())
-
-        val request = Request.Builder()
-            .url(baseUrl.trimEnd('/') + "/chat/completions")
-            .header("Authorization", "Bearer $apiKey")
-            .post(body)
+            .put("model", cfg.model)
+            .put("messages", messages)
+            .put("temperature", cfg.temperature.toDouble())
+            .put("stream", false)
+        return Request.Builder()
+            .url(cfg.baseUrl.trim().trimEnd('/') + "/v1/chat/completions")
+            .header("Authorization", "Bearer ${cfg.pickKey()}")
+            .post(body.toString().toRequestBody(JSON))
             .build()
+    }
 
-        val listener = object : EventSourceListener() {
-            override fun onEvent(eventSource: EventSource, id: String?, type: String?, data: String) {
-                if (data == "[DONE]") {
-                    close()
-                    return
-                }
-                val piece = runCatching {
-                    JSONObject(data).optJSONArray("choices")
-                        ?.optJSONObject(0)?.optJSONObject("delta")?.optString("content", "")
-                }.getOrNull()
-                if (!piece.isNullOrEmpty()) trySend(piece)
-            }
-
-            override fun onClosed(eventSource: EventSource) {
-                close()
-            }
-
-            override fun onFailure(eventSource: EventSource, t: Throwable?, response: Response?) {
-                val code = response?.code
-                close(
-                    when {
-                        code != null && code >= 400 -> IOException("接口返回 $code")
-                        t != null -> t
-                        else -> IOException("网络出错")
-                    }
-                )
+    private fun geminiRequest(cfg: ApiConfig, system: String, turns: List<Pair<String, String>>): Request {
+        val merged = mutableListOf<Pair<String, String>>()
+        for ((role, text) in turns) {
+            val r = if (role == "assistant") "model" else "user"
+            if (merged.isNotEmpty() && merged.last().first == r) {
+                merged[merged.lastIndex] = r to (merged.last().second + "\n" + text)
+            } else {
+                merged.add(r to text)
             }
         }
+        val contents = JSONArray()
+        merged.forEach { (role, text) ->
+            contents.put(
+                JSONObject().put("role", role)
+                    .put("parts", JSONArray().put(JSONObject().put("text", text)))
+            )
+        }
+        val body = JSONObject()
+            .put("contents", contents)
+            .put("generationConfig", JSONObject().put("temperature", cfg.temperature.toDouble()))
+        if (system.isNotBlank()) {
+            body.put(
+                "systemInstruction",
+                JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system)))
+            )
+        }
+        return Request.Builder()
+            .url("${ApiConfig.GEMINI_URL}/${cfg.model}:generateContent?key=${cfg.pickKey()}")
+            .post(body.toString().toRequestBody(JSON))
+            .build()
+    }
 
-        val source = EventSources.createFactory(http).newEventSource(request, listener)
-        awaitClose { source.cancel() }
+    private fun readCompat(raw: String): String {
+        val message = JSONObject(raw).optJSONArray("choices")
+            ?.optJSONObject(0)?.optJSONObject("message") ?: return ""
+        return if (message.isNull("content")) "" else message.getString("content")
+    }
+
+    private fun readGemini(raw: String): String {
+        val parts = JSONObject(raw).optJSONArray("candidates")
+            ?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts") ?: return ""
+        val sb = StringBuilder()
+        for (i in 0 until parts.length()) {
+            sb.append(parts.optJSONObject(i)?.optString("text").orEmpty())
+        }
+        return sb.toString()
+    }
+
+    private suspend fun send(request: Request): String = suspendCancellableCoroutine { cont ->
+        val call = http.newCall(request)
+        cont.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                if (cont.isActive) cont.resumeWithException(e)
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                try {
+                    response.use {
+                        val text = it.body?.string().orEmpty()
+                        if (it.isSuccessful) {
+                            if (cont.isActive) cont.resume(text)
+                        } else if (cont.isActive) {
+                            cont.resumeWithException(IOException("接口返回 ${it.code}：${text.take(200)}"))
+                        }
+                    }
+                } catch (e: IOException) {
+                    if (cont.isActive) cont.resumeWithException(e)
+                }
+            }
+        })
+    }
+
+    private companion object {
+        val JSON = "application/json".toMediaType()
     }
 }

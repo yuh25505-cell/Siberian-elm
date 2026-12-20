@@ -10,16 +10,16 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface MessageDao {
-    @Query("SELECT * FROM message WHERE conversationId = :cid ORDER BY createdAt DESC, id DESC")
+    @Query("SELECT * FROM message WHERE characterId = :cid ORDER BY createdAt DESC, id DESC")
     fun pagingSource(cid: String): PagingSource<Int, MessageEntity>
 
     @Query(
-        "SELECT * FROM message WHERE conversationId = :cid AND status = 'done' " +
+        "SELECT * FROM message WHERE characterId = :cid AND status = 'done' " +
             "ORDER BY createdAt DESC, id DESC LIMIT :limit"
     )
     suspend fun recentDone(cid: String, limit: Int): List<MessageEntity>
 
-    @Query("SELECT EXISTS(SELECT 1 FROM message WHERE conversationId = :cid AND status = 'streaming')")
+    @Query("SELECT EXISTS(SELECT 1 FROM message WHERE characterId = :cid AND status = 'pending')")
     fun busy(cid: String): Flow<Boolean>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -31,9 +31,9 @@ interface MessageDao {
     @Query("DELETE FROM message WHERE id = :id")
     suspend fun delete(id: String)
 
-    @Query("DELETE FROM message WHERE conversationId = :cid")
+    @Query("DELETE FROM message WHERE characterId = :cid")
     suspend fun deleteIn(cid: String)
 
-    @Query("UPDATE message SET status = 'error' WHERE status = 'streaming'")
-    suspend fun failStreaming()
+    @Query("DELETE FROM message WHERE status = 'pending'")
+    suspend fun dropPending()
 }

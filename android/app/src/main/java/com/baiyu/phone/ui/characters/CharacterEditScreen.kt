@@ -1,0 +1,142 @@
+package com.baiyu.phone.ui.characters
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.baiyu.phone.BaiyuApp
+import com.baiyu.phone.ui.components.AppleAction
+import com.baiyu.phone.ui.components.AppleChoiceDialog
+import com.baiyu.phone.ui.components.AppleDialog
+import com.baiyu.phone.ui.components.Avatar
+import com.baiyu.phone.ui.components.FieldBlock
+import com.baiyu.phone.ui.components.FieldRow
+import com.baiyu.phone.ui.components.GroupedActionRow
+import com.baiyu.phone.ui.components.GroupedList
+import com.baiyu.phone.ui.components.GroupedValueRow
+import com.baiyu.phone.ui.components.RowDivider
+import com.baiyu.phone.ui.components.ScreenTopBar
+
+@Composable
+fun CharacterEditScreen(id: String, onClose: () -> Unit, onDeleted: () -> Unit) {
+    val app = LocalContext.current.applicationContext as BaiyuApp
+    val vm: CharacterEditViewModel = viewModel(key = "char-edit-$id") { CharacterEditViewModel(app, id) }
+    val books by vm.books.collectAsStateWithLifecycle()
+
+    var pickingBooks by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) vm.pickAvatar(uri)
+    }
+    val linkedCount = books.count { it.id in vm.linkedIds }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding()
+            .imePadding()
+    ) {
+        ScreenTopBar(
+            title = if (vm.isNew) "新角色" else "角色设定",
+            leading = { TextButton(onClick = onClose) { Text("取消", fontSize = 17.sp) } },
+            trailing = {
+                TextButton(onClick = { vm.save(onClose) }) {
+                    Text("保存", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        )
+        Column(
+            Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+        ) {
+            Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
+                Avatar(
+                    path = vm.avatarPath,
+                    name = vm.name,
+                    size = 88.dp,
+                    modifier = Modifier.clickable { avatarPicker.launch("image/*") }
+                )
+            }
+            GroupedList {
+                FieldRow("名字", vm.name) { vm.name = it }
+            }
+            GroupedList {
+                FieldBlock("角色设定", vm.aiPersona, minLines = 6) { vm.aiPersona = it }
+            }
+            GroupedList {
+                FieldRow("我的名字", vm.myName) { vm.myName = it }
+                RowDivider()
+                FieldBlock("我的设定", vm.myPersona, minLines = 3) { vm.myPersona = it }
+            }
+            GroupedList {
+                FieldRow("记忆条数", vm.maxMemory, KeyboardType.Number) { vm.maxMemory = it }
+                RowDivider()
+                GroupedValueRow("世界书", if (linkedCount == 0) "无" else "${linkedCount} 本") {
+                    pickingBooks = true
+                }
+            }
+            if (!vm.isNew) {
+                GroupedList {
+                    GroupedActionRow("删除角色", destructive = true) { confirmDelete = true }
+                }
+            }
+        }
+    }
+
+    if (pickingBooks) {
+        AppleChoiceDialog(
+            title = "绑定世界书",
+            options = books.map { it.id to it.name },
+            selected = vm.linkedIds,
+            multi = true,
+            emptyText = "还没有世界书",
+            onConfirm = { vm.linkedIds = it; pickingBooks = false },
+            onDismiss = { pickingBooks = false }
+        )
+    }
+
+    if (confirmDelete) {
+        AppleDialog(
+            title = "删除这个角色？",
+            message = "聊天记录会一起删除",
+            onDismiss = { confirmDelete = false },
+            actions = listOf(
+                AppleAction("取消") { confirmDelete = false },
+                AppleAction("删除", AppleAction.Style.Destructive) {
+                    confirmDelete = false
+                    vm.delete(onDeleted)
+                }
+            )
+        )
+    }
+}

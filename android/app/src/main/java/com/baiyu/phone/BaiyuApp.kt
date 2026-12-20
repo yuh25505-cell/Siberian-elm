@@ -4,9 +4,13 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import com.baiyu.phone.data.AppDatabase
+import com.baiyu.phone.data.files.AvatarStore
+import com.baiyu.phone.data.repo.CharacterRepository
 import com.baiyu.phone.data.repo.ChatRepository
+import com.baiyu.phone.data.repo.WorldBookRepository
 import com.baiyu.phone.data.settings.ApiSettingsStore
 import com.baiyu.phone.data.settings.ThemeSettingsStore
+import com.baiyu.phone.domain.CardImporter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -14,7 +18,11 @@ import kotlinx.coroutines.launch
 class BaiyuApp : Application() {
 
     val db: AppDatabase by lazy { AppDatabase.build(this) }
+    val avatars: AvatarStore by lazy { AvatarStore(this) }
     val repository: ChatRepository by lazy { ChatRepository(db) }
+    val characters: CharacterRepository by lazy { CharacterRepository(db, avatars) }
+    val worldBooks: WorldBookRepository by lazy { WorldBookRepository(db) }
+    val cardImporter: CardImporter by lazy { CardImporter(this, db, avatars) }
     val apiSettings: ApiSettingsStore by lazy { ApiSettingsStore(this) }
     val themeSettings: ThemeSettingsStore by lazy { ThemeSettingsStore(this) }
 
@@ -27,7 +35,7 @@ class BaiyuApp : Application() {
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_MESSAGE, "新消息", NotificationManager.IMPORTANCE_HIGH)
         )
-        CoroutineScope(Dispatchers.IO).launch { repository.markInterruptedAsFailed() }
+        CoroutineScope(Dispatchers.IO).launch { repository.dropInterrupted() }
     }
 
     companion object {

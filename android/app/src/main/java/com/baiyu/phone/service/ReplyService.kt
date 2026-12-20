@@ -57,8 +57,9 @@ class ReplyService : Service() {
         val job = scope.launch {
             val result = runner.run(cid, config) ?: return@launch
             if (AppState.openChatId != cid) {
-                val title = app.db.conversationDao().get(cid)?.title ?: "白榆"
-                notifier.done(cid, title, result)
+                val dao = app.db.characterDao()
+                notifier.done(cid, dao.get(cid)?.name ?: "白榆", result)
+                dao.addUnread(cid)
             }
         }
         jobs[cid] = job
