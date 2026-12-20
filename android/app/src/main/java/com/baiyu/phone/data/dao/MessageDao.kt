@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface MessageDao {
     @Query(
-        "SELECT * FROM message WHERE characterId = :cid AND type NOT IN ('inner_voice', 'summary') " +
+        "SELECT * FROM message WHERE characterId = :cid AND type NOT IN ('inner_voice', 'summary', 'hidden_hint') " +
             "ORDER BY createdAt DESC, id DESC"
     )
     fun pagingSource(cid: String): PagingSource<Int, MessageEntity>
@@ -88,6 +88,12 @@ interface MessageDao {
         "SELECT * FROM message WHERE characterId = :cid AND type = 'transfer' AND createdAt = :ts LIMIT 1"
     )
     suspend fun transferAt(cid: String, ts: Long): MessageEntity?
+
+    /** 按时间戳找一个群红包（AI抢红包时用时间戳指明是哪一个）。 */
+    @Query(
+        "SELECT * FROM message WHERE characterId = :cid AND type = 'red_packet' AND createdAt = :ts LIMIT 1"
+    )
+    suspend fun packetAt(cid: String, ts: Long): MessageEntity?
 
     /** 最近一条还没处理的、用户发出的转账（AI没写对时间戳时兜底用）。 */
     @Query(
