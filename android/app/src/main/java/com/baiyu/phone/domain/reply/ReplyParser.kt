@@ -78,6 +78,8 @@ object ReplyParser {
                 ?.let { Bubble(MessageType.STICKER, it) }
             "ai_image" -> item.optString("description").trim().takeIf { it.isNotEmpty() }
                 ?.let { Bubble(MessageType.IMAGE, it) }
+            "quote_reply" -> item.optString("reply_content").trim().takeIf { it.isNotEmpty() }
+                ?.let { Bubble(MessageType.TEXT, it, "", item.optLong("target_timestamp")) }
             "send_and_recall" -> content.takeIf { it.isNotEmpty() }
                 ?.let { Bubble(MessageType.RECALLED, "对方撤回了一条消息", it) }
             "pat_user" -> Bubble(MessageType.PAT, "$name 拍了拍你${item.optString("suffix").trim()}")

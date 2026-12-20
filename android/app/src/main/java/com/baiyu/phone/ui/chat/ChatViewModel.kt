@@ -4,8 +4,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.paging.cachedIn
 import com.baiyu.phone.BaiyuApp
+import com.baiyu.phone.data.entity.MessageEntity
+import com.baiyu.phone.domain.reply.Quote
+import com.baiyu.phone.domain.reply.QuoteCodec
 import com.baiyu.phone.service.ReplyService
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -16,24 +21,73 @@ class ChatViewModel(private val app: BaiyuApp, private val cid: String) : ViewMo
 
     val messages = repo.messages(cid).cachedIn(viewModelScope)
 
-    val title = app.characters.observe(cid)
+    private val character = app.characters.observe(cid)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val title = character
         .map { it?.name.orEmpty() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
 
     val busy = repo.isBusy(cid)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
+    /** 正在引用的那条消息（输入框上方显示预览条）。 */
+    private val _replyTo = MutableStateFlow<MessageEntity?>(null)
+    val replyTo: StateFlow<MessageEntity?> = _replyTo
+
     fun apiReady(): Boolean = app.apiSettings.config.value.ready
+
+    fun senderName(m: MessageEntity): String {
+        val c = character.value
+        return if (m.role == "user") {
+            c?.myName?.takeIf { it.isNotBlank() } ?: "我"
+        } else {
+            c?.name.orEmpty()
+        }
+    }
 
     fun markRead() {
         viewModelScope.launch { app.characters.markRead(cid) }
     }
 
+    fun quote(m: MessageEntity) {
+        _replyTo.value = m
+    }
+
+    fun cancelQuote() {
+        _replyTo.value = null
+    }
+
+    /** 只把消息放进聊天，不会让AI回复（和网页版一样，要点“等待回复”）。 */
     fun send(text: String) {
         viewModelScope.launch {
-            repo.addUserMessage(cid, text)
-            ReplyService.start(app, cid)
+            val q = _replyTo.value
+                ?.let { QuoteCodec.encode(Quote(senderName(it), it.content)) }
+                .orEmpty()
+            repo.addUserMessage(cid, text, q)
+            _replyTo.value = null
         }
+    }
+
+    fun requestReply() = ReplyService.start(app, cid)
+
+    /** 重新生成：删掉AI最后一轮回复再让它重回。最后一条不是AI发的就调用 onEmpty。 */
+    fun reroll(onEmpty: () -> Unit) {
+        viewModelScope.launch {
+            if (repo.removeLastAiTurn(cid)) ReplyService.start(app, cid) else onEmpty()
+        }
+    }
+
+    fun edit(id: String, text: String) {
+        viewModelScope.launch { repo.edit(cid, id, text) }
+    }
+
+    fun delete(ids: Set<String>) {
+        viewModelScope.launch { repo.delete(cid, ids) }
+    }
+
+    fun recall(m: MessageEntity, onTooLate: () -> Unit) {
+        viewModelScope.launch { if (!repo.recall(cid, m)) onTooLate() }
     }
 
     fun stop() = ReplyService.stop(app, cid)

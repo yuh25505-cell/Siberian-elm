@@ -1,7 +1,9 @@
 package com.baiyu.phone.ui.chat
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -21,46 +23,83 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+/**
+ * 和网页版一样：“发送”只把消息放进聊天；要让AI回复，点“等待回复”。
+ * replyLabel 不为空时，输入框上方显示引用预览条。
+ */
 @Composable
-fun InputBar(busy: Boolean, onSend: (String) -> Unit, onStop: () -> Unit) {
+fun InputBar(
+    busy: Boolean,
+    replyLabel: String?,
+    onCancelReply: () -> Unit,
+    onSend: (String) -> Unit,
+    onWait: () -> Unit,
+    onStop: () -> Unit
+) {
     var text by rememberSaveable { mutableStateOf("") }
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.background)
             .navigationBarsPadding()
-            .padding(8.dp),
-        verticalAlignment = Alignment.Bottom
     ) {
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .clip(RoundedCornerShape(20.dp))
-                .background(MaterialTheme.colorScheme.surface)
-                .padding(horizontal = 14.dp, vertical = 10.dp)
-        ) {
-            BasicTextField(
-                value = text,
-                onValueChange = { text = it },
-                maxLines = 6,
-                textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp),
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                modifier = Modifier.fillMaxWidth()
-            )
+        if (replyLabel != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = replyLabel,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = "✕",
+                    fontSize = 16.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.clickable(onClick = onCancelReply).padding(8.dp)
+                )
+            }
         }
-        if (busy) {
-            TextButton(onClick = onStop) { Text("停止", fontSize = 16.sp) }
-        } else {
-            TextButton(
-                enabled = text.isNotBlank(),
-                onClick = {
-                    onSend(text.trim())
-                    text = ""
-                }
-            ) { Text("发送", fontSize = 16.sp) }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(8.dp),
+            verticalAlignment = Alignment.Bottom
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+            ) {
+                BasicTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    maxLines = 6,
+                    textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            if (busy) {
+                TextButton(onClick = onStop) { Text("停止", fontSize = 16.sp) }
+            } else {
+                TextButton(onClick = onWait) { Text("等待回复", fontSize = 15.sp) }
+                TextButton(
+                    enabled = text.isNotBlank(),
+                    onClick = {
+                        onSend(text.trim())
+                        text = ""
+                    }
+                ) { Text("发送", fontSize = 16.sp) }
+            }
         }
     }
 }

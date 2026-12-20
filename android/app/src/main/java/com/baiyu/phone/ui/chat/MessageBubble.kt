@@ -1,7 +1,8 @@
 package com.baiyu.phone.ui.chat
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,31 +18,73 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.entity.MessageStatus
 import com.baiyu.phone.data.entity.MessageType
+import com.baiyu.phone.domain.reply.Quote
+import com.baiyu.phone.domain.reply.QuoteCodec
 
+/**
+ * 一条消息。平时点一下：语音/图片展开或收起文字；长按：弹出消息菜单；
+ * 多选模式下点一下：选中或取消选中。
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun MessageBubble(m: MessageEntity) {
-    when (m.type) {
-        MessageType.INNER_VOICE -> Unit
-        MessageType.RECALLED, MessageType.PAT, MessageType.NARRATIVE -> CenterNotice(m.content)
-        else -> SideBubble(m)
+fun MessageBubble(
+    m: MessageEntity,
+    selecting: Boolean,
+    selected: Boolean,
+    onTap: () -> Unit,
+    onLongPress: () -> Unit
+) {
+    if (m.type == MessageType.INNER_VOICE) return
+    var open by remember { mutableStateOf(false) }
+    val tap: () -> Unit = {
+        if (selecting) {
+            onTap()
+        } else {
+            open = !open
+        }
+    }
+    val highlight = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent
+    Row(
+        modifier = Modifier.fillMaxWidth().background(highlight).padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (selecting) {
+            Text(
+                text = if (selected) "●" else "○",
+                color = MaterialTheme.colorScheme.primary,
+                fontSize = 18.sp,
+                modifier = Modifier.padding(start = 4.dp, end = 8.dp)
+            )
+        }
+        Box(Modifier.weight(1f)) {
+            when (m.type) {
+                MessageType.RECALLED, MessageType.PAT, MessageType.NARRATIVE ->
+                    CenterNotice(m.content, tap, onLongPress)
+                else -> SideBubble(m, open, tap, onLongPress)
+            }
+        }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun CenterNotice(text: String) {
+private fun CenterNotice(text: String, onTap: () -> Unit, onLongPress: () -> Unit) {
     Text(
         text = text,
         modifier = Modifier
             .fillMaxWidth()
+            .combinedClickable(onClick = onTap, onLongClick = onLongPress)
             .padding(vertical = 4.dp),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         fontSize = 13.sp,
@@ -49,8 +92,9 @@ private fun CenterNotice(text: String) {
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SideBubble(m: MessageEntity) {
+private fun SideBubble(m: MessageEntity, open: Boolean, onTap: () -> Unit, onLongPress: () -> Unit) {
     val isUser = m.role == "user"
     val colors = MaterialTheme.colorScheme
     val background = if (isUser) colors.primary else colors.surface
@@ -58,6 +102,9 @@ private fun SideBubble(m: MessageEntity) {
         isUser -> Color.White
         m.status == MessageStatus.ERROR -> colors.error
         else -> colors.onSurface
+    }
+    val quote = remember(m.extra, m.type) {
+        if (m.type == MessageType.TEXT) QuoteCodec.decode(m.extra) else null
     }
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -68,17 +115,20 @@ private fun SideBubble(m: MessageEntity) {
                 .widthIn(max = 300.dp)
                 .clip(RoundedCornerShape(18.dp))
                 .background(background)
+                .combinedClickable(onClick = onTap, onLongClick = onLongPress)
                 .padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
             when (m.type) {
-                MessageType.VOICE -> TapToReveal(
+                MessageType.VOICE -> Revealable(
                     title = "▶  ${(m.content.length / 3).coerceIn(1, 60)}″",
                     detail = m.content,
+                    open = open,
                     color = textColor
                 )
-                MessageType.IMAGE -> TapToReveal(
+                MessageType.IMAGE -> Revealable(
                     title = "🖼  图片",
                     detail = m.content,
+                    open = open,
                     color = textColor
                 )
                 MessageType.STICKER -> Text(
@@ -86,22 +136,44 @@ private fun SideBubble(m: MessageEntity) {
                     color = textColor,
                     fontSize = 16.sp
                 )
-                else -> Text(
-                    text = m.content.ifEmpty { "…" },
-                    color = textColor,
-                    fontSize = 16.sp,
-                    lineHeight = 22.sp
-                )
+                else -> Column {
+                    if (quote != null) QuoteBlock(quote, textColor)
+                    Text(
+                        text = m.content.ifEmpty { "…" },
+                        color = textColor,
+                        fontSize = 16.sp,
+                        lineHeight = 22.sp
+                    )
+                }
             }
         }
     }
 }
 
+@Composable
+private fun QuoteBlock(q: Quote, color: Color) {
+    Column(
+        modifier = Modifier
+            .padding(bottom = 6.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(color.copy(alpha = 0.12f))
+            .padding(8.dp)
+    ) {
+        Text(text = "回复 ${q.sender}:", color = color.copy(alpha = 0.7f), fontSize = 12.sp)
+        Text(
+            text = q.content,
+            color = color.copy(alpha = 0.85f),
+            fontSize = 13.sp,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
 /** 语音、图片：先显示一行，点一下展开文字内容，再点收起。 */
 @Composable
-private fun TapToReveal(title: String, detail: String, color: Color) {
-    var open by remember { mutableStateOf(false) }
-    Column(modifier = Modifier.clickable { open = !open }) {
+private fun Revealable(title: String, detail: String, open: Boolean, color: Color) {
+    Column {
         Text(text = title, color = color, fontSize = 16.sp)
         if (open) {
             Text(

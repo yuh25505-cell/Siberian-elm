@@ -3,6 +3,7 @@ package com.baiyu.phone.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -25,14 +26,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
-/** 苹果风格的输入弹窗：一个标题，一个输入框，取消/确认。 */
+/** 苹果风格的输入弹窗：一个标题，一个输入框，取消/确认。multiline 为 true 时可输入多行。 */
 @Composable
 fun AppleInputDialog(
     title: String,
     initial: String,
     confirmText: String,
     onConfirm: (String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    multiline: Boolean = false
 ) {
     var text by remember { mutableStateOf(initial) }
     val focus = remember { FocusRequester() }
@@ -55,6 +57,7 @@ fun AppleInputDialog(
             modifier = Modifier
                 .padding(top = 12.dp)
                 .fillMaxWidth()
+                .heightIn(max = if (multiline) 220.dp else 60.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .padding(10.dp)
@@ -62,7 +65,8 @@ fun AppleInputDialog(
             BasicTextField(
                 value = text,
                 onValueChange = { text = it },
-                singleLine = true,
+                singleLine = !multiline,
+                maxLines = if (multiline) 10 else 1,
                 textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 modifier = Modifier.fillMaxWidth().focusRequester(focus)

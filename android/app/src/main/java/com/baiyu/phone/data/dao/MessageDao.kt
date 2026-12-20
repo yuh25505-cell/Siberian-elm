@@ -22,6 +22,13 @@ interface MessageDao {
     )
     suspend fun recentDone(cid: String, limit: Int): List<MessageEntity>
 
+    /** 最新的若干条（含心声和出错的，不含正在等待的），用来找“AI最后一轮回复”。 */
+    @Query(
+        "SELECT * FROM message WHERE characterId = :cid AND status != 'pending' " +
+            "ORDER BY createdAt DESC, id DESC LIMIT :limit"
+    )
+    suspend fun recentAll(cid: String, limit: Int): List<MessageEntity>
+
     @Query(
         "SELECT content FROM message WHERE characterId = :cid AND type = 'inner_voice' " +
             "ORDER BY createdAt DESC, id DESC LIMIT 1"
@@ -37,6 +44,9 @@ interface MessageDao {
     @Query("UPDATE message SET content = :content, status = :status WHERE id = :id")
     suspend fun update(id: String, content: String, status: String)
 
+    @Query("UPDATE message SET content = :content WHERE id = :id")
+    suspend fun setContent(id: String, content: String)
+
     @Query(
         "UPDATE message SET type = :type, content = :content, extra = :extra, status = :status " +
             "WHERE id = :id"
@@ -45,6 +55,9 @@ interface MessageDao {
 
     @Query("DELETE FROM message WHERE id = :id")
     suspend fun delete(id: String)
+
+    @Query("DELETE FROM message WHERE id IN (:ids)")
+    suspend fun deleteMany(ids: List<String>)
 
     @Query("DELETE FROM message WHERE characterId = :cid")
     suspend fun deleteIn(cid: String)

@@ -2,13 +2,17 @@ package com.baiyu.phone.domain
 
 import com.baiyu.phone.common.newId
 import com.baiyu.phone.data.AppDatabase
+import com.baiyu.phone.data.entity.CharacterEntity
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.entity.MessageStatus
 import com.baiyu.phone.data.entity.MessageType
 import com.baiyu.phone.data.settings.ApiConfig
 import com.baiyu.phone.domain.reply.Bubble
+import com.baiyu.phone.domain.reply.BubblePreview
 import com.baiyu.phone.domain.reply.HistoryFormatter
 import com.baiyu.phone.domain.reply.ParsedReply
+import com.baiyu.phone.domain.reply.Quote
+import com.baiyu.phone.domain.reply.QuoteCodec
 import com.baiyu.phone.domain.reply.ReplyParser
 import com.baiyu.phone.net.ChatClient
 import kotlinx.coroutines.NonCancellable
@@ -33,7 +37,8 @@ class ReplyRunner(private val db: AppDatabase, private val client: ChatClient) {
 
         try {
             val raw = client.complete(cfg, system, history)
-            val preview = write(cid, id, t0, ReplyParser.parse(raw, character.name))
+            val parsed = ReplyParser.parse(raw, character.name)
+            val preview = write(cid, id, t0, parsed, rows, character)
             touch(cid, preview)
             return preview
         } catch (e: CancellationException) {
@@ -48,9 +53,16 @@ class ReplyRunner(private val db: AppDatabase, private val client: ChatClient) {
     }
 
     /** 第一条气泡落在占位那一行，其余的依次往后排。 */
-    private suspend fun write(cid: String, pendingId: String, t0: Long, parsed: ParsedReply): String {
+    private suspend fun write(
+        cid: String,
+        pendingId: String,
+        t0: Long,
+        parsed: ParsedReply,
+        rows: List<MessageEntity>,
+        character: CharacterEntity
+    ): String {
         val dao = db.messageDao()
-        val bubbles = parsed.bubbles
+        val bubbles = parsed.bubbles.map { withQuote(it, rows, character) }
         val preview: String
         if (bubbles.isEmpty()) {
             preview = "回复失败：AI没有返回可显示的内容"
@@ -68,7 +80,7 @@ class ReplyRunner(private val db: AppDatabase, private val client: ChatClient) {
                     )
                 }
             }
-            preview = previewOf(bubbles.last())
+            preview = bubbles.last().let { BubblePreview.of(it.type, it.content) }
         }
         parsed.innerVoice?.let {
             dao.save(
@@ -81,12 +93,12 @@ class ReplyRunner(private val db: AppDatabase, private val client: ChatClient) {
         return preview
     }
 
-    private fun previewOf(b: Bubble): String = when (b.type) {
-        MessageType.VOICE -> "[语音]"
-        MessageType.STICKER -> "[表情]"
-        MessageType.IMAGE -> "[图片]"
-        MessageType.RECALLED -> "撤回了一条消息"
-        else -> b.content
+    /** AI引用回复：按时间戳找到被引用的那条，把“谁说的 + 原文”记进补充内容。找不到就当普通回复。 */
+    private fun withQuote(b: Bubble, rows: List<MessageEntity>, character: CharacterEntity): Bubble {
+        if (b.quoteTs == 0L) return b
+        val target = rows.firstOrNull { it.createdAt == b.quoteTs } ?: return b
+        val sender = if (target.role == "user") character.myName.ifBlank { "我" } else character.name
+        return b.copy(extra = QuoteCodec.encode(Quote(sender, target.content)))
     }
 
     private suspend fun touch(cid: String, text: String) {

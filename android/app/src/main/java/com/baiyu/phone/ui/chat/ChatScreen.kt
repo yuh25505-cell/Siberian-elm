@@ -1,9 +1,11 @@
 package com.baiyu.phone.ui.chat
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -21,7 +23,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -31,8 +35,12 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.common.AppState
+import com.baiyu.phone.data.entity.MessageEntity
+import com.baiyu.phone.data.entity.MessageStatus
+import com.baiyu.phone.domain.reply.BubblePreview
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
+import com.baiyu.phone.ui.components.AppleInputDialog
 import com.baiyu.phone.ui.components.ScreenTopBar
 
 @Composable
@@ -42,8 +50,17 @@ fun ChatScreen(cid: String, onOpenApiSettings: () -> Unit, onOpenCharacter: (Str
     val items = vm.messages.collectAsLazyPagingItems()
     val title by vm.title.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
+    val replyTo by vm.replyTo.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
+    val clipboard = LocalClipboardManager.current
+
     var needApi by remember { mutableStateOf(false) }
+    var menuMsg by remember { mutableStateOf<MessageEntity?>(null) }
+    var editMsg by remember { mutableStateOf<MessageEntity?>(null) }
+    var picked by remember { mutableStateOf(setOf<String>()) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val selecting = picked.isNotEmpty()
 
     LifecycleResumeEffect(cid) {
         AppState.openChatId = cid
@@ -55,6 +72,8 @@ fun ChatScreen(cid: String, onOpenApiSettings: () -> Unit, onOpenCharacter: (Str
         if (listState.firstVisibleItemIndex <= 2) listState.animateScrollToItem(0)
     }
 
+    BackHandler(enabled = selecting) { picked = emptySet() }
+
     Column(
         Modifier
             .fillMaxSize()
@@ -62,12 +81,29 @@ fun ChatScreen(cid: String, onOpenApiSettings: () -> Unit, onOpenCharacter: (Str
             .statusBarsPadding()
             .imePadding()
     ) {
-        ScreenTopBar(
-            title = title,
-            trailing = {
-                TextButton(onClick = { onOpenCharacter(cid) }) { Text("设定", fontSize = 17.sp) }
-            }
-        )
+        if (selecting) {
+            SelectionBar(
+                count = picked.size,
+                onDelete = { confirmDelete = true },
+                onCancel = { picked = emptySet() }
+            )
+        } else {
+            ScreenTopBar(
+                title = title,
+                trailing = {
+                    Row {
+                        TextButton(onClick = {
+                            when {
+                                busy -> Unit
+                                !vm.apiReady() -> needApi = true
+                                else -> vm.reroll { notice = "提示" to "请在AI回复后使用此功能。" }
+                            }
+                        }) { Text("重新生成", fontSize = 17.sp) }
+                        TextButton(onClick = { onOpenCharacter(cid) }) { Text("设定", fontSize = 17.sp) }
+                    }
+                }
+            )
+        }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         LazyColumn(
             state = listState,
@@ -77,13 +113,82 @@ fun ChatScreen(cid: String, onOpenApiSettings: () -> Unit, onOpenCharacter: (Str
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             items(count = items.itemCount, key = items.itemKey { it.id }) { index ->
-                items[index]?.let { MessageBubble(it) }
+                items[index]?.let { m ->
+                    MessageBubble(
+                        m = m,
+                        selecting = selecting,
+                        selected = m.id in picked,
+                        onTap = { picked = if (m.id in picked) picked - m.id else picked + m.id },
+                        onLongPress = {
+                            if (!selecting && m.status != MessageStatus.PENDING) menuMsg = m
+                        }
+                    )
+                }
             }
         }
         InputBar(
             busy = busy,
-            onSend = { text -> if (vm.apiReady()) vm.send(text) else needApi = true },
+            replyLabel = replyTo?.let {
+                "回复 ${vm.senderName(it)}: ${BubblePreview.snippet(it.type, it.content)}"
+            },
+            onCancelReply = vm::cancelQuote,
+            onSend = vm::send,
+            onWait = { if (vm.apiReady()) vm.requestReply() else needApi = true },
             onStop = vm::stop
+        )
+    }
+
+    menuMsg?.let { m ->
+        MessageMenu(
+            m = m,
+            onDismiss = { menuMsg = null },
+            onEdit = { editMsg = m; menuMsg = null },
+            onCopy = {
+                clipboard.setText(AnnotatedString(m.content))
+                menuMsg = null
+            },
+            onRecall = {
+                menuMsg = null
+                vm.recall(m) { notice = "操作失败" to "该消息发送已超过2分钟，无法撤回。" }
+            },
+            onQuote = { vm.quote(m); menuMsg = null },
+            onSelect = { picked = setOf(m.id); menuMsg = null }
+        )
+    }
+
+    editMsg?.let { m ->
+        AppleInputDialog(
+            title = "编辑消息",
+            initial = m.content,
+            confirmText = "保存",
+            multiline = true,
+            onConfirm = { vm.edit(m.id, it.trim()); editMsg = null },
+            onDismiss = { editMsg = null }
+        )
+    }
+
+    if (confirmDelete) {
+        AppleDialog(
+            title = "确认删除",
+            message = "确定要删除选中的 ${picked.size} 条消息吗？",
+            onDismiss = { confirmDelete = false },
+            actions = listOf(
+                AppleAction("取消") { confirmDelete = false },
+                AppleAction("删除", AppleAction.Style.Destructive) {
+                    vm.delete(picked)
+                    picked = emptySet()
+                    confirmDelete = false
+                }
+            )
+        )
+    }
+
+    notice?.let { (t, msg) ->
+        AppleDialog(
+            title = t,
+            message = msg,
+            onDismiss = { notice = null },
+            actions = listOf(AppleAction("好", AppleAction.Style.Bold) { notice = null })
         )
     }
 
