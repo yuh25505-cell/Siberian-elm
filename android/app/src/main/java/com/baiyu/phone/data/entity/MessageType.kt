@@ -10,6 +10,9 @@ object MessageType {
     const val PAT = "pat_message"
     const val NARRATIVE = "narrative"
 
+    /** 系统提示（比如“你创建了群聊…”），显示在聊天中间，不发给AI。 */
+    const val SYSTEM = "system_notice"
+
     /** 转账卡片。content 是备注，extra 里是金额、状态、是否退款（见 TransferCodec）。 */
     const val TRANSFER = "transfer"
 

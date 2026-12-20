@@ -6,6 +6,7 @@ import androidx.paging.PagingData
 import androidx.room.withTransaction
 import com.baiyu.phone.common.newId
 import com.baiyu.phone.data.AppDatabase
+import com.baiyu.phone.data.entity.CharacterEntity
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.entity.MessageStatus
 import com.baiyu.phone.data.entity.MessageType
@@ -31,6 +32,37 @@ class ChatRepository(private val db: AppDatabase, private val wallet: WalletStor
     fun innerVoices(cid: String): Flow<List<MessageEntity>> = messageDao.innerVoices(cid)
 
     suspend fun clearInnerVoices(cid: String) = messageDao.clearInnerVoices(cid)
+
+    /**
+     * 建群（照网页版）：群名、成员（编号 对 本名）。我的名字默认“我”、我的设定默认“我是谁呀。”、记忆条数默认 10；
+     * 聊天里先放一条系统提示“你创建了群聊，并邀请了 “A”、“B” 加入群聊。”。返回新群的编号。
+     */
+    suspend fun createGroup(name: String, members: List<Pair<String, String>>): String {
+        val now = System.currentTimeMillis()
+        val id = newId()
+        val notice = "你创建了群聊，并邀请了 " +
+            members.joinToString("、") { "“${it.second}”" } + " 加入群聊。"
+        db.withTransaction {
+            characterDao.save(
+                CharacterEntity(
+                    id = id,
+                    name = name.ifBlank { "我们的群聊" },
+                    myName = "我",
+                    myPersona = "我是谁呀。",
+                    maxMemory = 10,
+                    lastPreview = notice.take(60),
+                    updatedAt = now,
+                    createdAt = now,
+                    isGroup = true,
+                    members = members.joinToString(",") { it.first }
+                )
+            )
+            messageDao.save(
+                MessageEntity(newId(), id, "user", notice, MessageStatus.DONE, now, MessageType.SYSTEM)
+            )
+        }
+        return id
+    }
 
     /** quote：引用回复时被引用消息的编码（空表示没有引用）。 */
     suspend fun addUserMessage(cid: String, text: String, quote: String = "") {
