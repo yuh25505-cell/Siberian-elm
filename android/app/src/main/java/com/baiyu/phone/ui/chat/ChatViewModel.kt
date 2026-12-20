@@ -181,6 +181,21 @@ class ChatViewModel(private val app: BaiyuApp, private val cid: String) : ViewMo
         viewModelScope.launch { onDone(repo.claimRedPacket(cid, m, me())) }
     }
 
+    /** 群里发起投票。 */
+    fun sendPoll(question: String, options: List<String>) {
+        viewModelScope.launch { repo.sendPoll(cid, question, options, me()) }
+    }
+
+    /** 群里投票（改选也行）。 */
+    fun votePoll(m: MessageEntity, choice: String) {
+        viewModelScope.launch { repo.votePoll(cid, m, me(), choice) }
+    }
+
+    /** 群里结束投票。 */
+    fun endPoll(m: MessageEntity) {
+        viewModelScope.launch { repo.endPoll(cid, m) }
+    }
+
     fun requestReply() = ReplyService.start(app, cid)
 
     /** 重新生成：删掉AI最后一轮回复再让它重回。最后一条不是AI发的就调用 onEmpty。 */
