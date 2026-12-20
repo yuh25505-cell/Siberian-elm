@@ -38,6 +38,13 @@ class DesktopStore(ctx: Context, private val avatars: AvatarStore) {
     private val state = MutableStateFlow(read())
     val value: StateFlow<DesktopState> = state
 
+    /** 主屏幕预设（的存放）。备份时跟桌面数据一起进出。 */
+    val presets = PresetStore(
+        ctx, avatars,
+        { s, ref -> encode(s, ref) },
+        { o, file -> parse(o, file) }
+    )
+
     private val http by lazy {
         OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
@@ -100,51 +107,80 @@ class DesktopStore(ctx: Context, private val avatars: AvatarStore) {
         update { it.copy(lockWallpaper = path) }
     }
 
-    /** 备份导出：图片换成备份里的编号。 */
-    fun export(refs: FileRefs): JSONObject {
-        val s = state.value
-        return JSONObject()
-            .put("texts", JSONObject(s.texts))
-            .put("images", JSONObject().also { o -> s.images.forEach { (k, v) -> o.put(k, refs.ref(v)) } })
-            .put("offsets", JSONObject().also { o ->
-                s.offsets.forEach { (k, v) -> o.put(k, org.json.JSONArray().put(v.first.toDouble()).put(v.second.toDouble())) }
-            })
-            .put("wallpaper", refs.ref(s.wallpaper))
-            .put("textColor", s.textColor)
-            .put("noShadow", s.noShadow)
-            .put("showStatusBar", s.showStatusBar)
-            .put("lockEnabled", s.lockEnabled)
-            .put("lockPassword", s.lockPassword)
-            .put("lockWallpaper", refs.ref(s.lockWallpaper))
+    /** 把桌面现在的样子存成一个新预设（图片另存一份）。 */
+    fun saveCurrentAsPreset(name: String) = presets.add(name, copyLook(currentLook()))
+
+    /** 用桌面现在的样子覆盖某个预设。 */
+    fun updatePreset(id: String) = presets.replace(id, copyLook(currentLook()))
+
+    /** 把某个预设应用到桌面：文字、图片、位置、壁纸、颜色、图标图都换成预设里的，锁屏和状态栏不变。 */
+    fun applyPreset(id: String) {
+        val preset = presets.get(id) ?: return
+        val look = copyLook(preset.look)
+        val cur = state.value
+        avatars.deleteAll(cur.images.values + cur.wallpaper)
+        update {
+            it.copy(
+                texts = look.texts,
+                images = look.images,
+                offsets = look.offsets,
+                wallpaper = look.wallpaper,
+                textColor = look.textColor,
+                noShadow = look.noShadow
+            )
+        }
     }
+
+    private fun currentLook(): DesktopState =
+        state.value.copy(lockEnabled = true, lockPassword = "", lockWallpaper = "", showStatusBar = true)
+
+    private fun copyFile(path: String): String {
+        if (path.isBlank()) return ""
+        val f = File(path)
+        return if (f.isFile) avatars.saveFile(f) else ""
+    }
+
+    private fun copyLook(l: DesktopState): DesktopState = l.copy(
+        images = l.images.mapValues { copyFile(it.value) }.filterValues { it.isNotBlank() },
+        wallpaper = copyFile(l.wallpaper)
+    )
+
+    /** 备份导出：图片换成备份里的编号。 */
+    fun export(refs: FileRefs): JSONObject =
+        encode(state.value) { refs.ref(it) }
+            .put("presets", presets.export { refs.ref(it) })
 
     /** 导入备份覆盖：没有这一项就恢复成默认。 */
     fun restore(o: JSONObject?, file: (String) -> String) {
         if (o == null) {
             save(DesktopState())
+            presets.restore(null) { it }
             return
         }
         save(parse(o, file))
+        presets.restore(o.optJSONArray("presets"), file)
     }
 
     private fun update(f: (DesktopState) -> DesktopState) = save(f(state.value))
 
-    private fun save(s: DesktopState) {
-        state.value = s
-        val o = JSONObject()
+    private fun encode(s: DesktopState, ref: (String) -> Any): JSONObject =
+        JSONObject()
             .put("texts", JSONObject(s.texts))
-            .put("images", JSONObject(s.images))
-            .put("offsets", JSONObject().also { j ->
-                s.offsets.forEach { (k, v) -> j.put(k, org.json.JSONArray().put(v.first.toDouble()).put(v.second.toDouble())) }
+            .put("images", JSONObject().also { o -> s.images.forEach { (k, v) -> o.put(k, ref(v)) } })
+            .put("offsets", JSONObject().also { o ->
+                s.offsets.forEach { (k, v) -> o.put(k, org.json.JSONArray().put(v.first.toDouble()).put(v.second.toDouble())) }
             })
-            .put("wallpaper", s.wallpaper)
+            .put("wallpaper", ref(s.wallpaper))
             .put("textColor", s.textColor)
             .put("noShadow", s.noShadow)
             .put("showStatusBar", s.showStatusBar)
             .put("lockEnabled", s.lockEnabled)
             .put("lockPassword", s.lockPassword)
-            .put("lockWallpaper", s.lockWallpaper)
-        prefs.edit().putString("data", o.toString()).apply()
+            .put("lockWallpaper", ref(s.lockWallpaper))
+
+    private fun save(s: DesktopState) {
+        state.value = s
+        prefs.edit().putString("data", encode(s) { it }.toString()).apply()
     }
 
     private fun read(): DesktopState {
