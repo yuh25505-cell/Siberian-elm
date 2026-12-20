@@ -24,6 +24,7 @@ object BackupCodec {
         .put("summaryEnabled", c.summaryEnabled).put("summaryAuto", c.summaryAuto)
         .put("summaryCount", c.summaryCount).put("summaryPrompt", c.summaryPrompt)
         .put("summaryLastAt", c.summaryLastAt).put("summaryDue", c.summaryDue)
+        .put("isGroup", c.isGroup).put("members", c.members)
 
     fun character(o: JSONObject, file: (String) -> String) = CharacterEntity(
         id = o.getString("id"),
@@ -48,7 +49,9 @@ object BackupCodec {
         summaryCount = o.optInt("summaryCount", 20),
         summaryPrompt = o.optString("summaryPrompt", DEFAULT_SUMMARY_PROMPT),
         summaryLastAt = o.optLong("summaryLastAt", 0),
-        summaryDue = o.optBoolean("summaryDue", false)
+        summaryDue = o.optBoolean("summaryDue", false),
+        isGroup = o.optBoolean("isGroup", false),
+        members = o.optString("members")
     )
 
     fun worldBook(b: WorldBookEntity) = JSONObject()
@@ -93,6 +96,7 @@ object BackupCodec {
         .put("content", m.content).put("status", m.status).put("createdAt", m.createdAt)
         .put("type", m.type)
         .put("extra", if (m.type == MessageType.STICKER) refs.ref(m.extra) else m.extra)
+        .put("sender", m.sender)
 
     fun message(o: JSONObject, file: (String) -> String): MessageEntity {
         val type = o.optString("type", MessageType.TEXT)
@@ -105,7 +109,8 @@ object BackupCodec {
             status = o.optString("status", "done"),
             createdAt = o.optLong("createdAt"),
             type = type,
-            extra = if (type == MessageType.STICKER) file(extra) else extra
+            extra = if (type == MessageType.STICKER) file(extra) else extra,
+            sender = o.optString("sender")
         )
     }
 }
