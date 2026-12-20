@@ -81,8 +81,9 @@ fun TransferDialog(name: String, onConfirm: (Double, String) -> Unit, onDismiss:
     }
 }
 
+/** 弹窗里的输入框（拍一拍、转账、发红包共用）。 */
 @Composable
-private fun DialogField(
+internal fun DialogField(
     value: String,
     onChange: (String) -> Unit,
     hint: String,
