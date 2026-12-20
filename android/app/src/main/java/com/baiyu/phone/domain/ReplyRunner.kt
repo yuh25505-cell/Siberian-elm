@@ -32,7 +32,8 @@ import kotlin.coroutines.cancellation.CancellationException
 class ReplyRunner(
     private val db: AppDatabase,
     private val client: ChatClient,
-    private val wallet: WalletStore
+    private val wallet: WalletStore,
+    private val onCall: (cid: String, requester: String, joins: List<String>) -> Unit = { _, _, _ -> }
 ) {
     private val packets = RedPacketFlow(db)
     private val polls = PollFlow(db)
@@ -131,6 +132,7 @@ class ReplyRunner(
     ): String {
         val dao = db.messageDao()
         val meta = GroupMeta.decode(group.groupMeta)
+        callHook(cid, parsed, members)
         val prepared = parsed.bubbles.mapNotNull { b ->
             val who = if (b.name.isBlank()) {
                 members.first()
@@ -145,12 +147,14 @@ class ReplyRunner(
             val grabbed = if (parsed.opens.isEmpty()) 0 else packets.applyOpens(cid, parsed.opens, members, t0 + 1)
             val voted = if (parsed.votes.isEmpty()) 0 else polls.applyVotes(cid, parsed.votes, members)
             val managed = if (parsed.groupOps.isEmpty()) 0 else admins.applyAi(cid, parsed.groupOps, t0 + 1)
-            if (grabbed > 0 || voted > 0 || managed > 0) {
+            val called = parsed.callRequest != null || parsed.callJoins.isNotEmpty()
+            if (grabbed > 0 || voted > 0 || managed > 0 || called) {
                 dao.delete(pendingId)
                 return when {
                     grabbed > 0 -> "有成员领取了红包"
                     voted > 0 -> "有成员参与了投票"
-                    else -> "群管理有变动"
+                    managed > 0 -> "群管理有变动"
+                    else -> "发起了群视频"
                 }
             }
             val shown = "回复失败：AI没有返回可显示的内容"
@@ -172,6 +176,15 @@ class ReplyRunner(
         if (parsed.groupOps.isNotEmpty()) admins.applyAi(cid, parsed.groupOps, t0 + prepared.size + 8)
         val (last, who) = prepared.last()
         return who.name + "：" + BubblePreview.of(last.type, last.content)
+    }
+
+    /** 群里有成员发起群视频或加入了群视频：交给通话功能（发起人名字对不上就算第一个成员）。 */
+    private fun callHook(cid: String, parsed: ParsedReply, members: List<CharacterEntity>) {
+        val req = parsed.callRequest
+        val joins = parsed.callJoins.mapNotNull { n -> members.firstOrNull { it.name == n }?.id }
+        if (req == null && joins.isEmpty()) return
+        val who = members.firstOrNull { it.name == req?.name } ?: members.first()
+        onCall(cid, if (req != null) who.name else "", joins)
     }
 
     /** 群聊里AI引用回复：被引用的是用户就写我的名字，是成员就写成员名。 */
@@ -209,9 +222,9 @@ class ReplyRunner(
             .map { if (offline && it.type == MessageType.TEXT) it.copy(type = MessageType.OFFLINE) else it }
         val preview: String
         if (bubbles.isEmpty()) {
-            if (parsed.actions.isNotEmpty()) {
+            if (parsed.actions.isNotEmpty() || parsed.callRequest != null) {
                 dao.delete(pendingId)
-                preview = "已处理你的转账"
+                preview = if (parsed.callRequest != null) "发起了视频通话" else "已处理你的转账"
             } else {
                 preview = "回复失败：AI没有返回可显示的内容"
                 dao.finish(pendingId, MessageType.TEXT, preview, "", MessageStatus.ERROR)
@@ -240,6 +253,7 @@ class ReplyRunner(
             )
         }
         applyActions(cid, parsed.actions, t0 + bubbles.size + 2)
+        parsed.callRequest?.let { onCall(cid, it.name.ifBlank { character.name }, emptyList()) }
         return preview
     }
 

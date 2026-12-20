@@ -42,10 +42,20 @@ object ReplyParser {
         val opens = ArrayList<PacketOpen>()
         val votes = ArrayList<PollVote>()
         val ops = ArrayList<GroupOp>()
+        val joins = ArrayList<String>()
+        var call: CallRequest? = null
         val bubbles = (items ?: emptyList()).mapNotNull { item ->
             val action = toAction(item)
+            val kind = (item as? JSONObject)?.optString("type").orEmpty()
             if (action != null) {
                 actions.add(action)
+                null
+            } else if (kind == "video_call_request" || kind == "group_call_request") {
+                call = CallRequest((item as JSONObject).optString("name").trim())
+                null
+            } else if (kind == "group_call_response" || kind == "video_call_response") {
+                val o = item as JSONObject
+                if (o.optString("decision") == "join") joins.add(o.optString("name").trim())
                 null
             } else if (group && item is JSONObject) {
                 val who = item.optString("name").trim()
@@ -71,7 +81,7 @@ object ReplyParser {
                 toBubble(item, characterName, false)
             }
         }
-        return ParsedReply(bubbles, if (group) null else inner, actions, opens, votes, ops)
+        return ParsedReply(bubbles, if (group) null else inner, actions, opens, votes, ops, call, joins)
     }
 
     private fun cut(raw: String): String {
