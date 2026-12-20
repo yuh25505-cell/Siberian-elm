@@ -50,6 +50,7 @@ fun ChatScreen(
     cid: String,
     onOpenApiSettings: () -> Unit,
     onOpenCharacter: (String) -> Unit,
+    onOpenGroup: (String) -> Unit,
     onManageStickers: () -> Unit
 ) {
     val app = LocalContext.current.applicationContext as BaiyuApp
@@ -57,6 +58,8 @@ fun ChatScreen(
     val items = vm.messages.collectAsLazyPagingItems()
     val title by vm.title.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
+    val isGroup by vm.isGroup.collectAsStateWithLifecycle()
+    val members by vm.members.collectAsStateWithLifecycle()
     val replyTo by vm.replyTo.collectAsStateWithLifecycle()
     val voices by vm.innerVoices.collectAsStateWithLifecycle()
     val stickers by vm.stickers.collectAsStateWithLifecycle()
@@ -132,8 +135,12 @@ fun ChatScreen(
                                 else -> vm.reroll { notice = "提示" to "请在AI回复后使用此功能。" }
                             }
                         }) { Text("重新生成", fontSize = 16.sp) }
-                        TextButton(onClick = { showVoice = true }) { Text("心声", fontSize = 16.sp) }
-                        TextButton(onClick = { onOpenCharacter(cid) }) { Text("设定", fontSize = 16.sp) }
+                        if (!isGroup) {
+                            TextButton(onClick = { showVoice = true }) { Text("心声", fontSize = 16.sp) }
+                        }
+                        TextButton(onClick = {
+                            if (isGroup) onOpenGroup(cid) else onOpenCharacter(cid)
+                        }) { Text("设定", fontSize = 16.sp) }
                     }
                 }
             )
@@ -148,6 +155,11 @@ fun ChatScreen(
         ) {
             items(count = items.itemCount, key = items.itemKey { it.id }) { index ->
                 items[index]?.let { m ->
+                    val speaker = if (isGroup && m.role == "assistant") {
+                        members[m.sender]?.let { Speaker(it.name, it.avatarPath) } ?: Speaker("成员", "")
+                    } else {
+                        null
+                    }
                     MessageBubble(
                         m = m,
                         selecting = selecting,
@@ -163,7 +175,8 @@ fun ChatScreen(
                             ) {
                                 transferMsg = m
                             }
-                        }
+                        },
+                        speaker = speaker
                     )
                 }
             }
@@ -199,7 +212,8 @@ fun ChatScreen(
             onVoice = { attachMenu = false; voiceInput = true },
             onTransfer = { attachMenu = false; transferInput = true },
             onPat = { attachMenu = false; patInput = true },
-            onDismiss = { attachMenu = false }
+            onDismiss = { attachMenu = false },
+            isGroup = isGroup
         )
     }
 
