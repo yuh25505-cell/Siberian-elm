@@ -34,6 +34,7 @@ class ReplyRunner(
     /** 返回最后一条气泡的预览文字（用于列表和通知）；角色不存在时返回 null。被中途停止会抛出取消。 */
     suspend fun run(cid: String, cfg: ApiConfig): String? {
         val character = db.characterDao().get(cid) ?: return null
+        if (character.isGroup) return runGroup(character, cfg)
         val bookIds = character.linkedWorldBookIds.split(',').filter { it.isNotBlank() }
         val books = if (bookIds.isEmpty()) emptyList() else db.worldBookDao().getByIds(bookIds)
         val summaries = db.messageDao().summaryList(cid).map { it.content }
@@ -70,6 +71,95 @@ class ReplyRunner(
             touch(cid, shown)
             return shown
         }
+    }
+
+    /**
+     * 群聊回复：一次请求，AI按成员本名交叉发言，每条气泡记下是哪个成员说的。
+     * 名字对不上任何成员的气泡丢掉（提示词里已经禁止杜撰）；没写名字的气泡交给第一个成员。
+     */
+    private suspend fun runGroup(group: CharacterEntity, cfg: ApiConfig): String? {
+        val cid = group.id
+        val members = group.members.split(',').filter { it.isNotBlank() }
+            .mapNotNull { db.characterDao().get(it) }
+        val stickers = db.stickerDao().usableByAi(cid)
+        val rows = db.messageDao().recentDone(cid, group.maxMemory.coerceAtLeast(1)).reversed()
+        val history = HistoryFormatter.format(rows, members.associate { it.id to it.name })
+        val system = GroupPromptBuilder.system(group, members, stickers.map { it.name }.distinct())
+
+        val id = newId()
+        val t0 = System.currentTimeMillis()
+        db.messageDao().save(MessageEntity(id, cid, "assistant", "", MessageStatus.PENDING, t0))
+
+        try {
+            if (members.isEmpty()) throw IllegalStateException("群里已经没有成员了")
+            val raw = client.complete(cfg, system, history)
+            val parsed = ReplyParser.parse(raw, members.first().name, group = true)
+            val preview = writeGroup(cid, id, t0, parsed, rows, group, members, stickers)
+            touch(cid, preview)
+            return preview
+        } catch (e: CancellationException) {
+            withContext(NonCancellable) { db.messageDao().delete(id) }
+            throw e
+        } catch (e: Exception) {
+            val shown = "回复失败：${e.message ?: "网络出错"}"
+            db.messageDao().update(id, shown, MessageStatus.ERROR)
+            touch(cid, shown)
+            return shown
+        }
+    }
+
+    private suspend fun writeGroup(
+        cid: String,
+        pendingId: String,
+        t0: Long,
+        parsed: ParsedReply,
+        rows: List<MessageEntity>,
+        group: CharacterEntity,
+        members: List<CharacterEntity>,
+        stickers: List<StickerEntity>
+    ): String {
+        val dao = db.messageDao()
+        val prepared = parsed.bubbles.mapNotNull { b ->
+            val who = if (b.name.isBlank()) {
+                members.first()
+            } else {
+                members.firstOrNull { it.name == b.name }
+                    ?: members.firstOrNull { it.name.equals(b.name, ignoreCase = true) }
+            } ?: return@mapNotNull null
+            withStickerImage(withGroupQuote(b, rows, group, members), stickers) to who
+        }
+        if (prepared.isEmpty()) {
+            val shown = "回复失败：AI没有返回可显示的内容"
+            dao.finish(pendingId, MessageType.TEXT, shown, "", MessageStatus.ERROR)
+            return shown
+        }
+        prepared.forEachIndexed { i, (b, who) ->
+            dao.save(
+                MessageEntity(
+                    if (i == 0) pendingId else newId(), cid, "assistant", b.content, MessageStatus.DONE,
+                    t0 + i, b.type, b.extra, who.id
+                )
+            )
+        }
+        val (last, who) = prepared.last()
+        return who.name + "：" + BubblePreview.of(last.type, last.content)
+    }
+
+    /** 群聊里AI引用回复：被引用的是用户就写我的名字，是成员就写成员名。 */
+    private fun withGroupQuote(
+        b: Bubble,
+        rows: List<MessageEntity>,
+        group: CharacterEntity,
+        members: List<CharacterEntity>
+    ): Bubble {
+        if (b.quoteTs == 0L) return b
+        val target = rows.firstOrNull { it.createdAt == b.quoteTs } ?: return b
+        val sender = if (target.role == "user") {
+            group.myName.ifBlank { "我" }
+        } else {
+            members.firstOrNull { it.id == target.sender }?.name ?: "成员"
+        }
+        return b.copy(extra = QuoteCodec.encode(Quote(sender, target.content)))
     }
 
     /** 第一条气泡落在占位那一行，其余的依次往后排。线下模式下，文字气泡存成“叙事”种类。 */
