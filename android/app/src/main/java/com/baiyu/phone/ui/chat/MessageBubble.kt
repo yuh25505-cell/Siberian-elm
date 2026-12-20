@@ -2,6 +2,7 @@ package com.baiyu.phone.ui.chat
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,7 +40,12 @@ import com.baiyu.phone.ui.components.RoleTagData
 import com.baiyu.phone.ui.components.StickerImage
 
 /** 群聊里一条消息是谁说的：名字（设过群昵称就是群昵称）、头像图片路径、名字旁的身份标签。单聊不用传。 */
-data class Speaker(val name: String, val avatarPath: String, val tags: List<RoleTagData> = emptyList())
+data class Speaker(
+    val name: String,
+    val avatarPath: String,
+    val tags: List<RoleTagData> = emptyList(),
+    val id: String = ""
+)
 
 /**
  * 一条消息。平时点一下：语音/图片展开或收起文字，转账卡片触发收款，红包卡片触发领取或看详情，
@@ -61,7 +67,8 @@ fun MessageBubble(
     myName: String = "我",
     onPacketTap: () -> Unit = {},
     onPollVote: (String) -> Unit = {},
-    onPollFooter: () -> Unit = {}
+    onPollFooter: () -> Unit = {},
+    onAvatarTap: () -> Unit = {}
 ) {
     if (m.type == MessageType.INNER_VOICE || m.type == MessageType.SUMMARY || m.type == MessageType.HINT) return
     var open by remember { mutableStateOf(false) }
@@ -181,7 +188,10 @@ private fun SideBubble(
         verticalAlignment = Alignment.Top
     ) {
         if (speaker != null && showSpeaker) {
-            Avatar(speaker.avatarPath, speaker.name, 36.dp)
+            Avatar(
+                speaker.avatarPath, speaker.name, 36.dp,
+                Modifier.clickable(enabled = !selecting) { onAvatarTap() }
+            )
             Spacer(Modifier.width(8.dp))
         }
         Column(horizontalAlignment = if (isUser) Alignment.End else Alignment.Start) {

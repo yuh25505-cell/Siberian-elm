@@ -108,6 +108,23 @@ class ChatRepository(private val db: AppDatabase, private val wallet: WalletStor
         }
     }
 
+    /**
+     * 群里用户拍一拍某个成员：聊天里显示“我的群名 拍了拍 “成员群名” 后缀”，
+     * 补充内容里存给AI看的提示（用成员本名，AI按本名认人），也要点“等待回复”后成员才回应。
+     */
+    suspend fun addGroupPat(cid: String, myName: String, memberShown: String, memberRealName: String, suffix: String) {
+        val now = System.currentTimeMillis()
+        val tail = if (suffix.isBlank()) "" else " " + suffix.trim()
+        val shown = "$myName 拍了拍 “$memberShown”$tail"
+        val hint = "[系统提示：用户（$myName）刚刚拍了拍群成员“$memberRealName”$tail。请“$memberRealName”对此作出回应。]"
+        db.withTransaction {
+            messageDao.save(
+                MessageEntity(newId(), cid, "user", shown, MessageStatus.DONE, now, MessageType.PAT, hint)
+            )
+            characterDao.touch(cid, shown.take(60), now)
+        }
+    }
+
     /** 用户给角色转账：先从我的钱包扣钱，余额不够返回 false。 */
     suspend fun sendTransfer(cid: String, amount: Double, note: String): Boolean {
         if (!wallet.spend(amount)) return false
