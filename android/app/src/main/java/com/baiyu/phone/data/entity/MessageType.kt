@@ -19,6 +19,9 @@ object MessageType {
     /** 群聊红包。content 是祝福语，extra 里是红包的全部信息（见 RedPacketCodec）。 */
     const val RED_PACKET = "red_packet"
 
+    /** 群聊投票。content 是投票问题，extra 里是选项、每个选项的投票人、是否已结束（见 PollCodec）。 */
+    const val POLL = "poll"
+
     /** 转账卡片。content 是备注，extra 里是金额、状态、是否退款（见 TransferCodec）。 */
     const val TRANSFER = "transfer"
 
