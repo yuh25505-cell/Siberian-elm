@@ -95,6 +95,12 @@ interface MessageDao {
     )
     suspend fun packetAt(cid: String, ts: Long): MessageEntity?
 
+    /** 按时间戳找一个群投票（AI投票时用时间戳指明是哪一个）。 */
+    @Query(
+        "SELECT * FROM message WHERE characterId = :cid AND type = 'poll' AND createdAt = :ts LIMIT 1"
+    )
+    suspend fun pollAt(cid: String, ts: Long): MessageEntity?
+
     /** 最近一条还没处理的、用户发出的转账（AI没写对时间戳时兜底用）。 */
     @Query(
         "SELECT * FROM message WHERE characterId = :cid AND type = 'transfer' AND role = 'user' " +

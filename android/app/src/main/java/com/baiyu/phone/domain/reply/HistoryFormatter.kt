@@ -50,6 +50,7 @@ object HistoryFormatter {
             MessageType.PAT -> "user" to m.extra.ifBlank { "[系统提示：${m.content}]" }
             MessageType.TRANSFER -> transfer(m, ts)
             MessageType.RED_PACKET -> redPacket(m, ts)
+            MessageType.POLL -> poll(m, ts)
             MessageType.HINT -> "user" to m.content
             else -> null
         }
@@ -68,6 +69,24 @@ object HistoryFormatter {
             ts + "[$who 发了一个$kind，总金额 ${RedPacketCodec.money(p.total)} 元，" +
                 "祝福语：${m.content}。红包时间戳：${m.createdAt}]"
             )
+    }
+
+    /**
+     * 群里的投票，照网页版：用户发起的告诉AI“你可以用 vote 指令参与”，成员发起的只告诉问题和选项。
+     * 多写了投票的时间戳，AI投票指令里要用。
+     */
+    private fun poll(m: MessageEntity, ts: String): Pair<String, String>? {
+        val p = PollCodec.decode(m.extra) ?: return null
+        return if (m.role == "user") {
+            "user" to (
+                ts + "[系统提示：用户 (${p.sender}) 发起了一个投票。问题：“${p.question}”, " +
+                    "选项：${PollCodec.optionsText(p)}。你可以使用 'vote' 指令参与投票。]"
+                )
+        } else {
+            "assistant" to (
+                ts + "[发起了一个投票。问题：“${p.question}”, 选项：${PollCodec.optionsText(p)}。]"
+                )
+        }
     }
 
     /**
