@@ -40,17 +40,24 @@ import com.baiyu.phone.ui.components.FieldBlock
 import com.baiyu.phone.ui.components.FieldRow
 import com.baiyu.phone.ui.components.GroupedActionRow
 import com.baiyu.phone.ui.components.GroupedList
+import com.baiyu.phone.ui.components.GroupedSwitchRow
 import com.baiyu.phone.ui.components.GroupedValueRow
 import com.baiyu.phone.ui.components.RowDivider
 import com.baiyu.phone.ui.components.ScreenTopBar
 
 @Composable
-fun CharacterEditScreen(id: String, onClose: () -> Unit, onDeleted: () -> Unit) {
+fun CharacterEditScreen(
+    id: String,
+    onClose: () -> Unit,
+    onDeleted: () -> Unit,
+    onOpenSummaries: (String) -> Unit
+) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val vm: CharacterEditViewModel = viewModel(key = "char-edit-$id") { CharacterEditViewModel(app, id) }
     val books by vm.books.collectAsStateWithLifecycle()
 
     var pickingBooks by remember { mutableStateOf(false) }
+    var pickingMode by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) vm.pickAvatar(uri)
@@ -105,6 +112,34 @@ fun CharacterEditScreen(id: String, onClose: () -> Unit, onDeleted: () -> Unit) 
                     pickingBooks = true
                 }
             }
+            GroupedList {
+                GroupedSwitchRow("线下模式", vm.offlineEnabled) { vm.offlineEnabled = it }
+                if (vm.offlineEnabled) {
+                    RowDivider()
+                    FieldBlock("场景提示", vm.offlinePrompt, minLines = 3) { vm.offlinePrompt = it }
+                    RowDivider()
+                    FieldBlock("文风要求", vm.offlineStyle, minLines = 3) { vm.offlineStyle = it }
+                    RowDivider()
+                    FieldRow("回复字数", vm.offlineWords, KeyboardType.Number) { vm.offlineWords = it }
+                }
+            }
+            GroupedList {
+                GroupedSwitchRow("记忆总结", vm.summaryEnabled) { vm.summaryEnabled = it }
+                if (vm.summaryEnabled) {
+                    RowDivider()
+                    GroupedValueRow("总结方式", if (vm.summaryAuto) "自动" else "手动") {
+                        pickingMode = true
+                    }
+                    RowDivider()
+                    FieldRow("每隔几条", vm.summaryCount, KeyboardType.Number) { vm.summaryCount = it }
+                    RowDivider()
+                    FieldBlock("总结提示词", vm.summaryPrompt, minLines = 3) { vm.summaryPrompt = it }
+                }
+                if (!vm.isNew) {
+                    RowDivider()
+                    GroupedValueRow("对话记忆", "") { onOpenSummaries(id) }
+                }
+            }
             if (!vm.isNew) {
                 GroupedList {
                     GroupedActionRow("删除角色", destructive = true) { confirmDelete = true }
@@ -122,6 +157,21 @@ fun CharacterEditScreen(id: String, onClose: () -> Unit, onDeleted: () -> Unit) 
             emptyText = "还没有世界书",
             onConfirm = { vm.linkedIds = it; pickingBooks = false },
             onDismiss = { pickingBooks = false }
+        )
+    }
+
+    if (pickingMode) {
+        AppleChoiceDialog(
+            title = "总结方式",
+            options = listOf("auto" to "自动", "manual" to "手动"),
+            selected = setOf(if (vm.summaryAuto) "auto" else "manual"),
+            multi = false,
+            emptyText = "",
+            onConfirm = { picked ->
+                picked.firstOrNull()?.let { vm.summaryAuto = it == "auto" }
+                pickingMode = false
+            },
+            onDismiss = { pickingMode = false }
         )
     }
 

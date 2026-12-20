@@ -51,10 +51,13 @@ fun ChatScreen(cid: String, onOpenApiSettings: () -> Unit, onOpenCharacter: (Str
     val title by vm.title.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val replyTo by vm.replyTo.collectAsStateWithLifecycle()
+    val voices by vm.innerVoices.collectAsStateWithLifecycle()
+    val summaryDue by vm.summaryDue.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     val clipboard = LocalClipboardManager.current
 
     var needApi by remember { mutableStateOf(false) }
+    var showVoice by remember { mutableStateOf(false) }
     var menuMsg by remember { mutableStateOf<MessageEntity?>(null) }
     var editMsg by remember { mutableStateOf<MessageEntity?>(null) }
     var picked by remember { mutableStateOf(setOf<String>()) }
@@ -98,8 +101,9 @@ fun ChatScreen(cid: String, onOpenApiSettings: () -> Unit, onOpenCharacter: (Str
                                 !vm.apiReady() -> needApi = true
                                 else -> vm.reroll { notice = "提示" to "请在AI回复后使用此功能。" }
                             }
-                        }) { Text("重新生成", fontSize = 17.sp) }
-                        TextButton(onClick = { onOpenCharacter(cid) }) { Text("设定", fontSize = 17.sp) }
+                        }) { Text("重新生成", fontSize = 16.sp) }
+                        TextButton(onClick = { showVoice = true }) { Text("心声", fontSize = 16.sp) }
+                        TextButton(onClick = { onOpenCharacter(cid) }) { Text("设定", fontSize = 16.sp) }
                     }
                 }
             )
@@ -135,6 +139,23 @@ fun ChatScreen(cid: String, onOpenApiSettings: () -> Unit, onOpenCharacter: (Str
             onSend = vm::send,
             onWait = { if (vm.apiReady()) vm.requestReply() else needApi = true },
             onStop = vm::stop
+        )
+    }
+
+    if (showVoice) {
+        InnerVoiceDialog(
+            items = voices,
+            onClear = vm::clearInnerVoices,
+            onDismiss = { showVoice = false }
+        )
+    }
+
+    if (summaryDue) {
+        AppleDialog(
+            title = "总结提醒",
+            message = "对话已达到设定长度，你可以随时在“设定”里的“对话记忆”中点击“立即手动总结”来生成对话记忆。",
+            onDismiss = vm::acknowledgeSummaryDue,
+            actions = listOf(AppleAction("好", AppleAction.Style.Bold) { vm.acknowledgeSummaryDue() })
         )
     }
 

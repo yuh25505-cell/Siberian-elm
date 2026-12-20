@@ -10,6 +10,7 @@ import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.common.NEW_ID
 import com.baiyu.phone.common.newId
 import com.baiyu.phone.data.entity.CharacterEntity
+import com.baiyu.phone.data.entity.DEFAULT_SUMMARY_PROMPT
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
@@ -27,6 +28,16 @@ class CharacterEditViewModel(private val app: BaiyuApp, private val id: String) 
     var maxMemory by mutableStateOf("20")
     var linkedIds by mutableStateOf<Set<String>>(emptySet())
     var avatarPath by mutableStateOf("")
+
+    var offlineEnabled by mutableStateOf(false)
+    var offlinePrompt by mutableStateOf("")
+    var offlineStyle by mutableStateOf("")
+    var offlineWords by mutableStateOf("300")
+
+    var summaryEnabled by mutableStateOf(false)
+    var summaryAuto by mutableStateOf(true)
+    var summaryCount by mutableStateOf("20")
+    var summaryPrompt by mutableStateOf(DEFAULT_SUMMARY_PROMPT)
 
     var loaded by mutableStateOf(isNew)
         private set
@@ -49,6 +60,14 @@ class CharacterEditViewModel(private val app: BaiyuApp, private val id: String) 
                     maxMemory = c.maxMemory.toString()
                     linkedIds = c.linkedWorldBookIds.split(',').filter { it.isNotBlank() }.toSet()
                     avatarPath = c.avatarPath
+                    offlineEnabled = c.offlineEnabled
+                    offlinePrompt = c.offlinePrompt
+                    offlineStyle = c.offlineStyle
+                    offlineWords = c.offlineWordCount.toString()
+                    summaryEnabled = c.summaryEnabled
+                    summaryAuto = c.summaryAuto
+                    summaryCount = c.summaryCount.toString()
+                    summaryPrompt = c.summaryPrompt
                 }
                 loaded = true
             }
@@ -75,7 +94,15 @@ class CharacterEditViewModel(private val app: BaiyuApp, private val id: String) 
                 myName = myName.trim(),
                 myPersona = myPersona.trim(),
                 maxMemory = maxMemory.trim().toIntOrNull()?.coerceIn(1, 500) ?: 20,
-                linkedWorldBookIds = linkedIds.joinToString(",")
+                linkedWorldBookIds = linkedIds.joinToString(","),
+                offlineEnabled = offlineEnabled,
+                offlinePrompt = offlinePrompt.trim(),
+                offlineStyle = offlineStyle.trim(),
+                offlineWordCount = offlineWords.trim().toIntOrNull()?.coerceIn(50, 5000) ?: 300,
+                summaryEnabled = summaryEnabled,
+                summaryAuto = summaryAuto,
+                summaryCount = summaryCount.trim().toIntOrNull()?.coerceIn(1, 500) ?: 20,
+                summaryPrompt = summaryPrompt.trim().ifBlank { DEFAULT_SUMMARY_PROMPT }
             )
             app.characters.save(entity)
             val oldAvatar = original?.avatarPath.orEmpty()

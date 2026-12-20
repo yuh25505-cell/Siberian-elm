@@ -11,6 +11,7 @@ import com.baiyu.phone.ui.chat.ChatScreen
 import com.baiyu.phone.ui.home.CharacterListScreen
 import com.baiyu.phone.ui.settings.ApiSettingsScreen
 import com.baiyu.phone.ui.settings.SettingsScreen
+import com.baiyu.phone.ui.summary.SummaryScreen
 import com.baiyu.phone.ui.worldbook.WorldBookEditScreen
 import com.baiyu.phone.ui.worldbook.WorldBookListScreen
 
@@ -20,10 +21,12 @@ private object Route {
     const val SETTINGS = "settings"
     const val API = "settings/api"
     const val CHARACTER = "character/{id}"
+    const val SUMMARIES = "summaries/{cid}"
     const val WORLD_BOOKS = "worldbooks"
     const val WORLD_BOOK = "worldbook/{id}"
     fun chat(cid: String) = "chat/$cid"
     fun character(id: String) = "character/$id"
+    fun summaries(cid: String) = "summaries/$cid"
     fun worldBook(id: String) = "worldbook/$id"
 }
 
@@ -61,8 +64,13 @@ fun AppNav(openChat: String?, onOpenChatHandled: () -> Unit) {
             CharacterEditScreen(
                 id = id,
                 onClose = { nav.popBackStack() },
-                onDeleted = { nav.popBackStack(Route.HOME, false) }
+                onDeleted = { nav.popBackStack(Route.HOME, false) },
+                onOpenSummaries = { nav.navigate(Route.summaries(it)) }
             )
+        }
+        composable(Route.SUMMARIES) { entry ->
+            val cid = entry.arguments?.getString("cid") ?: return@composable
+            SummaryScreen(cid = cid)
         }
         composable(Route.SETTINGS) {
             SettingsScreen(

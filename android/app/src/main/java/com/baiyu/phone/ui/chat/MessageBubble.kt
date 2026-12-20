@@ -34,7 +34,7 @@ import com.baiyu.phone.domain.reply.QuoteCodec
 
 /**
  * 一条消息。平时点一下：语音/图片展开或收起文字；长按：弹出消息菜单；
- * 多选模式下点一下：选中或取消选中。
+ * 多选模式下点一下：选中或取消选中。线下模式的叙事显示成整宽卡片。
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -45,7 +45,7 @@ fun MessageBubble(
     onTap: () -> Unit,
     onLongPress: () -> Unit
 ) {
-    if (m.type == MessageType.INNER_VOICE) return
+    if (m.type == MessageType.INNER_VOICE || m.type == MessageType.SUMMARY) return
     var open by remember { mutableStateOf(false) }
     val tap: () -> Unit = {
         if (selecting) {
@@ -71,6 +71,7 @@ fun MessageBubble(
             when (m.type) {
                 MessageType.RECALLED, MessageType.PAT, MessageType.NARRATIVE ->
                     CenterNotice(m.content, tap, onLongPress)
+                MessageType.OFFLINE -> OfflineCard(m.content, tap, onLongPress)
                 else -> SideBubble(m, open, tap, onLongPress)
             }
         }
@@ -89,6 +90,24 @@ private fun CenterNotice(text: String, onTap: () -> Unit, onLongPress: () -> Uni
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         fontSize = 13.sp,
         textAlign = TextAlign.Center
+    )
+}
+
+/** 线下模式的叙事：整宽圆角卡片，左对齐，行距大一点方便读长段文字。 */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun OfflineCard(text: String, onTap: () -> Unit, onLongPress: () -> Unit) {
+    Text(
+        text = text.ifEmpty { "…" },
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .combinedClickable(onClick = onTap, onLongClick = onLongPress)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        color = MaterialTheme.colorScheme.onSurface,
+        fontSize = 16.sp,
+        lineHeight = 26.sp
     )
 }
 

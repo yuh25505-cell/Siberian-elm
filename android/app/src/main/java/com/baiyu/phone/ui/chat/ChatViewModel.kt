@@ -11,6 +11,7 @@ import com.baiyu.phone.service.ReplyService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -24,11 +25,26 @@ class ChatViewModel(private val app: BaiyuApp, private val cid: String) : ViewMo
     private val character = app.characters.observe(cid)
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    val title = character
-        .map { it?.name.orEmpty() }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
-
     val busy = repo.isBusy(cid)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    /** 标题：平时是角色名；等待回复时显示“对方正在输入...”，线下模式显示“对方正在赴约中...”。 */
+    val title = combine(character, repo.isBusy(cid)) { c, b ->
+        when {
+            c == null -> ""
+            b && c.offlineEnabled -> "对方正在赴约中..."
+            b -> "对方正在输入..."
+            else -> c.name
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
+
+    /** 全部心声，新的在前。 */
+    val innerVoices = repo.innerVoices(cid)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** 手动总结模式下，对话已达到设定条数、该提醒用户了。 */
+    val summaryDue = character
+        .map { it?.summaryDue ?: false }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     /** 正在引用的那条消息（输入框上方显示预览条）。 */
@@ -88,6 +104,14 @@ class ChatViewModel(private val app: BaiyuApp, private val cid: String) : ViewMo
 
     fun recall(m: MessageEntity, onTooLate: () -> Unit) {
         viewModelScope.launch { if (!repo.recall(cid, m)) onTooLate() }
+    }
+
+    fun clearInnerVoices() {
+        viewModelScope.launch { repo.clearInnerVoices(cid) }
+    }
+
+    fun acknowledgeSummaryDue() {
+        viewModelScope.launch { app.summaryRunner.acknowledge(cid) }
     }
 
     fun stop() = ReplyService.stop(app, cid)
