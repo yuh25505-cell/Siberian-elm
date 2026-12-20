@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.paging.cachedIn
 import com.baiyu.phone.BaiyuApp
+import com.baiyu.phone.data.entity.CharacterEntity
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.entity.MessageType
 import com.baiyu.phone.data.entity.StickerEntity
@@ -30,12 +31,32 @@ class ChatViewModel(private val app: BaiyuApp, private val cid: String) : ViewMo
     val busy = repo.isBusy(cid)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
-    /** 标题：平时是角色名；等待回复时显示“对方正在输入...”，线下模式显示“对方正在赴约中...”。 */
+    /** 是不是群聊。 */
+    val isGroup = character
+        .map { it?.isGroup ?: false }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    /** 群成员：编号 对 角色。单聊时是空的；已经被删掉的角色不在里面。 */
+    val members = combine(character, app.characters.all()) { c, all ->
+        val ids = if (c != null && c.isGroup) {
+            c.members.split(',').filter { it.isNotBlank() }.toSet()
+        } else {
+            emptySet()
+        }
+        all.filter { it.id in ids }.associateBy { it.id }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap<String, CharacterEntity>())
+
+    /**
+     * 标题：平时是角色名（群聊是“群名(人数)”，人数含我自己）；
+     * 等待回复时显示“对方正在输入...”（群聊“成员正在输入...”），线下模式显示“对方正在赴约中...”。
+     */
     val title = combine(character, repo.isBusy(cid)) { c, b ->
         when {
             c == null -> ""
             b && c.offlineEnabled -> "对方正在赴约中..."
+            b && c.isGroup -> "成员正在输入..."
             b -> "对方正在输入..."
+            c.isGroup -> "${c.name}(${c.members.split(',').count { it.isNotBlank() } + 1})"
             else -> c.name
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
@@ -64,12 +85,13 @@ class ChatViewModel(private val app: BaiyuApp, private val cid: String) : ViewMo
 
     fun characterName(): String = character.value?.name.orEmpty()
 
+    /** 一条消息是谁说的：我自己、群里的某个成员（认不出就叫“成员”）、或单聊里的角色。 */
     fun senderName(m: MessageEntity): String {
         val c = character.value
-        return if (m.role == "user") {
-            c?.myName?.takeIf { it.isNotBlank() } ?: "我"
-        } else {
-            c?.name.orEmpty()
+        return when {
+            m.role == "user" -> c?.myName?.takeIf { it.isNotBlank() } ?: "我"
+            c?.isGroup == true -> members.value[m.sender]?.name ?: "成员"
+            else -> c?.name.orEmpty()
         }
     }
 
