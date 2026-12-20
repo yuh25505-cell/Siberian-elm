@@ -28,6 +28,7 @@ object HistoryFormatter {
         val ts = "(Timestamp: ${m.createdAt}) "
         return when (m.type) {
             MessageType.TEXT -> m.role to (ts + textWithQuote(m))
+            MessageType.OFFLINE -> m.role to m.content
             MessageType.VOICE -> m.role to (ts + "[语音消息：${m.content}]")
             MessageType.STICKER -> m.role to (ts + "[表情包：${m.content}]")
             MessageType.IMAGE -> m.role to (ts + "[图片：${m.content}]")

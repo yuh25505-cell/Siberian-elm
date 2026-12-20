@@ -10,6 +10,12 @@ object MessageType {
     const val PAT = "pat_message"
     const val NARRATIVE = "narrative"
 
+    /** 线下模式下AI回的一大段叙事，显示成整宽卡片。 */
+    const val OFFLINE = "offline_text"
+
     /** 角色的心声（服装/行为/心声/坏心思），不显示在聊天里，单独存着。 */
     const val INNER_VOICE = "inner_voice"
+
+    /** 记忆总结，不显示在聊天里；补充内容里存的是这条总结覆盖到的最后一条消息的时间。 */
+    const val SUMMARY = "summary"
 }

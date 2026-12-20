@@ -20,7 +20,7 @@ import com.baiyu.phone.data.entity.WorldBookEntity
         WorldBookEntity::class,
         WorldBookCategoryEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {

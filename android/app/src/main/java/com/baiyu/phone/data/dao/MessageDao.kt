@@ -11,20 +11,21 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface MessageDao {
     @Query(
-        "SELECT * FROM message WHERE characterId = :cid AND type != 'inner_voice' " +
+        "SELECT * FROM message WHERE characterId = :cid AND type NOT IN ('inner_voice', 'summary') " +
             "ORDER BY createdAt DESC, id DESC"
     )
     fun pagingSource(cid: String): PagingSource<Int, MessageEntity>
 
     @Query(
-        "SELECT * FROM message WHERE characterId = :cid AND status = 'done' AND type != 'inner_voice' " +
+        "SELECT * FROM message WHERE characterId = :cid AND status = 'done' " +
+            "AND type NOT IN ('inner_voice', 'summary') " +
             "ORDER BY createdAt DESC, id DESC LIMIT :limit"
     )
     suspend fun recentDone(cid: String, limit: Int): List<MessageEntity>
 
-    /** 最新的若干条（含心声和出错的，不含正在等待的），用来找“AI最后一轮回复”。 */
+    /** 最新的若干条（含心声和出错的，不含正在等待的和总结），用来找“AI最后一轮回复”。 */
     @Query(
-        "SELECT * FROM message WHERE characterId = :cid AND status != 'pending' " +
+        "SELECT * FROM message WHERE characterId = :cid AND status != 'pending' AND type != 'summary' " +
             "ORDER BY createdAt DESC, id DESC LIMIT :limit"
     )
     suspend fun recentAll(cid: String, limit: Int): List<MessageEntity>
@@ -34,6 +35,50 @@ interface MessageDao {
             "ORDER BY createdAt DESC, id DESC LIMIT 1"
     )
     fun latestInnerVoice(cid: String): Flow<String?>
+
+    /** 全部心声，新的在前。 */
+    @Query(
+        "SELECT * FROM message WHERE characterId = :cid AND type = 'inner_voice' " +
+            "ORDER BY createdAt DESC, id DESC"
+    )
+    fun innerVoices(cid: String): Flow<List<MessageEntity>>
+
+    @Query("DELETE FROM message WHERE characterId = :cid AND type = 'inner_voice'")
+    suspend fun clearInnerVoices(cid: String)
+
+    /** 全部总结，旧的在前。 */
+    @Query(
+        "SELECT * FROM message WHERE characterId = :cid AND type = 'summary' " +
+            "ORDER BY createdAt ASC, id ASC"
+    )
+    fun summaries(cid: String): Flow<List<MessageEntity>>
+
+    @Query(
+        "SELECT * FROM message WHERE characterId = :cid AND type = 'summary' " +
+            "ORDER BY createdAt ASC, id ASC"
+    )
+    suspend fun summaryList(cid: String): List<MessageEntity>
+
+    /** 某个时间之后的聊天条数（不含心声和总结）。 */
+    @Query(
+        "SELECT COUNT(*) FROM message WHERE characterId = :cid AND status = 'done' " +
+            "AND type NOT IN ('inner_voice', 'summary') AND createdAt > :since"
+    )
+    suspend fun countSince(cid: String, since: Long): Int
+
+    /** 某个时间之后的聊天，旧的在前。 */
+    @Query(
+        "SELECT * FROM message WHERE characterId = :cid AND status = 'done' " +
+            "AND type NOT IN ('inner_voice', 'summary') AND createdAt > :since " +
+            "ORDER BY createdAt ASC, id ASC"
+    )
+    suspend fun sinceDone(cid: String, since: Long): List<MessageEntity>
+
+    @Query(
+        "SELECT MAX(createdAt) FROM message WHERE characterId = :cid AND status = 'done' " +
+            "AND type NOT IN ('inner_voice', 'summary')"
+    )
+    suspend fun latestDoneAt(cid: String): Long?
 
     @Query("SELECT EXISTS(SELECT 1 FROM message WHERE characterId = :cid AND status = 'pending')")
     fun busy(cid: String): Flow<Boolean>

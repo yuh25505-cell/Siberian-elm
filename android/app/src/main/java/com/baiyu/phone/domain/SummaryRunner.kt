@@ -1,0 +1,98 @@
+package com.baiyu.phone.domain
+
+import androidx.room.withTransaction
+import com.baiyu.phone.common.newId
+import com.baiyu.phone.data.AppDatabase
+import com.baiyu.phone.data.entity.DEFAULT_SUMMARY_PROMPT
+import com.baiyu.phone.data.entity.MessageEntity
+import com.baiyu.phone.data.entity.MessageStatus
+import com.baiyu.phone.data.entity.MessageType
+import com.baiyu.phone.data.settings.ApiConfig
+import com.baiyu.phone.domain.reply.BubblePreview
+import com.baiyu.phone.net.ChatClient
+import kotlinx.coroutines.flow.Flow
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.coroutines.cancellation.CancellationException
+
+/** 记忆总结：什么时候该总结、怎么让AI总结、总结存成什么、编辑和删除。照网页版的流程做。 */
+class SummaryRunner(private val db: AppDatabase, private val client: ChatClient) {
+
+    private val messages get() = db.messageDao()
+    private val characters get() = db.characterDao()
+
+    fun observe(cid: String): Flow<List<MessageEntity>> = messages.summaries(cid)
+
+    /** 每次AI回复结束后调用：够条数了，自动模式直接总结，手动模式只记下“该提醒了”。 */
+    suspend fun checkAfterReply(cid: String, cfg: ApiConfig) {
+        val c = characters.get(cid) ?: return
+        if (!c.summaryEnabled || c.summaryDue) return
+        val need = maxOf(1, c.summaryCount)
+        if (messages.countSince(cid, c.summaryLastAt) < need) return
+        if (c.summaryAuto) {
+            try {
+                generate(cid, cfg, need)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+        } else {
+            characters.setSummaryDue(cid, true)
+        }
+    }
+
+    /**
+     * 生成一条总结。last 不为空时只总结最后 last 条（自动模式），为空时总结自上次以来的全部（手动）。
+     * 没有新内容返回 false；接口出错会抛出异常。
+     */
+    suspend fun generate(cid: String, cfg: ApiConfig, last: Int? = null): Boolean {
+        val c = characters.get(cid) ?: return false
+        var rows = messages.sinceDone(cid, c.summaryLastAt)
+        if (last != null) rows = rows.takeLast(last)
+        if (rows.isEmpty()) return false
+
+        val fmt = SimpleDateFormat("yyyy/M/d HH:mm:ss", Locale.CHINA)
+        val body = rows.joinToString("\n") { m ->
+            val who = if (m.role == "user") "我" else c.name
+            "[${fmt.format(Date(m.createdAt))}] $who: ${BubblePreview.of(m.type, m.content)}"
+        }
+        val prompt = c.summaryPrompt.ifBlank { DEFAULT_SUMMARY_PROMPT } +
+            "\n\n重要提示：每条消息开头都有一个 [时间] 标记。你在总结时，【必须】参考这些时间，" +
+            "在总结关键事件时附上对应的时间范围或具体时间点，让总结包含时间线索。" +
+            "\n\n--- 对话开始 ---\n$body\n--- 对话结束 ---"
+
+        val text = client.complete(cfg, "", listOf("user" to prompt)).trim()
+        if (text.isEmpty()) return false
+
+        val end = rows.last().createdAt
+        db.withTransaction {
+            messages.save(
+                MessageEntity(
+                    newId(), cid, "system", text, MessageStatus.DONE,
+                    System.currentTimeMillis(), MessageType.SUMMARY, end.toString()
+                )
+            )
+            characters.setSummaryState(cid, end, false)
+        }
+        return true
+    }
+
+    /** 用户看到“总结提醒”点了好：从现在重新开始数条数（和网页版一样）。 */
+    suspend fun acknowledge(cid: String) {
+        characters.setSummaryState(cid, messages.latestDoneAt(cid) ?: 0L, false)
+    }
+
+    suspend fun edit(id: String, text: String) = messages.setContent(id, text)
+
+    /** 删除一条总结；删的是最新的一条，就把“上次总结位置”退回到前一条的位置。 */
+    suspend fun remove(cid: String, m: MessageEntity) {
+        val list = messages.summaryList(cid)
+        val wasNewest = list.lastOrNull()?.id == m.id
+        messages.delete(m.id)
+        if (wasNewest) {
+            val prev = list.getOrNull(list.size - 2)
+            characters.setSummaryState(cid, prev?.extra?.toLongOrNull() ?: 0L, false)
+        }
+    }
+}

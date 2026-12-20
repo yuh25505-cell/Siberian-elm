@@ -25,6 +25,10 @@ class ChatRepository(private val db: AppDatabase) {
 
     fun isBusy(cid: String): Flow<Boolean> = messageDao.busy(cid)
 
+    fun innerVoices(cid: String): Flow<List<MessageEntity>> = messageDao.innerVoices(cid)
+
+    suspend fun clearInnerVoices(cid: String) = messageDao.clearInnerVoices(cid)
+
     /** quote：引用回复时被引用消息的编码（空表示没有引用）。 */
     suspend fun addUserMessage(cid: String, text: String, quote: String = "") {
         val now = System.currentTimeMillis()

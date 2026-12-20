@@ -7,9 +7,9 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * 把角色设定、我的设定、世界书拼成给AI的“系统提示词”。
+ * 把角色设定、我的设定、世界书、记忆总结拼成给AI的“系统提示词”。
  * 写法照网页版单聊提示词来，只保留新版已经做了的功能；
- * 后面每迁一个功能，就把对应的指令补进来。
+ * 后面每迁一个功能，就把对应的指令补进来。线下模式单独一套（offline）。
  */
 object PromptBuilder {
     private const val REPLY_MIN = 2
@@ -19,18 +19,64 @@ object PromptBuilder {
         c: CharacterEntity,
         books: List<WorldBookEntity>,
         now: Long = System.currentTimeMillis(),
-        stickers: List<String> = emptyList()
+        stickers: List<String> = emptyList(),
+        summaries: List<String> = emptyList()
     ): String {
         val time = SimpleDateFormat("yyyy年M月d日 EEEE HH:mm", Locale.CHINA).format(Date(now))
         return buildString {
-            append(part1(c, books))
+            append(part1(c, books, summaries))
             append(part2())
             append(part3(time))
             append(part4(stickers))
         }
     }
 
-    private fun part1(c: CharacterEntity, books: List<WorldBookEntity>) = buildString {
+    /** 线下模式：照网页版“线下约会”提示词。聊天记录照常放在对话里发给AI，不在这里重复一遍。 */
+    fun offline(c: CharacterEntity, books: List<WorldBookEntity>, summaries: List<String>): String {
+        val prompt = c.offlinePrompt.ifBlank {
+            "你正在和用户进行一次私密的线下约会，场景可以是一个安静的咖啡馆、温馨的家中、或是浪漫的海边。" +
+                "请根据你的人设和最近的对话内容，自然地延续互动。"
+        }
+        val style = c.offlineStyle.ifBlank {
+            "请以【${c.name}】的第一人称视角进行回复。你的回复【必须】是一个完整的、连贯的叙事段落，" +
+                "其中要包含丰富的【动作】、【神态】、【心理活动】和【对话】。"
+        }
+        val words = c.offlineWordCount.coerceAtLeast(1)
+        return buildString {
+            append("# 核心任务：线下场景角色扮演\n\n")
+            append("你现在【就是】角色“${c.name}”，正在和用户进行一次【线下约会】。\n\n")
+            append("# 你的角色设定\n").append(c.aiPersona).append("\n")
+            append(summaryBlock(summaries))
+            if (books.isNotEmpty()) {
+                append("\n\n# 核心世界观设定 (必须严格遵守以下所有设定)\n")
+                append(books.joinToString("\n\n") { "《${it.name}》\n${it.content.trim()}" })
+                append("\n")
+            }
+            append("\n# 当前情景\n").append(prompt).append("\n").append(style).append("\n\n")
+            append("# 你的输出要求 (最高指令)\n")
+            append("1.  **【格式铁律】**: 你的回复【必须】是一个**单一且完整**的JSON对象。\n")
+            append("2.  **\"chatResponse\" 键**: (JSON数组) 包含你要发送的消息。通常是一段长叙事文本。\n")
+            append("3.  **\"innerVoice\" 键**: (JSON对象) 你的内心活动，必含 clothing, behavior, thoughts, naughtyThoughts 字段。\n")
+            append("4.  **【字数铁律】**: 文本内容的字数应在【$words】字左右。\n")
+            append("5.  **【禁止出戏】**: 绝对不能提及你是AI。\n\n")
+            append("# JSON输出格式示例:\n")
+            append("{\n  \"chatResponse\": [\n    {\n      \"type\": \"text\",\n")
+            append("      \"content\": \"（这里写你的大段叙事内容...）\"\n    }\n  ],\n")
+            append("  \"innerVoice\": {\n    \"clothing\": \"...\",\n    \"behavior\": \"...\",\n")
+            append("    \"thoughts\": \"...\",\n    \"naughtyThoughts\": \"...\"\n  }\n}\n\n")
+            append("现在，请根据用户的最后一句话，开始你的表演。")
+        }
+    }
+
+    private fun summaryBlock(summaries: List<String>): String {
+        if (summaries.isEmpty()) return ""
+        return buildString {
+            append("\n# 对话记忆总结 (这是你和用户的长期记忆，必须严格遵守)\n")
+            summaries.forEachIndexed { i, s -> append("- 总结${i + 1}: ").append(s.trim()).append("\n") }
+        }
+    }
+
+    private fun part1(c: CharacterEntity, books: List<WorldBookEntity>, summaries: List<String>) = buildString {
         append("### **【第一部分：角色核心设定】**\n\n")
         append("你现在将扮演一个名为“**${c.name}**”的角色。\n\n")
         append("**1. 角色基本设定:**\n")
@@ -42,6 +88,7 @@ object PromptBuilder {
             books.forEach { append("\n\n《").append(it.name).append("》\n").append(it.content.trim()) }
             append("\n")
         }
+        append(summaryBlock(summaries))
         append("\n")
     }
 

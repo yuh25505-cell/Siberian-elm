@@ -33,6 +33,12 @@ interface CharacterDao {
     @Query("UPDATE characters SET unreadCount = 0 WHERE id = :id")
     suspend fun clearUnread(id: String)
 
+    @Query("UPDATE characters SET summaryDue = :due WHERE id = :id")
+    suspend fun setSummaryDue(id: String, due: Boolean)
+
+    @Query("UPDATE characters SET summaryLastAt = :at, summaryDue = :due WHERE id = :id")
+    suspend fun setSummaryState(id: String, at: Long, due: Boolean)
+
     @Query("DELETE FROM characters WHERE id = :id")
     suspend fun delete(id: String)
 }

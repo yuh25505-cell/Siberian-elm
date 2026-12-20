@@ -27,9 +27,14 @@ class ReplyRunner(private val db: AppDatabase, private val client: ChatClient) {
         val character = db.characterDao().get(cid) ?: return null
         val bookIds = character.linkedWorldBookIds.split(',').filter { it.isNotBlank() }
         val books = if (bookIds.isEmpty()) emptyList() else db.worldBookDao().getByIds(bookIds)
+        val summaries = db.messageDao().summaryList(cid).map { it.content }
         val rows = db.messageDao().recentDone(cid, character.maxMemory.coerceAtLeast(1)).reversed()
         val history = HistoryFormatter.format(rows)
-        val system = PromptBuilder.system(character, books)
+        val system = if (character.offlineEnabled) {
+            PromptBuilder.offline(character, books, summaries)
+        } else {
+            PromptBuilder.system(character, books, summaries = summaries)
+        }
 
         val id = newId()
         val t0 = System.currentTimeMillis()
@@ -52,7 +57,7 @@ class ReplyRunner(private val db: AppDatabase, private val client: ChatClient) {
         }
     }
 
-    /** 第一条气泡落在占位那一行，其余的依次往后排。 */
+    /** 第一条气泡落在占位那一行，其余的依次往后排。线下模式下，文字气泡存成“叙事”种类。 */
     private suspend fun write(
         cid: String,
         pendingId: String,
@@ -62,7 +67,10 @@ class ReplyRunner(private val db: AppDatabase, private val client: ChatClient) {
         character: CharacterEntity
     ): String {
         val dao = db.messageDao()
-        val bubbles = parsed.bubbles.map { withQuote(it, rows, character) }
+        val offline = character.offlineEnabled
+        val bubbles = parsed.bubbles
+            .map { withQuote(it, rows, character) }
+            .map { if (offline && it.type == MessageType.TEXT) it.copy(type = MessageType.OFFLINE) else it }
         val preview: String
         if (bubbles.isEmpty()) {
             preview = "回复失败：AI没有返回可显示的内容"

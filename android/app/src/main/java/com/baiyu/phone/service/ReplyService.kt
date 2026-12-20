@@ -19,7 +19,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
 
-/** 只管“让回复在后台活着”：启动、停止、结束后通知，具体怎么回复交给 ReplyRunner。 */
+/** 只管“让回复在后台活着”：启动、停止、结束后通知，具体怎么回复交给 ReplyRunner，回复完再检查要不要总结。 */
 class ReplyService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -61,6 +61,7 @@ class ReplyService : Service() {
                 notifier.done(cid, dao.get(cid)?.name ?: "白榆", result)
                 dao.addUnread(cid)
             }
+            app.summaryRunner.checkAfterReply(cid, config)
         }
         jobs[cid] = job
         job.invokeOnCompletion {

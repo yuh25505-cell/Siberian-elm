@@ -11,6 +11,8 @@ import com.baiyu.phone.data.repo.WorldBookRepository
 import com.baiyu.phone.data.settings.ApiSettingsStore
 import com.baiyu.phone.data.settings.ThemeSettingsStore
 import com.baiyu.phone.domain.CardImporter
+import com.baiyu.phone.domain.SummaryRunner
+import com.baiyu.phone.net.ChatClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -25,6 +27,7 @@ class BaiyuApp : Application() {
     val cardImporter: CardImporter by lazy { CardImporter(this, db, avatars) }
     val apiSettings: ApiSettingsStore by lazy { ApiSettingsStore(this) }
     val themeSettings: ThemeSettingsStore by lazy { ThemeSettingsStore(this) }
+    val summaryRunner: SummaryRunner by lazy { SummaryRunner(db, ChatClient()) }
 
     override fun onCreate() {
         super.onCreate()
