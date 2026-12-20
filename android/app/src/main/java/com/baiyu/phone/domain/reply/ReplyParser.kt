@@ -10,10 +10,11 @@ import org.json.JSONObject
  * 2. 不行就当数组解析，再不行就把里面所有独立的 {...} 都捞出来
  * 3. 都不行，整段当一条文字
  * 收款/拒收转账的指令不变成气泡，单独收进 actions。
+ * 群聊（group = true）：每条指令里的 name 是发言的成员本名，记进气泡的 name。
  */
 object ReplyParser {
 
-    fun parse(raw: String, characterName: String): ParsedReply {
+    fun parse(raw: String, characterName: String, group: Boolean = false): ParsedReply {
         var items: List<Any>? = null
         var inner: String? = null
 
@@ -39,11 +40,14 @@ object ReplyParser {
             if (action != null) {
                 actions.add(action)
                 null
+            } else if (group && item is JSONObject) {
+                val who = item.optString("name").trim()
+                toBubble(item, who.ifBlank { characterName })?.copy(name = who)
             } else {
                 toBubble(item, characterName)
             }
         }
-        return ParsedReply(bubbles, inner, actions)
+        return ParsedReply(bubbles, if (group) null else inner, actions)
     }
 
     private fun cut(raw: String): String {
@@ -89,7 +93,7 @@ object ReplyParser {
     private fun toBubble(item: Any, name: String): Bubble? {
         if (item is String) return item.trim().takeIf { it.isNotEmpty() }?.let { Bubble(MessageType.TEXT, it) }
         if (item !is JSONObject) return null
-        val content = item.optString("content").trim()
+        val content = item.optString("content").ifBlank { item.optString("message") }.trim()
         return when (item.optString("type", "text").ifBlank { "text" }) {
             "text" -> content.takeIf { it.isNotEmpty() }?.let { Bubble(MessageType.TEXT, it) }
             "voice_message" -> content.takeIf { it.isNotEmpty() }?.let { Bubble(MessageType.VOICE, it) }
