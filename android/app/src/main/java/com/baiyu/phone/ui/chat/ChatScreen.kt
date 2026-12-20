@@ -38,6 +38,7 @@ import com.baiyu.phone.common.AppState
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.entity.MessageStatus
 import com.baiyu.phone.domain.reply.BubblePreview
+import com.baiyu.phone.domain.reply.RedPacketCodec
 import com.baiyu.phone.domain.reply.TransferCodec
 import com.baiyu.phone.domain.reply.TransferStatus
 import com.baiyu.phone.ui.components.AppleAction
@@ -60,6 +61,8 @@ fun ChatScreen(
     val busy by vm.busy.collectAsStateWithLifecycle()
     val isGroup by vm.isGroup.collectAsStateWithLifecycle()
     val members by vm.members.collectAsStateWithLifecycle()
+    val memberNames by vm.memberNames.collectAsStateWithLifecycle()
+    val myName by vm.myName.collectAsStateWithLifecycle()
     val replyTo by vm.replyTo.collectAsStateWithLifecycle()
     val voices by vm.innerVoices.collectAsStateWithLifecycle()
     val stickers by vm.stickers.collectAsStateWithLifecycle()
@@ -76,6 +79,9 @@ fun ChatScreen(
     var voiceInput by remember { mutableStateOf(false) }
     var patInput by remember { mutableStateOf(false) }
     var transferInput by remember { mutableStateOf(false) }
+    var redPacketInput by remember { mutableStateOf(false) }
+    var packetView by remember { mutableStateOf<PacketView?>(null) }
+    var pendingView by remember { mutableStateOf<PacketView?>(null) }
     var transferMsg by remember { mutableStateOf<MessageEntity?>(null) }
     var menuMsg by remember { mutableStateOf<MessageEntity?>(null) }
     var editMsg by remember { mutableStateOf<MessageEntity?>(null) }
@@ -83,6 +89,37 @@ fun ChatScreen(
     var confirmDelete by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<Pair<String, String>?>(null) }
     val selecting = picked.isNotEmpty()
+
+    /** 关掉提示框；如果是领红包后的提示，接着打开红包详情（和网页版一样先提示、再看详情）。 */
+    val closeNotice: () -> Unit = {
+        notice = null
+        pendingView?.let { packetView = it }
+        pendingView = null
+    }
+
+    /** 点红包：已领完/我领过/专属不是给我的，只看详情；否则先领，再提示领到多少，最后看详情。 */
+    val tapPacket: (MessageEntity) -> Unit = { m ->
+        val p = RedPacketCodec.decode(m.extra)
+        if (p != null) {
+            val view = PacketView(p, m.content, m.createdAt)
+            val onlyLook = p.finished || p.amountOf(myName) != null ||
+                (p.kind == RedPacketCodec.DIRECT && p.receiver != myName)
+            if (onlyLook) {
+                packetView = view
+            } else {
+                vm.claimRedPacket(m) { r ->
+                    if (r == null) {
+                        pendingView = view
+                        notice = "手慢了" to "红包已被领完！"
+                    } else {
+                        val next = RedPacketCodec.decode(r.extra) ?: p
+                        pendingView = PacketView(next, m.content, m.createdAt)
+                        notice = "恭喜！" to "你领取了 ${p.sender} 的红包，金额为 ${RedPacketCodec.money(r.amount)} 元。"
+                    }
+                }
+            }
+        }
+    }
 
     LifecycleResumeEffect(cid) {
         AppState.openChatId = cid
@@ -176,7 +213,9 @@ fun ChatScreen(
                                 transferMsg = m
                             }
                         },
-                        speaker = speaker
+                        speaker = speaker,
+                        myName = myName,
+                        onPacketTap = { tapPacket(m) }
                     )
                 }
             }
@@ -213,7 +252,8 @@ fun ChatScreen(
             onTransfer = { attachMenu = false; transferInput = true },
             onPat = { attachMenu = false; patInput = true },
             onDismiss = { attachMenu = false },
-            isGroup = isGroup
+            isGroup = isGroup,
+            onRedPacket = { attachMenu = false; redPacketInput = true }
         )
     }
 
@@ -256,6 +296,22 @@ fun ChatScreen(
             },
             onDismiss = { transferInput = false }
         )
+    }
+
+    if (redPacketInput) {
+        RedPacketSendDialog(
+            members = memberNames,
+            onSend = { kind, total, count, receiver, greeting ->
+                redPacketInput = false
+                vm.sendRedPacket(kind, total, count, receiver, greeting)
+            },
+            onInvalid = { notice = "提示" to it },
+            onDismiss = { redPacketInput = false }
+        )
+    }
+
+    packetView?.let { v ->
+        RedPacketDetails(v = v, myName = myName, onDismiss = { packetView = null })
     }
 
     transferMsg?.let { m ->
@@ -337,8 +393,8 @@ fun ChatScreen(
         AppleDialog(
             title = t,
             message = msg,
-            onDismiss = { notice = null },
-            actions = listOf(AppleAction("好", AppleAction.Style.Bold) { notice = null })
+            onDismiss = closeNotice,
+            actions = listOf(AppleAction("好", AppleAction.Style.Bold) { closeNotice() })
         )
     }
 
