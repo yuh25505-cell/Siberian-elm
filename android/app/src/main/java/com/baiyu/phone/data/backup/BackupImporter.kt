@@ -9,6 +9,7 @@ import com.baiyu.phone.data.files.AvatarStore
 import com.baiyu.phone.data.settings.ApiConfig
 import com.baiyu.phone.data.settings.ApiSettingsStore
 import com.baiyu.phone.data.settings.DesktopStore
+import com.baiyu.phone.data.settings.FontStore
 import com.baiyu.phone.data.settings.ThemeMode
 import com.baiyu.phone.data.settings.ThemeSettingsStore
 import com.baiyu.phone.data.settings.WalletStore
@@ -31,7 +32,8 @@ class BackupImporter(
     private val api: ApiSettingsStore,
     private val theme: ThemeSettingsStore,
     private val wallet: WalletStore,
-    private val desktop: DesktopStore
+    private val desktop: DesktopStore,
+    private val fonts: FontStore
 ) {
     private class Staged(val data: JSONObject, val messages: File, val files: File)
 
@@ -126,6 +128,7 @@ class BackupImporter(
         val settings = s.data.optJSONObject("settings")
         applySettings(settings)
         desktop.restore(settings?.optJSONObject("desktop"), file)
+        fonts.restore(settings?.optJSONObject("fonts"), file)
     }
 
     private suspend fun readMessages(src: File, file: (String) -> String) {
