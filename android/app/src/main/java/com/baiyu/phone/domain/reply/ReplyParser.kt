@@ -1,6 +1,8 @@
 package com.baiyu.phone.domain.reply
 
 import com.baiyu.phone.data.entity.MessageType
+import com.baiyu.phone.domain.group.GroupOp
+import com.baiyu.phone.domain.group.GroupOpKind
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -12,7 +14,7 @@ import org.json.JSONObject
  * 收款/拒收转账的指令不变成气泡，单独收进 actions。
  * 群聊（group = true）：每条指令里的 name 是发言的成员本名，记进气泡的 name；
  * 发红包变成红包气泡，发起投票变成投票气泡；抢红包（open_red_packet）、投票（vote）不变成气泡，
- * 分别收进 opens 和 votes。
+ * 分别收进 opens 和 votes；群管理指令（踢人、禁言、解禁、设管理员、设头衔、改公告）收进 groupOps。
  */
 object ReplyParser {
 
@@ -39,6 +41,7 @@ object ReplyParser {
         val actions = ArrayList<TransferAction>()
         val opens = ArrayList<PacketOpen>()
         val votes = ArrayList<PollVote>()
+        val ops = ArrayList<GroupOp>()
         val bubbles = (items ?: emptyList()).mapNotNull { item ->
             val action = toAction(item)
             if (action != null) {
@@ -46,7 +49,7 @@ object ReplyParser {
                 null
             } else if (group && item is JSONObject) {
                 val who = item.optString("name").trim()
-                when (item.optString("type")) {
+                when (val type = item.optString("type")) {
                     "open_red_packet" -> {
                         opens.add(PacketOpen(who, item.optLong("packet_timestamp")))
                         null
@@ -55,13 +58,20 @@ object ReplyParser {
                         votes.add(PollVote(who, item.optLong("poll_timestamp"), item.optString("choice").trim()))
                         null
                     }
+                    in GroupOpKind.AI_KINDS -> {
+                        val text = if (type == GroupOpKind.TITLE) item.optString("title") else item.optString("content")
+                        ops.add(
+                            GroupOp(type, who, item.optString("targetName").trim(), item.optBoolean("isAdmin"), text.trim())
+                        )
+                        null
+                    }
                     else -> toBubble(item, who.ifBlank { characterName }, true)?.copy(name = who)
                 }
             } else {
                 toBubble(item, characterName, false)
             }
         }
-        return ParsedReply(bubbles, if (group) null else inner, actions, opens, votes)
+        return ParsedReply(bubbles, if (group) null else inner, actions, opens, votes, ops)
     }
 
     private fun cut(raw: String): String {

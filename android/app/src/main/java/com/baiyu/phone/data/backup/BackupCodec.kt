@@ -25,6 +25,7 @@ object BackupCodec {
         .put("summaryCount", c.summaryCount).put("summaryPrompt", c.summaryPrompt)
         .put("summaryLastAt", c.summaryLastAt).put("summaryDue", c.summaryDue)
         .put("isGroup", c.isGroup).put("members", c.members)
+        .put("groupAnnouncement", c.groupAnnouncement).put("groupMeta", c.groupMeta)
 
     fun character(o: JSONObject, file: (String) -> String) = CharacterEntity(
         id = o.getString("id"),
@@ -51,7 +52,9 @@ object BackupCodec {
         summaryLastAt = o.optLong("summaryLastAt", 0),
         summaryDue = o.optBoolean("summaryDue", false),
         isGroup = o.optBoolean("isGroup", false),
-        members = o.optString("members")
+        members = o.optString("members"),
+        groupAnnouncement = o.optString("groupAnnouncement"),
+        groupMeta = o.optString("groupMeta")
     )
 
     fun worldBook(b: WorldBookEntity) = JSONObject()

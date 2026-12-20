@@ -10,6 +10,7 @@ const val DEFAULT_SUMMARY_PROMPT =
  * 一个角色 = 聊天列表里的一行。聊天记录不放这里，每条消息单独一行。
  * summaryLastAt：上次总结覆盖到的最后一条消息的时间；summaryDue：手动模式下已到条数、等用户去总结。
  * isGroup：是不是群聊；members：群聊里的成员（角色编号，逗号隔开），单聊时为空。
+ * groupAnnouncement：群公告。groupMeta：群里的管理信息（群主、管理员、禁言、头衔、群昵称），见 GroupMeta。
  */
 @Entity(tableName = "characters")
 data class CharacterEntity(
@@ -37,5 +38,7 @@ data class CharacterEntity(
     val summaryLastAt: Long = 0,
     val summaryDue: Boolean = false,
     val isGroup: Boolean = false,
-    val members: String = ""
+    val members: String = "",
+    val groupAnnouncement: String = "",
+    val groupMeta: String = ""
 )
