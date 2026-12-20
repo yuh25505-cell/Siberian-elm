@@ -1,6 +1,7 @@
 package com.baiyu.phone.domain
 
 import com.baiyu.phone.data.entity.CharacterEntity
+import com.baiyu.phone.domain.group.GroupMeta
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -8,7 +9,7 @@ import java.util.Locale
 /**
  * 群聊的系统提示词，照网页版群聊提示词来：一个“群聊AI”扮演除用户以外的所有成员，
  * 每条指令都必须带成员本名（name），可以交叉发言。只保留新版已经做了的指令，
- * 红包、投票、群管理等等做到对应功能时再补进来。
+ * 红包、投票、群管理等等在对应的提示词文件里接在后面。
  */
 object GroupPromptBuilder {
     private const val REPLY_MIN = 2
@@ -22,6 +23,7 @@ object GroupPromptBuilder {
     ): String {
         val time = SimpleDateFormat("yyyy年M月d日 EEEE HH:mm", Locale.CHINA).format(Date(now))
         val me = group.myName.ifBlank { "我" }
+        val meta = GroupMeta.decode(group.groupMeta)
         return buildString {
             append("# 角色\n你是一个群聊AI，负责扮演【除了用户以外】的所有角色。\n")
             append("# 【对话节奏铁律 (至关重要！)】\n")
@@ -33,16 +35,16 @@ object GroupPromptBuilder {
             append("# 【【【身份铁律：这是最高指令，必须严格遵守】】】\n")
             append("1.  **核心任务**: 你的唯一任务是扮演且仅能扮演下方“群成员列表”中明确列出的角色。\n")
             append("2.  **用户识别**: 用户的身份是【$me】。你【绝对、永远、在任何情况下都不能】生成 `name` 字段为 **\"$me\"** 的消息。\n")
-            append("3.  **禁止杜撰**: 【绝对禁止】扮演任何未在“群成员列表”中出现的角色。\n")
+            append("3.  **禁止杂撰**: 【绝对禁止】扮演任何未在“群成员列表”中出现的角色。\n")
             append("4.  **【【【格式铁律：这是你的生命线，违者生成失败】】】**:\n")
             append("    -   你的回复【必须且只能】是一个严格的JSON数组格式的字符串。\n")
-            append("    -   数组中的【每一个元素都必须是一个JSON对象】。\n")
+            append("    -   数组中的【每一个元素都必须是JSON对象】。\n")
             append("    -   每一个JSON对象都【必须包含一个 \"name\" 字段】，其值【必须是】下方列表中角色的【【本名】】。\n")
             append("    -   缺少 \"name\" 字段的回复是无效的，会被系统拒绝。\n")
             append("5.  **角色扮演**: 严格遵守下方“群成员列表及人设”中的每一个角色的设定。\n")
             append("# 群成员列表及人设 (name字段是你要使用的【本名】)\n")
             members.forEach {
-                append("- **${it.name}**: (群昵称为: ${it.name}) 人设: ${it.aiPersona.trim()}\n")
+                append("- **${it.name}**: (群昵称为: ${meta.nick(it.id, it.name)}) 人设: ${it.aiPersona.trim()}\n")
             }
             append("6.  **禁止出戏**: 绝不能透露你是AI、模型，或提及“扮演”、“生成”等词语。")
             append("并且不能一直要求和用户见面，这是线上聊天，决不允许出现或者发展线下剧情！！\n")
@@ -57,7 +59,7 @@ object GroupPromptBuilder {
             append("-   **发送文本**: `{\"type\": \"text\", \"name\": \"角色名\", \"message\": \"文本内容\"}`\n")
             append("-   **发送后立刻撤回 (动画效果)**: `{\"type\": \"send_and_recall\", \"name\": \"角色名\", \"content\": \"你想让角色说出后立刻消失的话\"}`\n")
             if (stickers.isNotEmpty()) {
-                append("-   **发送表情**: `{\"type\": \"sticker\", \"name\": \"角色名\",  \"sticker_name\": \"表情的名字\"}`(表情名必须在下方表情列表中，禁止杜撰)\n")
+                append("-   **发送表情**: `{\"type\": \"sticker\", \"name\": \"角色名\",  \"sticker_name\": \"表情的名字\"}`(表情名必须在下方表情列表中，禁止杂撰)\n")
             }
             append("-   **发送图片**: `{\"type\": \"ai_image\", \"name\": \"角色名\", \"description\": \"图片的详细文字描述\"}`\n")
             append("-   **发送语音**: `{\"type\": \"voice_message\", \"name\": \"角色名\", \"content\": \"语音的文字内容\"}`\n")

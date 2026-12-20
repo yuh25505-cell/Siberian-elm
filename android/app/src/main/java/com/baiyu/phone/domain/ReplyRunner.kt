@@ -9,6 +9,9 @@ import com.baiyu.phone.data.entity.MessageType
 import com.baiyu.phone.data.entity.StickerEntity
 import com.baiyu.phone.data.settings.ApiConfig
 import com.baiyu.phone.data.settings.WalletStore
+import com.baiyu.phone.domain.group.GroupAdminFlow
+import com.baiyu.phone.domain.group.GroupAdminPrompt
+import com.baiyu.phone.domain.group.GroupMeta
 import com.baiyu.phone.domain.reply.Bubble
 import com.baiyu.phone.domain.reply.BubblePreview
 import com.baiyu.phone.domain.reply.HistoryFormatter
@@ -33,6 +36,7 @@ class ReplyRunner(
 ) {
     private val packets = RedPacketFlow(db)
     private val polls = PollFlow(db)
+    private val admins = GroupAdminFlow(db)
 
     /** 返回最后一条气泡的预览文字（用于列表和通知）；角色不存在时返回 null。被中途停止会抛出取消。 */
     suspend fun run(cid: String, cfg: ApiConfig): String? {
@@ -78,8 +82,9 @@ class ReplyRunner(
 
     /**
      * 群聊回复：一次请求，AI按成员本名交叉发言，每条气泡记下是哪个成员说的。
-     * 名字对不上任何成员的气泡丢掉（提示词里已经禁止杜撰）；没写名字的气泡交给第一个成员。
-     * 提示词末尾带红包说明和“当前红包状态”、投票说明，成员可以发红包、抢红包、发起投票、投票。
+     * 名字对不上任何成员的气泡丢掉（提示词里已经禁止杂撰）；没写名字的气泡交给第一个成员。
+     * 提示词末尾带红包说明和“当前红包状态”、投票说明、群管理状态和指令，
+     * 成员可以发红包、抢红包、发起投票、投票、管理群。被禁言成员的发言会被拦下。
      */
     private suspend fun runGroup(group: CharacterEntity, cfg: ApiConfig): String? {
         val cid = group.id
@@ -89,7 +94,8 @@ class ReplyRunner(
         val rows = db.messageDao().recentDone(cid, group.maxMemory.coerceAtLeast(1)).reversed()
         val history = HistoryFormatter.format(rows, members.associate { it.id to it.name })
         val system = GroupPromptBuilder.system(group, members, stickers.map { it.name }.distinct()) +
-            RedPacketPrompt.BLOCK + RedPacketCodec.statusBlock(rows) + PollPrompt.BLOCK
+            RedPacketPrompt.BLOCK + RedPacketCodec.statusBlock(rows) + PollPrompt.BLOCK +
+            GroupAdminPrompt.block(group, members)
 
         val id = newId()
         val t0 = System.currentTimeMillis()
@@ -124,6 +130,7 @@ class ReplyRunner(
         stickers: List<StickerEntity>
     ): String {
         val dao = db.messageDao()
+        val meta = GroupMeta.decode(group.groupMeta)
         val prepared = parsed.bubbles.mapNotNull { b ->
             val who = if (b.name.isBlank()) {
                 members.first()
@@ -131,14 +138,20 @@ class ReplyRunner(
                 members.firstOrNull { it.name == b.name }
                     ?: members.firstOrNull { it.name.equals(b.name, ignoreCase = true) }
             } ?: return@mapNotNull null
+            if (meta.isMuted(who.id)) return@mapNotNull null
             withStickerImage(withGroupQuote(b, rows, group, members), stickers) to who
         }
         if (prepared.isEmpty()) {
             val grabbed = if (parsed.opens.isEmpty()) 0 else packets.applyOpens(cid, parsed.opens, members, t0 + 1)
             val voted = if (parsed.votes.isEmpty()) 0 else polls.applyVotes(cid, parsed.votes, members)
-            if (grabbed > 0 || voted > 0) {
+            val managed = if (parsed.groupOps.isEmpty()) 0 else admins.applyAi(cid, parsed.groupOps, t0 + 1)
+            if (grabbed > 0 || voted > 0 || managed > 0) {
                 dao.delete(pendingId)
-                return if (grabbed > 0) "有成员领取了红包" else "有成员参与了投票"
+                return when {
+                    grabbed > 0 -> "有成员领取了红包"
+                    voted > 0 -> "有成员参与了投票"
+                    else -> "群管理有变动"
+                }
             }
             val shown = "回复失败：AI没有返回可显示的内容"
             dao.finish(pendingId, MessageType.TEXT, shown, "", MessageStatus.ERROR)
@@ -156,6 +169,7 @@ class ReplyRunner(
             packets.applyOpens(cid, parsed.opens, members, t0 + prepared.size + 1)
         }
         if (parsed.votes.isNotEmpty()) polls.applyVotes(cid, parsed.votes, members)
+        if (parsed.groupOps.isNotEmpty()) admins.applyAi(cid, parsed.groupOps, t0 + prepared.size + 8)
         val (last, who) = prepared.last()
         return who.name + "：" + BubblePreview.of(last.type, last.content)
     }
