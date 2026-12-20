@@ -73,6 +73,21 @@ class GroupAdminFlow(private val db: AppDatabase) {
         return true
     }
 
+    /** 用户改自己的群昵称（就是群里的“我的名字”），聊天里多一条提示。 */
+    suspend fun setMyName(cid: String, name: String): Boolean {
+        val c = load(cid) ?: return false
+        val next = name.trim()
+        if (next.isEmpty() || next == c.me) return false
+        commit(
+            c,
+            c.group.copy(myName = next),
+            "“${c.me}”将群昵称修改为“$next”",
+            GroupMeta.USER,
+            System.currentTimeMillis()
+        )
+        return true
+    }
+
     /** 用户拉新成员进群，聊天里多一条“我邀请 某某 加入了群聊”。 */
     suspend fun addMembers(cid: String, ids: List<String>): Boolean {
         val c = load(cid) ?: return false

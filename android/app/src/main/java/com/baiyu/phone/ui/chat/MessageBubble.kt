@@ -34,16 +34,18 @@ import com.baiyu.phone.data.entity.MessageType
 import com.baiyu.phone.domain.reply.Quote
 import com.baiyu.phone.domain.reply.QuoteCodec
 import com.baiyu.phone.ui.components.Avatar
+import com.baiyu.phone.ui.components.RoleTag
+import com.baiyu.phone.ui.components.RoleTagData
 import com.baiyu.phone.ui.components.StickerImage
 
-/** 群聊里一条消息是谁说的：名字和头像图片路径。单聊不用传。 */
-data class Speaker(val name: String, val avatarPath: String)
+/** 群聊里一条消息是谁说的：名字（设过群昵称就是群昵称）、头像图片路径、名字旁的身份标签。单聊不用传。 */
+data class Speaker(val name: String, val avatarPath: String, val tags: List<RoleTagData> = emptyList())
 
 /**
  * 一条消息。平时点一下：语音/图片展开或收起文字，转账卡片触发收款，红包卡片触发领取或看详情，
  * 投票卡片点选项投票、点底部按钮结束或看结果；
  * 长按：弹出消息菜单；多选模式下点一下：选中或取消选中。线下模式的叙事显示成整宽卡片。
- * speaker 不为空时（群聊里成员说的话），气泡左边带头像、上面带名字。
+ * speaker 不为空时（群聊里成员说的话），气泡左边带头像、上面带名字和身份标签。
  * myName 是我在群里的名字（红包、投票卡片用它判断“我领了/我投了”）。
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -184,14 +186,21 @@ private fun SideBubble(
         }
         Column(horizontalAlignment = if (isUser) Alignment.End else Alignment.Start) {
             if (speaker != null && showSpeaker) {
-                Text(
-                    text = speaker.name,
-                    fontSize = 12.sp,
-                    color = colors.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = 4.dp, bottom = 2.dp)
-                )
+                Row(
+                    modifier = Modifier.padding(start = 4.dp, bottom = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = speaker.name,
+                        fontSize = 12.sp,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 120.dp)
+                    )
+                    speaker.tags.forEach { RoleTag(it) }
+                }
             }
             Box(
                 modifier = Modifier
