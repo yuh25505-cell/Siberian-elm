@@ -1,17 +1,24 @@
 package com.baiyu.phone.data.settings
 
 import android.content.Context
+import android.graphics.BitmapFactory
 import com.baiyu.phone.data.backup.FileRefs
 import com.baiyu.phone.data.files.AvatarStore
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.TimeUnit
 
 /**
  * 桌面的全部自定义内容：小组件上改过的文字和图片、拖动后的位置、壁纸、文字颜色等。
- * texts：键 → 文字；images：键 → 图片路径；offsets：键 → 拖动后的位移（x,y，单位 dp）。
+ * texts：键 → 文字；images：键 → 图片路径（应用图标换图的键是 icon-应用名）；offsets：键 → 拖动后的位移（x,y，单位 dp）。
  * textColor：图标和组件文字颜色（0 表示默认）；noShadow：去掉文字阴影；showStatusBar：显示状态栏。
+ * lockEnabled：打开应用时是否先显示锁屏；lockPassword：锁屏密码（空表示不用密码）；lockWallpaper：锁屏壁纸图片路径（空表示默认渐变）。
  */
 data class DesktopState(
     val texts: Map<String, String> = emptyMap(),
@@ -20,7 +27,10 @@ data class DesktopState(
     val wallpaper: String = "",
     val textColor: Int = 0,
     val noShadow: Boolean = false,
-    val showStatusBar: Boolean = true
+    val showStatusBar: Boolean = true,
+    val lockEnabled: Boolean = true,
+    val lockPassword: String = "",
+    val lockWallpaper: String = ""
 )
 
 class DesktopStore(ctx: Context, private val avatars: AvatarStore) {
@@ -28,11 +38,44 @@ class DesktopStore(ctx: Context, private val avatars: AvatarStore) {
     private val state = MutableStateFlow(read())
     val value: StateFlow<DesktopState> = state
 
+    private val http by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .build()
+    }
+
     fun setText(key: String, text: String) = update { it.copy(texts = it.texts + (key to text)) }
 
     fun setImage(key: String, path: String) {
         avatars.delete(state.value.images[key].orEmpty())
         update { it.copy(images = it.images + (key to path)) }
+    }
+
+    /** 去掉某一张换过的图（应用图标恢复默认）。 */
+    fun clearImage(key: String) {
+        avatars.delete(state.value.images[key].orEmpty())
+        update { it.copy(images = it.images - key) }
+    }
+
+    /** 从网址下载一张图当作这个键的图。失败返回原因，成功返回 null。 */
+    suspend fun setImageFromUrl(key: String, url: String): String? = withContext(Dispatchers.IO) {
+        try {
+            http.newCall(Request.Builder().url(url).build()).execute().use { r ->
+                if (!r.isSuccessful) return@withContext "下载失败（${r.code}）"
+                val body = r.body ?: return@withContext "下载失败"
+                if (body.contentLength() > MAX_IMAGE_BYTES) return@withContext "图片太大了"
+                val bytes = body.bytes()
+                if (bytes.size > MAX_IMAGE_BYTES) return@withContext "图片太大了"
+                val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+                if (opts.outWidth <= 0) return@withContext "这个网址不是图片"
+                setImage(key, avatars.saveBytes(bytes))
+                null
+            }
+        } catch (e: Exception) {
+            "下载失败，请检查网址和网络"
+        }
     }
 
     fun setOffset(key: String, x: Float, y: Float) =
@@ -49,6 +92,14 @@ class DesktopStore(ctx: Context, private val avatars: AvatarStore) {
     fun setNoShadow(on: Boolean) = update { it.copy(noShadow = on) }
     fun setShowStatusBar(on: Boolean) = update { it.copy(showStatusBar = on) }
 
+    fun setLockEnabled(on: Boolean) = update { it.copy(lockEnabled = on) }
+    fun setLockPassword(password: String) = update { it.copy(lockPassword = password) }
+
+    fun setLockWallpaper(path: String) {
+        avatars.delete(state.value.lockWallpaper)
+        update { it.copy(lockWallpaper = path) }
+    }
+
     /** 备份导出：图片换成备份里的编号。 */
     fun export(refs: FileRefs): JSONObject {
         val s = state.value
@@ -62,6 +113,9 @@ class DesktopStore(ctx: Context, private val avatars: AvatarStore) {
             .put("textColor", s.textColor)
             .put("noShadow", s.noShadow)
             .put("showStatusBar", s.showStatusBar)
+            .put("lockEnabled", s.lockEnabled)
+            .put("lockPassword", s.lockPassword)
+            .put("lockWallpaper", refs.ref(s.lockWallpaper))
     }
 
     /** 导入备份覆盖：没有这一项就恢复成默认。 */
@@ -87,6 +141,9 @@ class DesktopStore(ctx: Context, private val avatars: AvatarStore) {
             .put("textColor", s.textColor)
             .put("noShadow", s.noShadow)
             .put("showStatusBar", s.showStatusBar)
+            .put("lockEnabled", s.lockEnabled)
+            .put("lockPassword", s.lockPassword)
+            .put("lockWallpaper", s.lockWallpaper)
         prefs.edit().putString("data", o.toString()).apply()
     }
 
@@ -116,7 +173,14 @@ class DesktopStore(ctx: Context, private val avatars: AvatarStore) {
             wallpaper = file(o.optString("wallpaper")),
             textColor = o.optInt("textColor", 0),
             noShadow = o.optBoolean("noShadow", false),
-            showStatusBar = o.optBoolean("showStatusBar", true)
+            showStatusBar = o.optBoolean("showStatusBar", true),
+            lockEnabled = o.optBoolean("lockEnabled", true),
+            lockPassword = o.optString("lockPassword"),
+            lockWallpaper = file(o.optString("lockWallpaper"))
         )
+    }
+
+    private companion object {
+        const val MAX_IMAGE_BYTES = 10L * 1024 * 1024
     }
 }

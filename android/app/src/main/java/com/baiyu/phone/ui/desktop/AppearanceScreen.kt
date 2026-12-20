@@ -12,11 +12,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.data.settings.ThemeMode
+import com.baiyu.phone.ui.components.AppleInputDialog
 import com.baiyu.phone.ui.components.GroupedActionRow
 import com.baiyu.phone.ui.components.GroupedList
 import com.baiyu.phone.ui.components.GroupedRow
@@ -34,15 +38,19 @@ private val TEXT_COLORS = listOf(
     "黄色" to 0xFFFFD60A.toInt()
 )
 
-/** 外观设置：主屏幕壁纸、图标和组件文字颜色、文字阴影、状态栏、日间/夜间/跟随系统。 */
+/** 外观设置：主屏幕壁纸、图标和组件文字颜色、文字阴影、状态栏、锁屏、自定义图标、日间/夜间/跟随系统。 */
 @Composable
-fun AppearanceScreen(onOpenMore: () -> Unit) {
+fun AppearanceScreen(onOpenMore: () -> Unit, onOpenIcons: () -> Unit) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val ds by app.desktop.value.collectAsStateWithLifecycle()
     val mode by app.themeSettings.mode.collectAsStateWithLifecycle()
+    var askPassword by remember { mutableStateOf(false) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) app.avatars.saveFromUri(uri)?.let { app.desktop.setWallpaper(it) }
+    }
+    val lockPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) app.avatars.saveFromUri(uri)?.let { app.desktop.setLockWallpaper(it) }
     }
 
     Column(
@@ -61,6 +69,28 @@ fun AppearanceScreen(onOpenMore: () -> Unit) {
                     RowDivider()
                     GroupedActionRow("恢复默认壁纸", destructive = true) { app.desktop.setWallpaper("") }
                 }
+            }
+            GroupedList {
+                GroupedSwitchRow("启用锁屏界面", ds.lockEnabled) { app.desktop.setLockEnabled(it) }
+                RowDivider()
+                GroupedValueRow("锁屏密码", if (ds.lockPassword.isBlank()) "无" else "已设置") {
+                    askPassword = true
+                }
+                if (ds.lockPassword.isNotBlank()) {
+                    RowDivider()
+                    GroupedActionRow("清除密码", destructive = true) { app.desktop.setLockPassword("") }
+                }
+                RowDivider()
+                GroupedValueRow("锁屏壁纸", if (ds.lockWallpaper.isBlank()) "默认" else "已设置") {
+                    lockPicker.launch("image/*")
+                }
+                if (ds.lockWallpaper.isNotBlank()) {
+                    RowDivider()
+                    GroupedActionRow("恢复默认锁屏壁纸", destructive = true) { app.desktop.setLockWallpaper("") }
+                }
+            }
+            GroupedList {
+                GroupedRow("自定义图标", onClick = onOpenIcons)
             }
             GroupedList {
                 TEXT_COLORS.forEachIndexed { i, (name, color) ->
@@ -84,5 +114,18 @@ fun AppearanceScreen(onOpenMore: () -> Unit) {
                 GroupedRow("更多设置", onClick = onOpenMore)
             }
         }
+    }
+
+    if (askPassword) {
+        AppleInputDialog(
+            title = "设置锁屏密码",
+            initial = ds.lockPassword,
+            confirmText = "确定",
+            onConfirm = {
+                app.desktop.setLockPassword(it.trim().take(20))
+                askPassword = false
+            },
+            onDismiss = { askPassword = false }
+        )
     }
 }

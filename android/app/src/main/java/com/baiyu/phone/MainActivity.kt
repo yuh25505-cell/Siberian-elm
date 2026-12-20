@@ -22,12 +22,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.baiyu.phone.data.settings.ThemeMode
 import com.baiyu.phone.ui.call.CallHost
+import com.baiyu.phone.ui.lock.LockOverlay
 import com.baiyu.phone.ui.nav.AppNav
 import com.baiyu.phone.ui.theme.BaiyuTheme
 
@@ -65,6 +67,7 @@ class MainActivity : ComponentActivity() {
                 if (desktop.showStatusBar) bars.show(WindowInsetsCompat.Type.statusBars())
                 else bars.hide(WindowInsetsCompat.Type.statusBars())
             }
+            val locked = rememberSaveable { mutableStateOf(app.desktop.value.value.lockEnabled) }
             val fontState by app.fonts.value.collectAsStateWithLifecycle()
             val family = remember(fontState) { app.fonts.family(fontState) }
             BaiyuTheme(dark = dark) {
@@ -81,6 +84,9 @@ class MainActivity : ComponentActivity() {
                             onOpenChatHandled = { pendingChat.value = null }
                         )
                         CallHost(onOpenChat = { pendingChat.value = it })
+                        if (locked.value) {
+                            LockOverlay(onUnlocked = { locked.value = false })
+                        }
                     }
                 }
               }
