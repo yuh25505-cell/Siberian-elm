@@ -11,6 +11,7 @@ import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.entity.MessageStatus
 import com.baiyu.phone.data.entity.MessageType
 import com.baiyu.phone.data.settings.WalletStore
+import com.baiyu.phone.domain.PollFlow
 import com.baiyu.phone.domain.RedPacketFlow
 import com.baiyu.phone.domain.reply.BubblePreview
 import com.baiyu.phone.domain.reply.RedPacket
@@ -24,6 +25,7 @@ class ChatRepository(private val db: AppDatabase, private val wallet: WalletStor
     private val characterDao get() = db.characterDao()
     private val messageDao get() = db.messageDao()
     private val packets = RedPacketFlow(db)
+    private val polls = PollFlow(db)
 
     fun messages(cid: String): Flow<PagingData<MessageEntity>> =
         Pager(PagingConfig(pageSize = 40, initialLoadSize = 60, enablePlaceholders = false)) {
@@ -159,6 +161,17 @@ class ChatRepository(private val db: AppDatabase, private val wallet: WalletStor
     /** 用户领群红包。领不了（已领完/已领过/专属不是给我）返回 null。 */
     suspend fun claimRedPacket(cid: String, m: MessageEntity, myName: String): RedPacketFlow.Result? =
         packets.claim(cid, m, myName, null, System.currentTimeMillis())
+
+    /** 用户在群里发起投票。和网页版一样只放进聊天，不会让AI回复。 */
+    suspend fun sendPoll(cid: String, question: String, options: List<String>, myName: String) =
+        polls.sendByUser(cid, question, options, myName)
+
+    /** 用户投票（改选也行）。 */
+    suspend fun votePoll(cid: String, m: MessageEntity, myName: String, choice: String) =
+        polls.userVote(cid, m, myName, choice)
+
+    /** 用户结束投票。 */
+    suspend fun endPoll(cid: String, m: MessageEntity) = polls.end(cid, m)
 
     suspend fun edit(cid: String, id: String, text: String) {
         messageDao.setContent(id, text)
