@@ -32,6 +32,7 @@ class ReplyRunner(
     private val wallet: WalletStore
 ) {
     private val packets = RedPacketFlow(db)
+    private val polls = PollFlow(db)
 
     /** 返回最后一条气泡的预览文字（用于列表和通知）；角色不存在时返回 null。被中途停止会抛出取消。 */
     suspend fun run(cid: String, cfg: ApiConfig): String? {
@@ -78,7 +79,7 @@ class ReplyRunner(
     /**
      * 群聊回复：一次请求，AI按成员本名交叉发言，每条气泡记下是哪个成员说的。
      * 名字对不上任何成员的气泡丢掉（提示词里已经禁止杜撰）；没写名字的气泡交给第一个成员。
-     * 提示词末尾带红包说明和“当前红包状态”，成员可以发红包、抢红包。
+     * 提示词末尾带红包说明和“当前红包状态”、投票说明，成员可以发红包、抢红包、发起投票、投票。
      */
     private suspend fun runGroup(group: CharacterEntity, cfg: ApiConfig): String? {
         val cid = group.id
@@ -88,7 +89,7 @@ class ReplyRunner(
         val rows = db.messageDao().recentDone(cid, group.maxMemory.coerceAtLeast(1)).reversed()
         val history = HistoryFormatter.format(rows, members.associate { it.id to it.name })
         val system = GroupPromptBuilder.system(group, members, stickers.map { it.name }.distinct()) +
-            RedPacketPrompt.BLOCK + RedPacketCodec.statusBlock(rows)
+            RedPacketPrompt.BLOCK + RedPacketCodec.statusBlock(rows) + PollPrompt.BLOCK
 
         val id = newId()
         val t0 = System.currentTimeMillis()
@@ -134,9 +135,10 @@ class ReplyRunner(
         }
         if (prepared.isEmpty()) {
             val grabbed = if (parsed.opens.isEmpty()) 0 else packets.applyOpens(cid, parsed.opens, members, t0 + 1)
-            if (grabbed > 0) {
+            val voted = if (parsed.votes.isEmpty()) 0 else polls.applyVotes(cid, parsed.votes, members)
+            if (grabbed > 0 || voted > 0) {
                 dao.delete(pendingId)
-                return "有成员领取了红包"
+                return if (grabbed > 0) "有成员领取了红包" else "有成员参与了投票"
             }
             val shown = "回复失败：AI没有返回可显示的内容"
             dao.finish(pendingId, MessageType.TEXT, shown, "", MessageStatus.ERROR)
@@ -153,6 +155,7 @@ class ReplyRunner(
         if (parsed.opens.isNotEmpty()) {
             packets.applyOpens(cid, parsed.opens, members, t0 + prepared.size + 1)
         }
+        if (parsed.votes.isNotEmpty()) polls.applyVotes(cid, parsed.votes, members)
         val (last, who) = prepared.last()
         return who.name + "：" + BubblePreview.of(last.type, last.content)
     }
