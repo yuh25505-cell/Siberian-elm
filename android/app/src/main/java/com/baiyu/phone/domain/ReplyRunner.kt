@@ -8,6 +8,7 @@ import com.baiyu.phone.data.entity.MessageStatus
 import com.baiyu.phone.data.entity.MessageType
 import com.baiyu.phone.data.entity.StickerEntity
 import com.baiyu.phone.data.settings.ApiConfig
+import com.baiyu.phone.data.settings.WalletStore
 import com.baiyu.phone.domain.reply.Bubble
 import com.baiyu.phone.domain.reply.BubblePreview
 import com.baiyu.phone.domain.reply.HistoryFormatter
@@ -15,13 +16,20 @@ import com.baiyu.phone.domain.reply.ParsedReply
 import com.baiyu.phone.domain.reply.Quote
 import com.baiyu.phone.domain.reply.QuoteCodec
 import com.baiyu.phone.domain.reply.ReplyParser
+import com.baiyu.phone.domain.reply.TransferAction
+import com.baiyu.phone.domain.reply.TransferCodec
+import com.baiyu.phone.domain.reply.TransferStatus
 import com.baiyu.phone.net.ChatClient
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
 
 /** 一次完整的“让AI回复”：拼提示词和历史、调用接口、把整段回复拆成多条气泡写进数据库。 */
-class ReplyRunner(private val db: AppDatabase, private val client: ChatClient) {
+class ReplyRunner(
+    private val db: AppDatabase,
+    private val client: ChatClient,
+    private val wallet: WalletStore
+) {
 
     /** 返回最后一条气泡的预览文字（用于列表和通知）；角色不存在时返回 null。被中途停止会抛出取消。 */
     suspend fun run(cid: String, cfg: ApiConfig): String? {
@@ -40,7 +48,7 @@ class ReplyRunner(private val db: AppDatabase, private val client: ChatClient) {
                 books,
                 stickers = stickers.map { it.name }.distinct(),
                 summaries = summaries
-            )
+            ) + TransferPrompt.BLOCK
         }
 
         val id = newId()
@@ -82,8 +90,13 @@ class ReplyRunner(private val db: AppDatabase, private val client: ChatClient) {
             .map { if (offline && it.type == MessageType.TEXT) it.copy(type = MessageType.OFFLINE) else it }
         val preview: String
         if (bubbles.isEmpty()) {
-            preview = "回复失败：AI没有返回可显示的内容"
-            dao.finish(pendingId, MessageType.TEXT, preview, "", MessageStatus.ERROR)
+            if (parsed.actions.isNotEmpty()) {
+                dao.delete(pendingId)
+                preview = "已处理你的转账"
+            } else {
+                preview = "回复失败：AI没有返回可显示的内容"
+                dao.finish(pendingId, MessageType.TEXT, preview, "", MessageStatus.ERROR)
+            }
         } else {
             bubbles.forEachIndexed { i, b ->
                 if (i == 0) {
@@ -107,7 +120,36 @@ class ReplyRunner(private val db: AppDatabase, private val client: ChatClient) {
                 )
             )
         }
+        applyActions(cid, parsed.actions, t0 + bubbles.size + 2)
         return preview
+    }
+
+    /**
+     * AI对用户转账的回应。收款：只改状态；拒收：改状态、把钱退回我的钱包、聊天里多一张“转账已被拒收”的退款卡片。
+     * 按时间戳找，找不到（AI没写对）就取最近一条还没处理的；已经处理过的不会再动。
+     */
+    private suspend fun applyActions(cid: String, actions: List<TransferAction>, at: Long) {
+        val dao = db.messageDao()
+        actions.forEachIndexed { i, a ->
+            val exact = if (a.forTs > 0) dao.transferAt(cid, a.forTs) else null
+            val target = exact ?: dao.latestPendingUserTransfer(cid) ?: return@forEachIndexed
+            val info = TransferCodec.decode(target.extra) ?: return@forEachIndexed
+            if (target.role != "user" || info.refund || info.status != TransferStatus.PENDING) {
+                return@forEachIndexed
+            }
+            if (a.accept) {
+                dao.setExtra(target.id, TransferCodec.withStatus(target.extra, TransferStatus.ACCEPTED))
+            } else {
+                dao.setExtra(target.id, TransferCodec.withStatus(target.extra, TransferStatus.DECLINED))
+                wallet.add(info.amount)
+                dao.save(
+                    MessageEntity(
+                        newId(), cid, "assistant", "转账已被拒收", MessageStatus.DONE, at + i,
+                        MessageType.TRANSFER, TransferCodec.encode(info.amount, TransferStatus.DECLINED, true)
+                    )
+                )
+            }
+        }
     }
 
     /** AI引用回复：按时间戳找到被引用的那条，把“谁说的 + 原文”记进补充内容。找不到就当普通回复。 */

@@ -10,6 +10,9 @@ object MessageType {
     const val PAT = "pat_message"
     const val NARRATIVE = "narrative"
 
+    /** 转账卡片。content 是备注，extra 里是金额、状态、是否退款（见 TransferCodec）。 */
+    const val TRANSFER = "transfer"
+
     /** 线下模式下AI回的一大段叙事，显示成整宽卡片。 */
     const val OFFLINE = "offline_text"
 

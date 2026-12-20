@@ -10,6 +10,7 @@ import com.baiyu.phone.data.settings.ApiConfig
 import com.baiyu.phone.data.settings.ApiSettingsStore
 import com.baiyu.phone.data.settings.ThemeMode
 import com.baiyu.phone.data.settings.ThemeSettingsStore
+import com.baiyu.phone.data.settings.WalletStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -27,7 +28,8 @@ class BackupImporter(
     private val db: AppDatabase,
     private val avatars: AvatarStore,
     private val api: ApiSettingsStore,
-    private val theme: ThemeSettingsStore
+    private val theme: ThemeSettingsStore,
+    private val wallet: WalletStore
 ) {
     private class Staged(val data: JSONObject, val messages: File, val files: File)
 
@@ -149,6 +151,7 @@ class BackupImporter(
             runCatching { ThemeMode.valueOf(o?.optString("theme").orEmpty()) }
                 .getOrDefault(ThemeMode.SYSTEM)
         )
+        wallet.set(o?.optDouble("walletBalance", WalletStore.DEFAULT_YUAN) ?: WalletStore.DEFAULT_YUAN)
     }
 
     private fun <T> list(a: JSONArray?, f: (JSONObject) -> T): List<T> =

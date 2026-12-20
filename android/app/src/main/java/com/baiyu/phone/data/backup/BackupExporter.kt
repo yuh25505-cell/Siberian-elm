@@ -6,6 +6,7 @@ import android.provider.DocumentsContract
 import com.baiyu.phone.data.AppDatabase
 import com.baiyu.phone.data.settings.ApiSettingsStore
 import com.baiyu.phone.data.settings.ThemeSettingsStore
+import com.baiyu.phone.data.settings.WalletStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -20,7 +21,8 @@ class BackupExporter(
     private val ctx: Context,
     private val db: AppDatabase,
     private val api: ApiSettingsStore,
-    private val theme: ThemeSettingsStore
+    private val theme: ThemeSettingsStore,
+    private val wallet: WalletStore
 ) {
     suspend fun export(target: Uri) = withContext(Dispatchers.IO) {
         try {
@@ -61,6 +63,7 @@ class BackupExporter(
                     .put("model", cfg.model).put("temperature", cfg.temperature.toDouble())
             )
             .put("theme", theme.mode.value.name)
+            .put("walletBalance", wallet.balance.value)
         return JSONObject()
             .put("app", BackupFormat.APP)
             .put("format", BackupFormat.VERSION)

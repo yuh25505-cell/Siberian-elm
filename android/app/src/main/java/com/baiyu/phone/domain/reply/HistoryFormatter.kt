@@ -41,8 +41,37 @@ object HistoryFormatter {
                 )
             MessageType.NARRATIVE -> m.role to (ts + "[旁白：${m.content}]")
             MessageType.RECALLED -> "user" to recalledNotice(m)
-            MessageType.PAT -> "user" to "[系统提示：${m.content}]"
+            MessageType.PAT -> "user" to m.extra.ifBlank { "[系统提示：${m.content}]" }
+            MessageType.TRANSFER -> transfer(m, ts)
             else -> null
+        }
+    }
+
+    /**
+     * 转账：退款卡片不单独说（原来那条转账的状态里已经写了）。
+     * 用户发来还没处理的转账，要让AI用时间戳回应；处理完的，告诉AI结果。
+     */
+    private fun transfer(m: MessageEntity, ts: String): Pair<String, String>? {
+        val info = TransferCodec.decode(m.extra) ?: return null
+        if (info.refund) return null
+        val amount = TransferCodec.money(info.amount)
+        val note = m.content.ifBlank { "无" }
+        return if (m.role == "user") {
+            "user" to when (info.status) {
+                TransferStatus.ACCEPTED ->
+                    "$ts[系统提示：用户向你转账${amount}元，备注：$note。你已经接受了这笔转账。]"
+                TransferStatus.DECLINED ->
+                    "$ts[系统提示：用户向你转账${amount}元，备注：$note。你已经拒收并退还了这笔转账。]"
+                else ->
+                    "$ts[系统提示：你于时间戳 ${m.createdAt} 收到了来自用户的转账: ${amount}元, 备注: $note。" +
+                        "请你决策并使用 'accept_transfer' 或 'decline_transfer' 指令回应。]"
+            }
+        } else {
+            "assistant" to when (info.status) {
+                TransferStatus.ACCEPTED -> "$ts[你向用户转账${amount}元，备注：$note。用户已接受。]"
+                TransferStatus.DECLINED -> "$ts[你向用户转账${amount}元，备注：$note。用户拒绝并退还了。]"
+                else -> "$ts[你向用户发起了转账：${amount}元，备注：$note。等待用户回应。]"
+            }
         }
     }
 

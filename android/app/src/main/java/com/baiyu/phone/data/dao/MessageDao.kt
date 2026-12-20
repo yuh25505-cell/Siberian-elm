@@ -83,6 +83,20 @@ interface MessageDao {
     @Query("SELECT EXISTS(SELECT 1 FROM message WHERE characterId = :cid AND status = 'pending')")
     fun busy(cid: String): Flow<Boolean>
 
+    /** 按时间戳找一条转账（AI回应转账时用时间戳指明是哪一条）。 */
+    @Query(
+        "SELECT * FROM message WHERE characterId = :cid AND type = 'transfer' AND createdAt = :ts LIMIT 1"
+    )
+    suspend fun transferAt(cid: String, ts: Long): MessageEntity?
+
+    /** 最近一条还没处理的、用户发出的转账（AI没写对时间戳时兜底用）。 */
+    @Query(
+        "SELECT * FROM message WHERE characterId = :cid AND type = 'transfer' AND role = 'user' " +
+            "AND extra LIKE '%\"status\":\"pending\"%' AND extra LIKE '%\"refund\":false%' " +
+            "ORDER BY createdAt DESC LIMIT 1"
+    )
+    suspend fun latestPendingUserTransfer(cid: String): MessageEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun save(m: MessageEntity)
 
@@ -91,6 +105,9 @@ interface MessageDao {
 
     @Query("UPDATE message SET content = :content WHERE id = :id")
     suspend fun setContent(id: String, content: String)
+
+    @Query("UPDATE message SET extra = :extra WHERE id = :id")
+    suspend fun setExtra(id: String, extra: String)
 
     @Query(
         "UPDATE message SET type = :type, content = :content, extra = :extra, status = :status " +

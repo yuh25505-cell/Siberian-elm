@@ -62,6 +62,8 @@ class ChatViewModel(private val app: BaiyuApp, private val cid: String) : ViewMo
 
     fun apiReady(): Boolean = app.apiSettings.config.value.ready
 
+    fun characterName(): String = character.value?.name.orEmpty()
+
     fun senderName(m: MessageEntity): String {
         val c = character.value
         return if (m.role == "user") {
@@ -106,6 +108,26 @@ class ChatViewModel(private val app: BaiyuApp, private val cid: String) : ViewMo
 
     fun sendVoice(text: String) {
         viewModelScope.launch { repo.addUserItem(cid, MessageType.VOICE, text) }
+    }
+
+    /** 我的钱包余额。 */
+    val balance: StateFlow<Double> = app.wallet.balance
+
+    /** 拍一拍：suffix 可以是空的。 */
+    fun pat(suffix: String) {
+        val name = characterName()
+        if (name.isBlank()) return
+        viewModelScope.launch { repo.addUserPat(cid, name, suffix) }
+    }
+
+    /** 转账给对方；余额不够时调用 onNoMoney。 */
+    fun sendTransfer(amount: Double, note: String, onNoMoney: () -> Unit) {
+        viewModelScope.launch { if (!repo.sendTransfer(cid, amount, note)) onNoMoney() }
+    }
+
+    /** 处理对方发来的转账：accept 为 true 是收款，false 是退还。 */
+    fun respondTransfer(m: MessageEntity, accept: Boolean) {
+        viewModelScope.launch { repo.respondTransfer(cid, m, accept) }
     }
 
     fun requestReply() = ReplyService.start(app, cid)

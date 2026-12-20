@@ -8,6 +8,7 @@ object BubblePreview {
         MessageType.VOICE -> "[语音]"
         MessageType.STICKER -> "[表情]"
         MessageType.IMAGE -> "[图片]"
+        MessageType.TRANSFER -> "[转账]"
         else -> content
     }
 

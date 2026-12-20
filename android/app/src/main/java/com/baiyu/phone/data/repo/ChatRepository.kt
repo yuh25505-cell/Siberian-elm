@@ -9,11 +9,14 @@ import com.baiyu.phone.data.AppDatabase
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.entity.MessageStatus
 import com.baiyu.phone.data.entity.MessageType
+import com.baiyu.phone.data.settings.WalletStore
 import com.baiyu.phone.domain.reply.BubblePreview
+import com.baiyu.phone.domain.reply.TransferCodec
+import com.baiyu.phone.domain.reply.TransferStatus
 import kotlinx.coroutines.flow.Flow
 
 /** 聊天消息的存取，界面只通过它读写，不直接碰数据库。 */
-class ChatRepository(private val db: AppDatabase) {
+class ChatRepository(private val db: AppDatabase, private val wallet: WalletStore) {
 
     private val characterDao get() = db.characterDao()
     private val messageDao get() = db.messageDao()
@@ -49,6 +52,69 @@ class ChatRepository(private val db: AppDatabase) {
             )
             characterDao.touch(cid, BubblePreview.of(type, content).take(60), now)
         }
+    }
+
+    /**
+     * 用户拍一拍：聊天里显示“我 拍了拍 “名字” 后缀”，补充内容里存一句给AI看的提示（和网页版一样要对方回应）。
+     * 和别的消息一样，只放进聊天，要点“等待回复”AI才会回。
+     */
+    suspend fun addUserPat(cid: String, characterName: String, suffix: String) {
+        val now = System.currentTimeMillis()
+        val tail = if (suffix.isBlank()) "" else " " + suffix.trim()
+        val shown = "我 拍了拍 “$characterName”$tail"
+        val hint = "[系统提示：用户（我）刚刚拍了拍你（$characterName）$tail。请你对此作出回应。]"
+        db.withTransaction {
+            messageDao.save(
+                MessageEntity(newId(), cid, "user", shown, MessageStatus.DONE, now, MessageType.PAT, hint)
+            )
+            characterDao.touch(cid, shown.take(60), now)
+        }
+    }
+
+    /** 用户给角色转账：先从我的钱包扣钱，余额不够返回 false。 */
+    suspend fun sendTransfer(cid: String, amount: Double, note: String): Boolean {
+        if (!wallet.spend(amount)) return false
+        val now = System.currentTimeMillis()
+        try {
+            db.withTransaction {
+                messageDao.save(
+                    MessageEntity(
+                        newId(), cid, "user", note, MessageStatus.DONE, now,
+                        MessageType.TRANSFER, TransferCodec.encode(amount)
+                    )
+                )
+                characterDao.touch(cid, BubblePreview.of(MessageType.TRANSFER, note), now)
+            }
+        } catch (e: Exception) {
+            wallet.add(amount)
+            throw e
+        }
+        return true
+    }
+
+    /**
+     * 用户处理AI发来的转账。收款：钱进我的钱包；退还：不动钱，聊天里多一张“已拒收对方转账”的退款卡片。
+     * 只有“AI发的、还没处理的”转账才能处理。
+     */
+    suspend fun respondTransfer(cid: String, m: MessageEntity, accept: Boolean) {
+        val info = TransferCodec.decode(m.extra) ?: return
+        if (m.role != "assistant" || info.refund || info.status != TransferStatus.PENDING) return
+        val now = System.currentTimeMillis()
+        db.withTransaction {
+            if (accept) {
+                messageDao.setExtra(m.id, TransferCodec.withStatus(m.extra, TransferStatus.ACCEPTED))
+            } else {
+                messageDao.setExtra(m.id, TransferCodec.withStatus(m.extra, TransferStatus.DECLINED))
+                messageDao.save(
+                    MessageEntity(
+                        newId(), cid, "user", "已拒收对方转账", MessageStatus.DONE, now,
+                        MessageType.TRANSFER, TransferCodec.encode(info.amount, TransferStatus.DECLINED, true)
+                    )
+                )
+                characterDao.touch(cid, BubblePreview.of(MessageType.TRANSFER, ""), now)
+            }
+        }
+        if (accept) wallet.add(info.amount)
     }
 
     suspend fun edit(cid: String, id: String, text: String) {

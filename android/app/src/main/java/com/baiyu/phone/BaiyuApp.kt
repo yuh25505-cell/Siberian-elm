@@ -13,6 +13,7 @@ import com.baiyu.phone.data.repo.StickerRepository
 import com.baiyu.phone.data.repo.WorldBookRepository
 import com.baiyu.phone.data.settings.ApiSettingsStore
 import com.baiyu.phone.data.settings.ThemeSettingsStore
+import com.baiyu.phone.data.settings.WalletStore
 import com.baiyu.phone.domain.BackupRunner
 import com.baiyu.phone.domain.CardImporter
 import com.baiyu.phone.domain.SummaryRunner
@@ -25,7 +26,8 @@ class BaiyuApp : Application() {
 
     val db: AppDatabase by lazy { AppDatabase.build(this) }
     val avatars: AvatarStore by lazy { AvatarStore(this) }
-    val repository: ChatRepository by lazy { ChatRepository(db) }
+    val wallet: WalletStore by lazy { WalletStore(this) }
+    val repository: ChatRepository by lazy { ChatRepository(db, wallet) }
     val characters: CharacterRepository by lazy { CharacterRepository(db, avatars) }
     val worldBooks: WorldBookRepository by lazy { WorldBookRepository(db) }
     val stickers: StickerRepository by lazy { StickerRepository(this, db, avatars) }
@@ -35,8 +37,8 @@ class BaiyuApp : Application() {
     val summaryRunner: SummaryRunner by lazy { SummaryRunner(db, ChatClient()) }
     val backup: BackupRunner by lazy {
         BackupRunner(
-            BackupExporter(this, db, apiSettings, themeSettings),
-            BackupImporter(this, db, avatars, apiSettings, themeSettings)
+            BackupExporter(this, db, apiSettings, themeSettings, wallet),
+            BackupImporter(this, db, avatars, apiSettings, themeSettings, wallet)
         )
     }
 

@@ -34,7 +34,7 @@ import com.baiyu.phone.domain.reply.QuoteCodec
 import com.baiyu.phone.ui.components.StickerImage
 
 /**
- * 一条消息。平时点一下：语音/图片展开或收起文字；长按：弹出消息菜单；
+ * 一条消息。平时点一下：语音/图片展开或收起文字，转账卡片触发收款；长按：弹出消息菜单；
  * 多选模式下点一下：选中或取消选中。线下模式的叙事显示成整宽卡片。
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -44,7 +44,8 @@ fun MessageBubble(
     selecting: Boolean,
     selected: Boolean,
     onTap: () -> Unit,
-    onLongPress: () -> Unit
+    onLongPress: () -> Unit,
+    onTransferTap: () -> Unit
 ) {
     if (m.type == MessageType.INNER_VOICE || m.type == MessageType.SUMMARY) return
     var open by remember { mutableStateOf(false) }
@@ -73,6 +74,11 @@ fun MessageBubble(
                 MessageType.RECALLED, MessageType.PAT, MessageType.NARRATIVE ->
                     CenterNotice(m.content, tap, onLongPress)
                 MessageType.OFFLINE -> OfflineCard(m.content, tap, onLongPress)
+                MessageType.TRANSFER -> TransferCard(
+                    m = m,
+                    onTap = { if (selecting) onTap() else onTransferTap() },
+                    onLongPress = onLongPress
+                )
                 else -> SideBubble(m, open, tap, onLongPress)
             }
         }

@@ -38,6 +38,8 @@ import com.baiyu.phone.common.AppState
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.entity.MessageStatus
 import com.baiyu.phone.domain.reply.BubblePreview
+import com.baiyu.phone.domain.reply.TransferCodec
+import com.baiyu.phone.domain.reply.TransferStatus
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.AppleInputDialog
@@ -69,6 +71,9 @@ fun ChatScreen(
     var attachMenu by remember { mutableStateOf(false) }
     var photoInput by remember { mutableStateOf(false) }
     var voiceInput by remember { mutableStateOf(false) }
+    var patInput by remember { mutableStateOf(false) }
+    var transferInput by remember { mutableStateOf(false) }
+    var transferMsg by remember { mutableStateOf<MessageEntity?>(null) }
     var menuMsg by remember { mutableStateOf<MessageEntity?>(null) }
     var editMsg by remember { mutableStateOf<MessageEntity?>(null) }
     var picked by remember { mutableStateOf(setOf<String>()) }
@@ -150,6 +155,14 @@ fun ChatScreen(
                         onTap = { picked = if (m.id in picked) picked - m.id else picked + m.id },
                         onLongPress = {
                             if (!selecting && m.status != MessageStatus.PENDING) menuMsg = m
+                        },
+                        onTransferTap = {
+                            val info = TransferCodec.decode(m.extra)
+                            if (m.role == "assistant" && info != null && !info.refund &&
+                                info.status == TransferStatus.PENDING
+                            ) {
+                                transferMsg = m
+                            }
                         }
                     )
                 }
@@ -184,6 +197,8 @@ fun ChatScreen(
         AttachMenu(
             onPhoto = { attachMenu = false; photoInput = true },
             onVoice = { attachMenu = false; voiceInput = true },
+            onTransfer = { attachMenu = false; transferInput = true },
+            onPat = { attachMenu = false; patInput = true },
             onDismiss = { attachMenu = false }
         )
     }
@@ -207,6 +222,46 @@ fun ChatScreen(
             multiline = true,
             onConfirm = { vm.sendVoice(it.trim()); voiceInput = false },
             onDismiss = { voiceInput = false }
+        )
+    }
+
+    if (patInput) {
+        PatDialog(
+            name = vm.characterName(),
+            onConfirm = { vm.pat(it); patInput = false },
+            onDismiss = { patInput = false }
+        )
+    }
+
+    if (transferInput) {
+        TransferDialog(
+            name = vm.characterName(),
+            onConfirm = { amount, note ->
+                transferInput = false
+                vm.sendTransfer(amount, note) { notice = "转账失败" to "余额不足。" }
+            },
+            onDismiss = { transferInput = false }
+        )
+    }
+
+    transferMsg?.let { m ->
+        val info = TransferCodec.decode(m.extra)
+        val note = m.content.ifBlank { "无" }
+        AppleDialog(
+            title = "收到转账 ¥${info?.let { TransferCodec.money(it.amount) }.orEmpty()}",
+            message = "备注：$note",
+            onDismiss = { transferMsg = null },
+            actions = listOf(
+                AppleAction("收款", AppleAction.Style.Bold) {
+                    vm.respondTransfer(m, true)
+                    transferMsg = null
+                },
+                AppleAction("退还", AppleAction.Style.Destructive) {
+                    vm.respondTransfer(m, false)
+                    transferMsg = null
+                },
+                AppleAction("取消") { transferMsg = null }
+            )
         )
     }
 

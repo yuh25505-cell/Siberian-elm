@@ -31,7 +31,8 @@ class ReplyService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        runner = ReplyRunner((application as BaiyuApp).db, ChatClient())
+        val app = application as BaiyuApp
+        runner = ReplyRunner(app.db, ChatClient(), app.wallet)
         notifier = ReplyNotifier(this)
     }
 

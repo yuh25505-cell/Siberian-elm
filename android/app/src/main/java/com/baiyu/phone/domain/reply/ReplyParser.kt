@@ -9,6 +9,7 @@ import org.json.JSONObject
  * 1. 去掉代码块标记，取第一个 { 到最后一个 }，按 {chatResponse, innerVoice} 解析
  * 2. 不行就当数组解析，再不行就把里面所有独立的 {...} 都捞出来
  * 3. 都不行，整段当一条文字
+ * 收款/拒收转账的指令不变成气泡，单独收进 actions。
  */
 object ReplyParser {
 
@@ -32,8 +33,17 @@ object ReplyParser {
 
         if (items.isNullOrEmpty() && inner == null) items = legacy(raw)
 
-        val bubbles = (items ?: emptyList()).mapNotNull { toBubble(it, characterName) }
-        return ParsedReply(bubbles, inner)
+        val actions = ArrayList<TransferAction>()
+        val bubbles = (items ?: emptyList()).mapNotNull { item ->
+            val action = toAction(item)
+            if (action != null) {
+                actions.add(action)
+                null
+            } else {
+                toBubble(item, characterName)
+            }
+        }
+        return ParsedReply(bubbles, inner, actions)
     }
 
     private fun cut(raw: String): String {
@@ -67,6 +77,15 @@ object ReplyParser {
         return listOf(JSONObject().put("type", "text").put("content", raw.trim()))
     }
 
+    private fun toAction(item: Any): TransferAction? {
+        if (item !is JSONObject) return null
+        return when (item.optString("type")) {
+            "accept_transfer" -> TransferAction(item.optLong("for_timestamp"), true)
+            "decline_transfer" -> TransferAction(item.optLong("for_timestamp"), false)
+            else -> null
+        }
+    }
+
     private fun toBubble(item: Any, name: String): Bubble? {
         if (item is String) return item.trim().takeIf { it.isNotEmpty() }?.let { Bubble(MessageType.TEXT, it) }
         if (item !is JSONObject) return null
@@ -83,6 +102,14 @@ object ReplyParser {
             "send_and_recall" -> content.takeIf { it.isNotEmpty() }
                 ?.let { Bubble(MessageType.RECALLED, "对方撤回了一条消息", it) }
             "pat_user" -> Bubble(MessageType.PAT, "$name 拍了拍你${item.optString("suffix").trim()}")
+            "transfer" -> {
+                val amount = Math.round(item.optDouble("amount", 0.0) * 100) / 100.0
+                if (amount >= 0.01) {
+                    Bubble(MessageType.TRANSFER, item.optString("note").trim(), TransferCodec.encode(amount))
+                } else {
+                    null
+                }
+            }
             else -> null
         }
     }
