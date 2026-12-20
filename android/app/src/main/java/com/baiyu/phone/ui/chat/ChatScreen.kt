@@ -38,6 +38,8 @@ import com.baiyu.phone.common.AppState
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.entity.MessageStatus
 import com.baiyu.phone.domain.reply.BubblePreview
+import com.baiyu.phone.domain.reply.Poll
+import com.baiyu.phone.domain.reply.PollCodec
 import com.baiyu.phone.domain.reply.RedPacketCodec
 import com.baiyu.phone.domain.reply.TransferCodec
 import com.baiyu.phone.domain.reply.TransferStatus
@@ -80,6 +82,9 @@ fun ChatScreen(
     var patInput by remember { mutableStateOf(false) }
     var transferInput by remember { mutableStateOf(false) }
     var redPacketInput by remember { mutableStateOf(false) }
+    var pollInput by remember { mutableStateOf(false) }
+    var pollEnd by remember { mutableStateOf<MessageEntity?>(null) }
+    var pollResult by remember { mutableStateOf<Poll?>(null) }
     var packetView by remember { mutableStateOf<PacketView?>(null) }
     var pendingView by remember { mutableStateOf<PacketView?>(null) }
     var transferMsg by remember { mutableStateOf<MessageEntity?>(null) }
@@ -215,7 +220,19 @@ fun ChatScreen(
                         },
                         speaker = speaker,
                         myName = myName,
-                        onPacketTap = { tapPacket(m) }
+                        onPacketTap = { tapPacket(m) },
+                        onPollVote = { choice ->
+                            val p = PollCodec.decode(m.extra)
+                            if (p != null) {
+                                if (p.closed) pollResult = p else vm.votePoll(m, choice)
+                            }
+                        },
+                        onPollFooter = {
+                            val p = PollCodec.decode(m.extra)
+                            if (p != null) {
+                                if (p.closed) pollResult = p else pollEnd = m
+                            }
+                        }
                     )
                 }
             }
@@ -253,7 +270,8 @@ fun ChatScreen(
             onPat = { attachMenu = false; patInput = true },
             onDismiss = { attachMenu = false },
             isGroup = isGroup,
-            onRedPacket = { attachMenu = false; redPacketInput = true }
+            onRedPacket = { attachMenu = false; redPacketInput = true },
+            onPoll = { attachMenu = false; pollInput = true }
         )
     }
 
@@ -307,6 +325,34 @@ fun ChatScreen(
             },
             onInvalid = { notice = "提示" to it },
             onDismiss = { redPacketInput = false }
+        )
+    }
+
+    if (pollInput) {
+        PollCreateDialog(
+            onSend = { question, options ->
+                pollInput = false
+                vm.sendPoll(question, options)
+            },
+            onInvalid = { notice = "提示" to it },
+            onDismiss = { pollInput = false }
+        )
+    }
+
+    pollResult?.let { PollResultDialog(poll = it, onDismiss = { pollResult = null }) }
+
+    pollEnd?.let { m ->
+        AppleDialog(
+            title = "结束投票",
+            message = "确定要结束这个投票吗？结束后将无法再进行投票。",
+            onDismiss = { pollEnd = null },
+            actions = listOf(
+                AppleAction("取消") { pollEnd = null },
+                AppleAction("结束", AppleAction.Style.Destructive) {
+                    vm.endPoll(m)
+                    pollEnd = null
+                }
+            )
         )
     }
 
