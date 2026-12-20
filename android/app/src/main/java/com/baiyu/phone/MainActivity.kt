@@ -1,70 +1,80 @@
 package com.baiyu.phone
 
 import android.Manifest
+import android.content.Intent
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.baiyu.phone.data.settings.ThemeMode
+import com.baiyu.phone.ui.nav.AppNav
+import com.baiyu.phone.ui.theme.BaiyuTheme
 
 class MainActivity : ComponentActivity() {
 
     private val askNotification =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
+    private val pendingChat = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        readIntent(intent)
         if (Build.VERSION.SDK_INT >= 33) {
             askNotification.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
-        setContent { BaiyuTheme { Home() } }
-    }
-}
-
-@Composable
-fun BaiyuTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme(),
-        content = content
-    )
-}
-
-@Composable
-private fun Home() {
-    val app = LocalContext.current.applicationContext as BaiyuApp
-    val chats by app.db.chatDao().conversations()
-        .collectAsStateWithLifecycle(initialValue = emptyList())
-
-    Surface(modifier = Modifier.fillMaxSize()) {
-        Scaffold { inner ->
-            Column(modifier = Modifier.padding(inner).padding(16.dp)) {
-                Text("白榆", style = MaterialTheme.typography.headlineMedium)
-                LazyColumn {
-                    items(chats, key = { it.id }) { c ->
-                        Text(c.title, modifier = Modifier.padding(vertical = 12.dp))
-                    }
+        val app = application as BaiyuApp
+        setContent {
+            val mode by app.themeSettings.mode.collectAsStateWithLifecycle()
+            val dark = when (mode) {
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.DAY -> false
+                ThemeMode.NIGHT -> true
+            }
+            DisposableEffect(dark) {
+                enableEdgeToEdge(
+                    statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
+                    navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark }
+                )
+                onDispose { }
+            }
+            BaiyuTheme(dark = dark) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background
+                ) {
+                    AppNav(
+                        openChat = pendingChat.value,
+                        onOpenChatHandled = { pendingChat.value = null }
+                    )
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        readIntent(intent)
+    }
+
+    private fun readIntent(intent: Intent?) {
+        intent?.getStringExtra(EXTRA_OPEN_CHAT)?.let { pendingChat.value = it }
+    }
+
+    companion object {
+        const val EXTRA_OPEN_CHAT = "open_chat"
     }
 }

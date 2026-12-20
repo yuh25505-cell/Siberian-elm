@@ -16,6 +16,7 @@ import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
+/** 只负责和AI接口通话：发出对话，边收边吐出文字片段。 */
 class ChatClient {
 
     private val http = OkHttpClient.Builder()
@@ -53,8 +54,10 @@ class ChatClient {
                     close()
                     return
                 }
-                val piece = JSONObject(data).optJSONArray("choices")
-                    ?.optJSONObject(0)?.optJSONObject("delta")?.optString("content", "")
+                val piece = runCatching {
+                    JSONObject(data).optJSONArray("choices")
+                        ?.optJSONObject(0)?.optJSONObject("delta")?.optString("content", "")
+                }.getOrNull()
                 if (!piece.isNullOrEmpty()) trySend(piece)
             }
 
@@ -63,7 +66,14 @@ class ChatClient {
             }
 
             override fun onFailure(eventSource: EventSource, t: Throwable?, response: Response?) {
-                close(t ?: IOException("HTTP ${response?.code}"))
+                val code = response?.code
+                close(
+                    when {
+                        code != null && code >= 400 -> IOException("接口返回 $code")
+                        t != null -> t
+                        else -> IOException("网络出错")
+                    }
+                )
             }
         }
 

@@ -4,10 +4,19 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import com.baiyu.phone.data.AppDatabase
+import com.baiyu.phone.data.repo.ChatRepository
+import com.baiyu.phone.data.settings.ApiSettingsStore
+import com.baiyu.phone.data.settings.ThemeSettingsStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 class BaiyuApp : Application() {
 
     val db: AppDatabase by lazy { AppDatabase.build(this) }
+    val repository: ChatRepository by lazy { ChatRepository(db) }
+    val apiSettings: ApiSettingsStore by lazy { ApiSettingsStore(this) }
+    val themeSettings: ThemeSettingsStore by lazy { ThemeSettingsStore(this) }
 
     override fun onCreate() {
         super.onCreate()
@@ -18,6 +27,7 @@ class BaiyuApp : Application() {
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_MESSAGE, "新消息", NotificationManager.IMPORTANCE_HIGH)
         )
+        CoroutineScope(Dispatchers.IO).launch { repository.markInterruptedAsFailed() }
     }
 
     companion object {
