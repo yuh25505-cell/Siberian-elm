@@ -96,9 +96,11 @@ class BackupImporter(
             val books = list(d.optJSONArray("worldBooks")) { BackupCodec.worldBook(it) }
             val stickerCats = list(d.optJSONArray("stickerCategories")) { BackupCodec.stickerCategory(it) }
             val stickers = list(d.optJSONArray("stickers")) { BackupCodec.sticker(it, file) }
+            val calls = list(d.optJSONArray("callRecords")) { BackupCodec.callRecord(it) }
 
             db.withTransaction {
                 db.messageDao().clear()
+                db.callRecordDao().clear()
                 db.stickerDao().clear()
                 db.stickerCategoryDao().clear()
                 db.worldBookDao().clear()
@@ -106,6 +108,7 @@ class BackupImporter(
                 db.characterDao().clear()
 
                 characters.forEach { db.characterDao().save(it) }
+                calls.forEach { db.callRecordDao().save(it) }
                 bookCats.forEach { db.worldBookCategoryDao().save(it) }
                 books.forEach { db.worldBookDao().save(it) }
                 stickerCats.forEach { db.stickerCategoryDao().save(it) }
