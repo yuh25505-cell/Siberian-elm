@@ -49,8 +49,25 @@ object HistoryFormatter {
             MessageType.RECALLED -> "user" to recalledNotice(m)
             MessageType.PAT -> "user" to m.extra.ifBlank { "[系统提示：${m.content}]" }
             MessageType.TRANSFER -> transfer(m, ts)
+            MessageType.RED_PACKET -> redPacket(m, ts)
+            MessageType.HINT -> "user" to m.content
             else -> null
         }
+    }
+
+    /** 群里的红包：告诉AI谁发的、什么类型、多少钱、祈福语、红包的时间戳（AI抢红包要用）。领取情况见提示词里的“当前红包状态”。 */
+    private fun redPacket(m: MessageEntity, ts: String): Pair<String, String>? {
+        val p = RedPacketCodec.decode(m.extra) ?: return null
+        val kind = if (p.kind == RedPacketCodec.DIRECT) {
+            "专属红包(只有 ${p.receiver} 能领)"
+        } else {
+            "拼手气红包(共 ${p.count} 个)"
+        }
+        val who = if (m.role == "user") "用户 (${p.sender})" else p.sender
+        return m.role to (
+            ts + "[$who 发了一个$kind，总金额 ${RedPacketCodec.money(p.total)} 元，" +
+                "祝福语：${m.content}。红包时间戳：${m.createdAt}]"
+            )
     }
 
     /**

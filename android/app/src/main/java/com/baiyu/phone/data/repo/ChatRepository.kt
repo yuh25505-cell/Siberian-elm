@@ -11,7 +11,9 @@ import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.entity.MessageStatus
 import com.baiyu.phone.data.entity.MessageType
 import com.baiyu.phone.data.settings.WalletStore
+import com.baiyu.phone.domain.RedPacketFlow
 import com.baiyu.phone.domain.reply.BubblePreview
+import com.baiyu.phone.domain.reply.RedPacket
 import com.baiyu.phone.domain.reply.TransferCodec
 import com.baiyu.phone.domain.reply.TransferStatus
 import kotlinx.coroutines.flow.Flow
@@ -21,6 +23,7 @@ class ChatRepository(private val db: AppDatabase, private val wallet: WalletStor
 
     private val characterDao get() = db.characterDao()
     private val messageDao get() = db.messageDao()
+    private val packets = RedPacketFlow(db)
 
     fun messages(cid: String): Flow<PagingData<MessageEntity>> =
         Pager(PagingConfig(pageSize = 40, initialLoadSize = 60, enablePlaceholders = false)) {
@@ -149,6 +152,14 @@ class ChatRepository(private val db: AppDatabase, private val wallet: WalletStor
         if (accept) wallet.add(info.amount)
     }
 
+    /** 用户在群里发红包（拼手气或专属）。和网页版一样只放进聊天，不动我的钱包。 */
+    suspend fun sendRedPacket(cid: String, p: RedPacket, greeting: String) =
+        packets.sendByUser(cid, p, greeting)
+
+    /** 用户领群红包。领不了（已领完/已领过/专属不是给我）返回 null。 */
+    suspend fun claimRedPacket(cid: String, m: MessageEntity, myName: String): RedPacketFlow.Result? =
+        packets.claim(cid, m, myName, null, System.currentTimeMillis())
+
     suspend fun edit(cid: String, id: String, text: String) {
         messageDao.setContent(id, text)
         refreshPreview(cid)
@@ -178,7 +189,8 @@ class ChatRepository(private val db: AppDatabase, private val wallet: WalletStor
     suspend fun dropInterrupted() = messageDao.dropPending()
 
     private suspend fun refreshPreview(cid: String) {
-        val last = messageDao.recentAll(cid, 10).firstOrNull { it.type != MessageType.INNER_VOICE }
+        val last = messageDao.recentAll(cid, 10)
+            .firstOrNull { it.type != MessageType.INNER_VOICE && it.type != MessageType.HINT }
         if (last == null) {
             characterDao.touch(cid, "", System.currentTimeMillis())
         } else {
