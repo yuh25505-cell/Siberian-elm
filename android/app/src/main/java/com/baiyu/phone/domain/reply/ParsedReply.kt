@@ -19,10 +19,14 @@ data class TransferAction(val forTs: Long, val accept: Boolean)
 /** 群聊里某个成员要抢某个红包（packetTs 是红包消息的时间戳）。不产生气泡，只改红包状态。 */
 data class PacketOpen(val name: String, val packetTs: Long)
 
-/** 一次回复解析后的结果：若干条气泡 + 角色的心声（没有就是 null）+ 对转账的回应 + 群里抢红包。 */
+/** 群聊里某个成员要给某个投票投某个选项（pollTs 是投票消息的时间戳）。不产生气泡，只改投票结果。 */
+data class PollVote(val name: String, val pollTs: Long, val choice: String)
+
+/** 一次回复解析后的结果：若干条气泡 + 角色的心声（没有就是 null）+ 对转账的回应 + 群里抢红包 + 群里投票。 */
 data class ParsedReply(
     val bubbles: List<Bubble>,
     val innerVoice: String?,
     val actions: List<TransferAction> = emptyList(),
-    val opens: List<PacketOpen> = emptyList()
+    val opens: List<PacketOpen> = emptyList(),
+    val votes: List<PollVote> = emptyList()
 )

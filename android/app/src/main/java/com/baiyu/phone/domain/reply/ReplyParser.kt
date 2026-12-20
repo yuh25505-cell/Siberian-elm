@@ -11,7 +11,8 @@ import org.json.JSONObject
  * 3. 都不行，整段当一条文字
  * 收款/拒收转账的指令不变成气泡，单独收进 actions。
  * 群聊（group = true）：每条指令里的 name 是发言的成员本名，记进气泡的 name；
- * 发红包变成红包气泡，抢红包（open_red_packet）不变成气泡，单独收进 opens。
+ * 发红包变成红包气泡，发起投票变成投票气泡；抢红包（open_red_packet）、投票（vote）不变成气泡，
+ * 分别收进 opens 和 votes。
  */
 object ReplyParser {
 
@@ -37,6 +38,7 @@ object ReplyParser {
 
         val actions = ArrayList<TransferAction>()
         val opens = ArrayList<PacketOpen>()
+        val votes = ArrayList<PollVote>()
         val bubbles = (items ?: emptyList()).mapNotNull { item ->
             val action = toAction(item)
             if (action != null) {
@@ -44,17 +46,22 @@ object ReplyParser {
                 null
             } else if (group && item is JSONObject) {
                 val who = item.optString("name").trim()
-                if (item.optString("type") == "open_red_packet") {
-                    opens.add(PacketOpen(who, item.optLong("packet_timestamp")))
-                    null
-                } else {
-                    toBubble(item, who.ifBlank { characterName }, true)?.copy(name = who)
+                when (item.optString("type")) {
+                    "open_red_packet" -> {
+                        opens.add(PacketOpen(who, item.optLong("packet_timestamp")))
+                        null
+                    }
+                    "vote" -> {
+                        votes.add(PollVote(who, item.optLong("poll_timestamp"), item.optString("choice").trim()))
+                        null
+                    }
+                    else -> toBubble(item, who.ifBlank { characterName }, true)?.copy(name = who)
                 }
             } else {
                 toBubble(item, characterName, false)
             }
         }
-        return ParsedReply(bubbles, if (group) null else inner, actions, opens)
+        return ParsedReply(bubbles, if (group) null else inner, actions, opens, votes)
     }
 
     private fun cut(raw: String): String {
@@ -113,6 +120,23 @@ object ReplyParser {
         return Bubble(MessageType.RED_PACKET, greeting.ifBlank { "恭喜发财，大吉大利！" }, RedPacketCodec.encode(p))
     }
 
+    /**
+     * 群里AI发起投票：选项照网页版是用换行隔开的一段文字，数组也认。
+     * 问题是空的、有效选项不到 2 个的丢掉。
+     */
+    private fun toPoll(item: JSONObject, sender: String): Bubble? {
+        val question = item.optString("question").trim()
+        val raw = item.opt("options")
+        val options = when (raw) {
+            is JSONArray -> (0 until raw.length()).map { raw.optString(it).trim() }
+            is String -> raw.split("\n", "\\n").map { it.trim() }
+            else -> emptyList()
+        }.filter { it.isNotEmpty() }.distinct()
+        if (question.isEmpty() || options.size < 2) return null
+        val poll = Poll(question, options, emptyMap(), false, sender)
+        return Bubble(MessageType.POLL, question, PollCodec.encode(poll))
+    }
+
     private fun toBubble(item: Any, name: String, group: Boolean): Bubble? {
         if (item is String) return item.trim().takeIf { it.isNotEmpty() }?.let { Bubble(MessageType.TEXT, it) }
         if (item !is JSONObject) return null
@@ -130,6 +154,7 @@ object ReplyParser {
                 ?.let { Bubble(MessageType.RECALLED, "对方撤回了一条消息", it) }
             "pat_user" -> Bubble(MessageType.PAT, "$name 拍了拍你${item.optString("suffix").trim()}")
             "red_packet" -> if (group) toRedPacket(item, name) else null
+            "poll" -> if (group) toPoll(item, name) else null
             "transfer" -> {
                 val amount = Math.round(item.optDouble("amount", 0.0) * 100) / 100.0
                 if (amount >= 0.01) {

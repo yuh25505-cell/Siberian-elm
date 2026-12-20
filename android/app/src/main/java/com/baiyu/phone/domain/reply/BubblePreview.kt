@@ -10,6 +10,7 @@ object BubblePreview {
         MessageType.IMAGE -> "[图片]"
         MessageType.TRANSFER -> "[转账]"
         MessageType.RED_PACKET -> "[红包]"
+        MessageType.POLL -> "[投票]"
         else -> content
     }
 
