@@ -15,10 +15,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -62,7 +65,12 @@ class MainActivity : ComponentActivity() {
                 if (desktop.showStatusBar) bars.show(WindowInsetsCompat.Type.statusBars())
                 else bars.hide(WindowInsetsCompat.Type.statusBars())
             }
+            val fontState by app.fonts.value.collectAsStateWithLifecycle()
+            val family = remember(fontState) { app.fonts.family(fontState) }
             BaiyuTheme(dark = dark) {
+              CompositionLocalProvider(
+                LocalTextStyle provides LocalTextStyle.current.copy(fontFamily = family)
+              ) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
@@ -75,6 +83,7 @@ class MainActivity : ComponentActivity() {
                         CallHost(onOpenChat = { pendingChat.value = it })
                     }
                 }
+              }
             }
         }
     }

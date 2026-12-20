@@ -61,7 +61,8 @@ fun DesktopScreen(
     onOpenChats: () -> Unit,
     onOpenWorldBooks: () -> Unit,
     onOpenApi: () -> Unit,
-    onOpenAppearance: () -> Unit
+    onOpenAppearance: () -> Unit,
+    onOpenFonts: () -> Unit
 ) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val ds by app.desktop.value.collectAsStateWithLifecycle()
@@ -185,7 +186,7 @@ fun DesktopScreen(
             ) {
                 Movable("dock.api", c) { AppIcon("api", "API设置", "🔑", Color(0xFF5E5CE6), c, guard(onOpenApi)) }
                 Movable("dock.studio", c) { AppIcon("studio", "lrq小剧场", "🎬", Color(0xFFFF9F0A), c, soon("lrq小剧场")) }
-                Movable("dock.font", c) { AppIcon("font", "字体", "Aa", Color(0xFF30B0C7), c, soon("字体")) }
+                Movable("dock.font", c) { AppIcon("font", "字体", "Aa", Color(0xFF30B0C7), c, guard(onOpenFonts)) }
                 Movable("dock.look", c) { AppIcon("look", "外观设置", "🎨", Color(0xFFFF375F), c, guard(onOpenAppearance)) }
             }
         }

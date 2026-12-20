@@ -6,6 +6,7 @@ import android.provider.DocumentsContract
 import com.baiyu.phone.data.AppDatabase
 import com.baiyu.phone.data.settings.ApiSettingsStore
 import com.baiyu.phone.data.settings.DesktopStore
+import com.baiyu.phone.data.settings.FontStore
 import com.baiyu.phone.data.settings.ThemeSettingsStore
 import com.baiyu.phone.data.settings.WalletStore
 import kotlinx.coroutines.Dispatchers
@@ -24,7 +25,8 @@ class BackupExporter(
     private val api: ApiSettingsStore,
     private val theme: ThemeSettingsStore,
     private val wallet: WalletStore,
-    private val desktop: DesktopStore
+    private val desktop: DesktopStore,
+    private val fonts: FontStore
 ) {
     suspend fun export(target: Uri) = withContext(Dispatchers.IO) {
         try {
@@ -67,6 +69,7 @@ class BackupExporter(
             .put("theme", theme.mode.value.name)
             .put("walletBalance", wallet.balance.value)
             .put("desktop", desktop.export(refs))
+            .put("fonts", fonts.export(refs))
         return JSONObject()
             .put("app", BackupFormat.APP)
             .put("format", BackupFormat.VERSION)
