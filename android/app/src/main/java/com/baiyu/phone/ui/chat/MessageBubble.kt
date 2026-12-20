@@ -117,7 +117,7 @@ fun MessageBubble(
                     onFooter = { if (selecting) onTap() else onPollFooter() },
                     onLongPress = onLongPress
                 )
-                else -> SideBubble(m, open, tap, onLongPress, speaker)
+                else -> SideBubble(m, open, tap, onLongPress, speaker, selecting, onAvatarTap)
             }
         }
     }
@@ -163,7 +163,9 @@ private fun SideBubble(
     open: Boolean,
     onTap: () -> Unit,
     onLongPress: () -> Unit,
-    speaker: Speaker?
+    speaker: Speaker?,
+    selecting: Boolean,
+    onAvatarTap: () -> Unit
 ) {
     val isUser = m.role == "user"
     val colors = MaterialTheme.colorScheme
