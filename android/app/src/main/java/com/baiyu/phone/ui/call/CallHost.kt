@@ -1,0 +1,68 @@
+package com.baiyu.phone.ui.call
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.baiyu.phone.BaiyuApp
+import com.baiyu.phone.data.entity.CharacterEntity
+import com.baiyu.phone.domain.call.CallPhase
+import com.baiyu.phone.ui.components.AppleAction
+import com.baiyu.phone.ui.components.AppleDialog
+
+/**
+ * 通话的界面总入口，盖在所有页面最上面：来电、呼叫中、通话中、缩小后的浮窗、呼叫失败的提示都从这里出来。
+ * 通话结束后自动回到这场通话的聊天里（和网页版一样）。
+ */
+@Composable
+fun CallHost(onOpenChat: (String) -> Unit) {
+    val app = LocalContext.current.applicationContext as BaiyuApp
+    val calls = app.calls
+    val state by calls.state.collectAsStateWithLifecycle()
+    val invite by calls.invite.collectAsStateWithLifecycle()
+    val notice by calls.notice.collectAsStateWithLifecycle()
+    val all by app.characters.all().collectAsStateWithLifecycle(emptyList())
+    val byId = remember(all) { all.associateBy { it.id } }
+
+    var lastActive by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(state) {
+        val s = state
+        if (s != null && s.phase == CallPhase.ACTIVE) {
+            lastActive = s.cid
+        } else if (s == null) {
+            lastActive?.let { onOpenChat(it) }
+            lastActive = null
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        state?.let { s ->
+            val chat: CharacterEntity? = byId[s.cid]
+            when {
+                s.phase == CallPhase.OUTGOING -> OutgoingCall(s, chat, onCancel = calls::cancelOutgoing)
+                s.minimized -> MinimizedCall(s, onRestore = { calls.setMinimized(false) })
+                else -> CallScreen(s, chat, byId, calls)
+            }
+        }
+        if (state == null) {
+            invite?.let { inv ->
+                IncomingCall(inv, byId[inv.cid], onAccept = calls::accept, onDecline = calls::decline)
+            }
+        }
+        notice?.let { (title, text) ->
+            AppleDialog(
+                title = title,
+                message = text,
+                onDismiss = calls::dismissNotice,
+                actions = listOf(AppleAction("好", AppleAction.Style.Bold, calls::dismissNotice))
+            )
+        }
+    }
+}
