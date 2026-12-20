@@ -7,6 +7,7 @@ import com.baiyu.phone.data.AppDatabase
 import com.baiyu.phone.data.files.AvatarStore
 import com.baiyu.phone.data.repo.CharacterRepository
 import com.baiyu.phone.data.repo.ChatRepository
+import com.baiyu.phone.data.repo.StickerRepository
 import com.baiyu.phone.data.repo.WorldBookRepository
 import com.baiyu.phone.data.settings.ApiSettingsStore
 import com.baiyu.phone.data.settings.ThemeSettingsStore
@@ -24,6 +25,7 @@ class BaiyuApp : Application() {
     val repository: ChatRepository by lazy { ChatRepository(db) }
     val characters: CharacterRepository by lazy { CharacterRepository(db, avatars) }
     val worldBooks: WorldBookRepository by lazy { WorldBookRepository(db) }
+    val stickers: StickerRepository by lazy { StickerRepository(this, db, avatars) }
     val cardImporter: CardImporter by lazy { CardImporter(this, db, avatars) }
     val apiSettings: ApiSettingsStore by lazy { ApiSettingsStore(this) }
     val themeSettings: ThemeSettingsStore by lazy { ThemeSettingsStore(this) }
@@ -38,7 +40,10 @@ class BaiyuApp : Application() {
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_MESSAGE, "新消息", NotificationManager.IMPORTANCE_HIGH)
         )
-        CoroutineScope(Dispatchers.IO).launch { repository.dropInterrupted() }
+        CoroutineScope(Dispatchers.IO).launch {
+            repository.dropInterrupted()
+            stickers.cleanOrphans()
+        }
     }
 
     companion object {

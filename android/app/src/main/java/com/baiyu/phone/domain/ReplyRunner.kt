@@ -6,6 +6,7 @@ import com.baiyu.phone.data.entity.CharacterEntity
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.entity.MessageStatus
 import com.baiyu.phone.data.entity.MessageType
+import com.baiyu.phone.data.entity.StickerEntity
 import com.baiyu.phone.data.settings.ApiConfig
 import com.baiyu.phone.domain.reply.Bubble
 import com.baiyu.phone.domain.reply.BubblePreview
@@ -28,12 +29,18 @@ class ReplyRunner(private val db: AppDatabase, private val client: ChatClient) {
         val bookIds = character.linkedWorldBookIds.split(',').filter { it.isNotBlank() }
         val books = if (bookIds.isEmpty()) emptyList() else db.worldBookDao().getByIds(bookIds)
         val summaries = db.messageDao().summaryList(cid).map { it.content }
+        val stickers = db.stickerDao().usableByAi(cid)
         val rows = db.messageDao().recentDone(cid, character.maxMemory.coerceAtLeast(1)).reversed()
         val history = HistoryFormatter.format(rows)
         val system = if (character.offlineEnabled) {
             PromptBuilder.offline(character, books, summaries)
         } else {
-            PromptBuilder.system(character, books, summaries = summaries)
+            PromptBuilder.system(
+                character,
+                books,
+                stickers = stickers.map { it.name }.distinct(),
+                summaries = summaries
+            )
         }
 
         val id = newId()
@@ -43,7 +50,7 @@ class ReplyRunner(private val db: AppDatabase, private val client: ChatClient) {
         try {
             val raw = client.complete(cfg, system, history)
             val parsed = ReplyParser.parse(raw, character.name)
-            val preview = write(cid, id, t0, parsed, rows, character)
+            val preview = write(cid, id, t0, parsed, rows, character, stickers)
             touch(cid, preview)
             return preview
         } catch (e: CancellationException) {
@@ -64,12 +71,14 @@ class ReplyRunner(private val db: AppDatabase, private val client: ChatClient) {
         t0: Long,
         parsed: ParsedReply,
         rows: List<MessageEntity>,
-        character: CharacterEntity
+        character: CharacterEntity,
+        stickers: List<StickerEntity>
     ): String {
         val dao = db.messageDao()
         val offline = character.offlineEnabled
         val bubbles = parsed.bubbles
             .map { withQuote(it, rows, character) }
+            .map { withStickerImage(it, stickers) }
             .map { if (offline && it.type == MessageType.TEXT) it.copy(type = MessageType.OFFLINE) else it }
         val preview: String
         if (bubbles.isEmpty()) {
@@ -107,6 +116,15 @@ class ReplyRunner(private val db: AppDatabase, private val client: ChatClient) {
         val target = rows.firstOrNull { it.createdAt == b.quoteTs } ?: return b
         val sender = if (target.role == "user") character.myName.ifBlank { "我" } else character.name
         return b.copy(extra = QuoteCodec.encode(Quote(sender, target.content)))
+    }
+
+    /** AI发表情：按名字在表情库里找到图片，把图片来源记进补充内容。库里没有这个名字就只显示名字。 */
+    private fun withStickerImage(b: Bubble, stickers: List<StickerEntity>): Bubble {
+        if (b.type != MessageType.STICKER) return b
+        val name = b.content.trim()
+        val hit = stickers.firstOrNull { it.name == name }
+            ?: stickers.firstOrNull { it.name.equals(name, ignoreCase = true) }
+        return if (hit != null) b.copy(extra = hit.source) else b
     }
 
     private suspend fun touch(cid: String, text: String) {

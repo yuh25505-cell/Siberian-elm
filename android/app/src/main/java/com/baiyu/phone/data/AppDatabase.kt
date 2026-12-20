@@ -6,10 +6,14 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import com.baiyu.phone.data.dao.CharacterDao
 import com.baiyu.phone.data.dao.MessageDao
+import com.baiyu.phone.data.dao.StickerCategoryDao
+import com.baiyu.phone.data.dao.StickerDao
 import com.baiyu.phone.data.dao.WorldBookCategoryDao
 import com.baiyu.phone.data.dao.WorldBookDao
 import com.baiyu.phone.data.entity.CharacterEntity
 import com.baiyu.phone.data.entity.MessageEntity
+import com.baiyu.phone.data.entity.StickerCategoryEntity
+import com.baiyu.phone.data.entity.StickerEntity
 import com.baiyu.phone.data.entity.WorldBookCategoryEntity
 import com.baiyu.phone.data.entity.WorldBookEntity
 
@@ -18,9 +22,11 @@ import com.baiyu.phone.data.entity.WorldBookEntity
         CharacterEntity::class,
         MessageEntity::class,
         WorldBookEntity::class,
-        WorldBookCategoryEntity::class
+        WorldBookCategoryEntity::class,
+        StickerEntity::class,
+        StickerCategoryEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -28,6 +34,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun messageDao(): MessageDao
     abstract fun worldBookDao(): WorldBookDao
     abstract fun worldBookCategoryDao(): WorldBookCategoryDao
+    abstract fun stickerDao(): StickerDao
+    abstract fun stickerCategoryDao(): StickerCategoryDao
 
     companion object {
         fun build(ctx: Context): AppDatabase =

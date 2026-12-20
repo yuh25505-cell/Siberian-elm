@@ -26,12 +26,19 @@ object HistoryFormatter {
 
     private fun one(m: MessageEntity): Pair<String, String>? {
         val ts = "(Timestamp: ${m.createdAt}) "
+        val fromUser = m.role == "user"
         return when (m.type) {
             MessageType.TEXT -> m.role to (ts + textWithQuote(m))
             MessageType.OFFLINE -> m.role to m.content
-            MessageType.VOICE -> m.role to (ts + "[语音消息：${m.content}]")
-            MessageType.STICKER -> m.role to (ts + "[表情包：${m.content}]")
-            MessageType.IMAGE -> m.role to (ts + "[图片：${m.content}]")
+            MessageType.VOICE -> m.role to (
+                ts + if (fromUser) "[用户发来一条语音消息，内容是：'${m.content}']" else "[语音消息：${m.content}]"
+                )
+            MessageType.STICKER -> m.role to (
+                ts + if (fromUser) "[用户发送了一个表情: ${m.content}]" else "[表情包：${m.content}]"
+                )
+            MessageType.IMAGE -> m.role to (
+                ts + if (fromUser) "[你收到了一张用户描述的照片，内容是：'${m.content}']" else "[图片：${m.content}]"
+                )
             MessageType.NARRATIVE -> m.role to (ts + "[旁白：${m.content}]")
             MessageType.RECALLED -> "user" to recalledNotice(m)
             MessageType.PAT -> "user" to "[系统提示：${m.content}]"

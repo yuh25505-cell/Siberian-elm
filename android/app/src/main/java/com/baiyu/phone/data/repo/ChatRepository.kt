@@ -40,6 +40,17 @@ class ChatRepository(private val db: AppDatabase) {
         }
     }
 
+    /** 用户发表情/照片/语音：表情的 extra 存图片来源，照片和语音的 content 是文字内容。 */
+    suspend fun addUserItem(cid: String, type: String, content: String, extra: String = "") {
+        val now = System.currentTimeMillis()
+        db.withTransaction {
+            messageDao.save(
+                MessageEntity(newId(), cid, "user", content, MessageStatus.DONE, now, type, extra)
+            )
+            characterDao.touch(cid, BubblePreview.of(type, content).take(60), now)
+        }
+    }
+
     suspend fun edit(cid: String, id: String, text: String) {
         messageDao.setContent(id, text)
         refreshPreview(cid)
