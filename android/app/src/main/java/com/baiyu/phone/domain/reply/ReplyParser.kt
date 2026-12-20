@@ -1,0 +1,87 @@
+package com.baiyu.phone.domain.reply
+
+import com.baiyu.phone.data.entity.MessageType
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * 把AI回的整段文字拆成气泡。顺序和网页版一致：
+ * 1. 去掉代码块标记，取第一个 { 到最后一个 }，按 {chatResponse, innerVoice} 解析
+ * 2. 不行就当数组解析，再不行就把里面所有独立的 {...} 都捞出来
+ * 3. 都不行，整段当一条文字
+ */
+object ReplyParser {
+
+    fun parse(raw: String, characterName: String): ParsedReply {
+        var items: List<Any>? = null
+        var inner: String? = null
+
+        try {
+            val obj = JSONObject(cut(raw))
+            val arr = obj.optJSONArray("chatResponse")
+            if (arr != null) items = (0 until arr.length()).mapNotNull { arr.opt(it) }
+            val iv = obj.optJSONObject("innerVoice")
+            if (iv != null) {
+                inner = iv.toString()
+            } else if (obj.has("thoughts") && obj.has("behavior")) {
+                inner = obj.toString()
+            }
+        } catch (_: Exception) {
+            items = null
+        }
+
+        if (items.isNullOrEmpty() && inner == null) items = legacy(raw)
+
+        val bubbles = (items ?: emptyList()).mapNotNull { toBubble(it, characterName) }
+        return ParsedReply(bubbles, inner)
+    }
+
+    private fun cut(raw: String): String {
+        var s = raw.trim()
+            .replace(Regex("^```(json)?\\s*"), "")
+            .replace(Regex("```$"), "")
+            .trim()
+        val first = s.indexOf('{')
+        val last = s.lastIndexOf('}')
+        if (first != -1 && last > first) s = s.substring(first, last + 1)
+        return s
+    }
+
+    private fun legacy(raw: String): List<Any> {
+        val t = raw.trim()
+        if (t.startsWith("[") && t.endsWith("]")) {
+            try {
+                val arr = JSONArray(t)
+                return (0 until arr.length()).mapNotNull { arr.opt(it) }
+            } catch (_: Exception) {
+            }
+        }
+        val found = Regex("\\{[^{}]*\\}").findAll(t).mapNotNull {
+            try {
+                JSONObject(it.value)
+            } catch (_: Exception) {
+                null
+            }
+        }.toList()
+        if (found.isNotEmpty()) return found
+        return listOf(JSONObject().put("type", "text").put("content", raw.trim()))
+    }
+
+    private fun toBubble(item: Any, name: String): Bubble? {
+        if (item is String) return item.trim().takeIf { it.isNotEmpty() }?.let { Bubble(MessageType.TEXT, it) }
+        if (item !is JSONObject) return null
+        val content = item.optString("content").trim()
+        return when (item.optString("type", "text").ifBlank { "text" }) {
+            "text" -> content.takeIf { it.isNotEmpty() }?.let { Bubble(MessageType.TEXT, it) }
+            "voice_message" -> content.takeIf { it.isNotEmpty() }?.let { Bubble(MessageType.VOICE, it) }
+            "sticker" -> item.optString("sticker_name").trim().takeIf { it.isNotEmpty() }
+                ?.let { Bubble(MessageType.STICKER, it) }
+            "ai_image" -> item.optString("description").trim().takeIf { it.isNotEmpty() }
+                ?.let { Bubble(MessageType.IMAGE, it) }
+            "send_and_recall" -> content.takeIf { it.isNotEmpty() }
+                ?.let { Bubble(MessageType.RECALLED, "对方撤回了一条消息", it) }
+            "pat_user" -> Bubble(MessageType.PAT, "$name 拍了拍你${item.optString("suffix").trim()}")
+            else -> null
+        }
+    }
+}
