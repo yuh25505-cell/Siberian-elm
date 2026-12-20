@@ -16,9 +16,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.baiyu.phone.data.settings.ThemeMode
 import com.baiyu.phone.ui.call.CallHost
@@ -52,6 +55,12 @@ class MainActivity : ComponentActivity() {
                     navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark }
                 )
                 onDispose { }
+            }
+            val desktop by app.desktop.value.collectAsStateWithLifecycle()
+            LaunchedEffect(desktop.showStatusBar) {
+                val bars = WindowCompat.getInsetsController(window, window.decorView)
+                if (desktop.showStatusBar) bars.show(WindowInsetsCompat.Type.statusBars())
+                else bars.hide(WindowInsetsCompat.Type.statusBars())
             }
             BaiyuTheme(dark = dark) {
                 Surface(

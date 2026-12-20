@@ -12,6 +12,7 @@ import com.baiyu.phone.data.repo.ChatRepository
 import com.baiyu.phone.data.repo.StickerRepository
 import com.baiyu.phone.data.repo.WorldBookRepository
 import com.baiyu.phone.data.settings.ApiSettingsStore
+import com.baiyu.phone.data.settings.DesktopStore
 import com.baiyu.phone.data.settings.ThemeSettingsStore
 import com.baiyu.phone.data.settings.WalletStore
 import com.baiyu.phone.domain.BackupRunner
@@ -37,14 +38,15 @@ class BaiyuApp : Application() {
     val cardImporter: CardImporter by lazy { CardImporter(this, db, avatars) }
     val apiSettings: ApiSettingsStore by lazy { ApiSettingsStore(this) }
     val themeSettings: ThemeSettingsStore by lazy { ThemeSettingsStore(this) }
+    val desktop: DesktopStore by lazy { DesktopStore(this, avatars) }
     val summaryRunner: SummaryRunner by lazy { SummaryRunner(db, ChatClient()) }
     val calls: CallController by lazy {
         CallController(db, apiSettings, CallRunner(db, ChatClient())) { cid -> ReplyService.start(this, cid) }
     }
     val backup: BackupRunner by lazy {
         BackupRunner(
-            BackupExporter(this, db, apiSettings, themeSettings, wallet),
-            BackupImporter(this, db, avatars, apiSettings, themeSettings, wallet)
+            BackupExporter(this, db, apiSettings, themeSettings, wallet, desktop),
+            BackupImporter(this, db, avatars, apiSettings, themeSettings, wallet, desktop)
         )
     }
 

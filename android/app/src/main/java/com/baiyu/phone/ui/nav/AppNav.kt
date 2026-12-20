@@ -11,6 +11,8 @@ import com.baiyu.phone.ui.call.CallRecordDetailScreen
 import com.baiyu.phone.ui.call.CallRecordsScreen
 import com.baiyu.phone.ui.characters.CharacterEditScreen
 import com.baiyu.phone.ui.chat.ChatScreen
+import com.baiyu.phone.ui.desktop.AppearanceScreen
+import com.baiyu.phone.ui.desktop.DesktopScreen
 import com.baiyu.phone.ui.groups.GroupCreateScreen
 import com.baiyu.phone.ui.groups.GroupEditScreen
 import com.baiyu.phone.ui.groups.GroupMembersScreen
@@ -24,6 +26,8 @@ import com.baiyu.phone.ui.worldbook.WorldBookListScreen
 
 private object Route {
     const val HOME = "home"
+    const val CHATS = "chats"
+    const val APPEARANCE = "appearance"
     const val CHAT = "chat/{cid}"
     const val SETTINGS = "settings"
     const val API = "settings/api"
@@ -61,6 +65,17 @@ fun AppNav(openChat: String?, onOpenChatHandled: () -> Unit) {
 
     NavHost(navController = nav, startDestination = Route.HOME) {
         composable(Route.HOME) {
+            DesktopScreen(
+                onOpenChats = { nav.navigate(Route.CHATS) },
+                onOpenWorldBooks = { nav.navigate(Route.WORLD_BOOKS) },
+                onOpenApi = { nav.navigate(Route.API) },
+                onOpenAppearance = { nav.navigate(Route.APPEARANCE) }
+            )
+        }
+        composable(Route.APPEARANCE) {
+            AppearanceScreen(onOpenMore = { nav.navigate(Route.SETTINGS) })
+        }
+        composable(Route.CHATS) {
             CharacterListScreen(
                 onOpenChat = { nav.navigate(Route.chat(it)) },
                 onOpenSettings = { nav.navigate(Route.SETTINGS) },
@@ -85,7 +100,7 @@ fun AppNav(openChat: String?, onOpenChatHandled: () -> Unit) {
             CharacterEditScreen(
                 id = id,
                 onClose = { nav.popBackStack() },
-                onDeleted = { nav.popBackStack(Route.HOME, false) },
+                onDeleted = { nav.popBackStack(Route.CHATS, false) },
                 onOpenSummaries = { nav.navigate(Route.summaries(it)) },
                 onOpenStickers = { nav.navigate(Route.stickers(StickerKind.EXCLUSIVE, it)) }
             )
@@ -105,7 +120,7 @@ fun AppNav(openChat: String?, onOpenChatHandled: () -> Unit) {
             GroupEditScreen(
                 id = id,
                 onClose = { nav.popBackStack() },
-                onDeleted = { nav.popBackStack(Route.HOME, false) },
+                onDeleted = { nav.popBackStack(Route.CHATS, false) },
                 onOpenStickers = { nav.navigate(Route.stickers(StickerKind.EXCLUSIVE, it)) },
                 onOpenMembers = { nav.navigate(Route.groupMembers(it)) }
             )
