@@ -51,7 +51,9 @@ fun CharacterListScreen(
     onOpenChat: (String) -> Unit,
     onOpenSettings: () -> Unit,
     onCreateCharacter: () -> Unit,
-    onEditCharacter: (String) -> Unit
+    onCreateGroup: () -> Unit,
+    onEditCharacter: (String) -> Unit,
+    onEditGroup: (String) -> Unit
 ) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val vm: CharacterListViewModel = viewModel { CharacterListViewModel(app.characters, app.cardImporter) }
@@ -176,11 +178,12 @@ fun CharacterListScreen(
 
     if (creating) {
         AppleDialog(
-            title = "新建角色",
+            title = "新建",
             onDismiss = { creating = false },
             actions = listOf(
-                AppleAction("手动创建") { creating = false; onCreateCharacter() },
+                AppleAction("手动创建角色") { creating = false; onCreateCharacter() },
                 AppleAction("导入角色卡") { creating = false; picker.launch(arrayOf("*/*")) },
+                AppleAction("创建群聊") { creating = false; onCreateGroup() },
                 AppleAction("取消", AppleAction.Style.Bold) { creating = false }
             )
         )
@@ -192,7 +195,10 @@ fun CharacterListScreen(
             onDismiss = { menuFor = null },
             actions = listOf(
                 AppleAction(if (c.isPinned) "取消置顶" else "置顶") { menuFor = null; vm.togglePin(c) },
-                AppleAction("角色设定") { menuFor = null; onEditCharacter(c.id) },
+                AppleAction(if (c.isGroup) "群设定" else "角色设定") {
+                    menuFor = null
+                    if (c.isGroup) onEditGroup(c.id) else onEditCharacter(c.id)
+                },
                 AppleAction("删除", AppleAction.Style.Destructive) { menuFor = null; deleting = c },
                 AppleAction("取消", AppleAction.Style.Bold) { menuFor = null }
             )
@@ -201,7 +207,7 @@ fun CharacterListScreen(
 
     deleting?.let { c ->
         AppleDialog(
-            title = "删除这个角色？",
+            title = if (c.isGroup) "删除这个群聊？" else "删除这个角色？",
             message = "聊天记录会一起删除",
             onDismiss = { deleting = null },
             actions = listOf(
