@@ -14,14 +14,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.baiyu.phone.BaiyuApp
+import com.baiyu.phone.data.entity.StickerKind
 import com.baiyu.phone.data.settings.ThemeMode
 import com.baiyu.phone.ui.components.GroupedList
 import com.baiyu.phone.ui.components.GroupedRow
 import com.baiyu.phone.ui.components.RowDivider
 import com.baiyu.phone.ui.components.ScreenTopBar
 
+/** onOpenStickers 传回的是要打开哪一种表情库（我的表情 / AI通用表情）。 */
 @Composable
-fun SettingsScreen(onOpenApi: () -> Unit, onOpenWorldBooks: () -> Unit) {
+fun SettingsScreen(
+    onOpenApi: () -> Unit,
+    onOpenWorldBooks: () -> Unit,
+    onOpenStickers: (String) -> Unit
+) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val mode by app.themeSettings.mode.collectAsStateWithLifecycle()
 
@@ -37,6 +43,11 @@ fun SettingsScreen(onOpenApi: () -> Unit, onOpenWorldBooks: () -> Unit) {
                 GroupedRow(text = "接口设置", onClick = onOpenApi)
                 RowDivider()
                 GroupedRow(text = "世界书", onClick = onOpenWorldBooks)
+            }
+            GroupedList {
+                GroupedRow(text = "我的表情") { onOpenStickers(StickerKind.USER) }
+                RowDivider()
+                GroupedRow(text = "AI通用表情") { onOpenStickers(StickerKind.COMMON) }
             }
             GroupedList {
                 GroupedRow("跟随系统", mode == ThemeMode.SYSTEM) { app.themeSettings.set(ThemeMode.SYSTEM) }

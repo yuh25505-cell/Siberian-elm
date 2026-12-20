@@ -6,11 +6,13 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.baiyu.phone.common.NEW_ID
+import com.baiyu.phone.data.entity.StickerKind
 import com.baiyu.phone.ui.characters.CharacterEditScreen
 import com.baiyu.phone.ui.chat.ChatScreen
 import com.baiyu.phone.ui.home.CharacterListScreen
 import com.baiyu.phone.ui.settings.ApiSettingsScreen
 import com.baiyu.phone.ui.settings.SettingsScreen
+import com.baiyu.phone.ui.stickers.StickerLibraryScreen
 import com.baiyu.phone.ui.summary.SummaryScreen
 import com.baiyu.phone.ui.worldbook.WorldBookEditScreen
 import com.baiyu.phone.ui.worldbook.WorldBookListScreen
@@ -24,10 +26,12 @@ private object Route {
     const val SUMMARIES = "summaries/{cid}"
     const val WORLD_BOOKS = "worldbooks"
     const val WORLD_BOOK = "worldbook/{id}"
+    const val STICKERS = "stickers/{kind}/{cid}"
     fun chat(cid: String) = "chat/$cid"
     fun character(id: String) = "character/$id"
     fun summaries(cid: String) = "summaries/$cid"
     fun worldBook(id: String) = "worldbook/$id"
+    fun stickers(kind: String, cid: String = "-") = "stickers/$kind/$cid"
 }
 
 /** 页面之间怎么跳，只在这里管。点通知进来时会直接跳到对应角色的聊天。 */
@@ -56,7 +60,8 @@ fun AppNav(openChat: String?, onOpenChatHandled: () -> Unit) {
             ChatScreen(
                 cid = cid,
                 onOpenApiSettings = { nav.navigate(Route.API) },
-                onOpenCharacter = { nav.navigate(Route.character(it)) }
+                onOpenCharacter = { nav.navigate(Route.character(it)) },
+                onManageStickers = { nav.navigate(Route.stickers(StickerKind.USER)) }
             )
         }
         composable(Route.CHARACTER) { entry ->
@@ -65,17 +70,24 @@ fun AppNav(openChat: String?, onOpenChatHandled: () -> Unit) {
                 id = id,
                 onClose = { nav.popBackStack() },
                 onDeleted = { nav.popBackStack(Route.HOME, false) },
-                onOpenSummaries = { nav.navigate(Route.summaries(it)) }
+                onOpenSummaries = { nav.navigate(Route.summaries(it)) },
+                onOpenStickers = { nav.navigate(Route.stickers(StickerKind.EXCLUSIVE, it)) }
             )
         }
         composable(Route.SUMMARIES) { entry ->
             val cid = entry.arguments?.getString("cid") ?: return@composable
             SummaryScreen(cid = cid)
         }
+        composable(Route.STICKERS) { entry ->
+            val kind = entry.arguments?.getString("kind") ?: return@composable
+            val cid = entry.arguments?.getString("cid")?.takeIf { it != "-" }.orEmpty()
+            StickerLibraryScreen(kind = kind, cid = cid)
+        }
         composable(Route.SETTINGS) {
             SettingsScreen(
                 onOpenApi = { nav.navigate(Route.API) },
-                onOpenWorldBooks = { nav.navigate(Route.WORLD_BOOKS) }
+                onOpenWorldBooks = { nav.navigate(Route.WORLD_BOOKS) },
+                onOpenStickers = { nav.navigate(Route.stickers(it)) }
             )
         }
         composable(Route.API) {

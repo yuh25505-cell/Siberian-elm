@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.paging.cachedIn
 import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.data.entity.MessageEntity
+import com.baiyu.phone.data.entity.MessageType
+import com.baiyu.phone.data.entity.StickerEntity
 import com.baiyu.phone.domain.reply.Quote
 import com.baiyu.phone.domain.reply.QuoteCodec
 import com.baiyu.phone.service.ReplyService
@@ -40,6 +42,13 @@ class ChatViewModel(private val app: BaiyuApp, private val cid: String) : ViewMo
 
     /** 全部心声，新的在前。 */
     val innerVoices = repo.innerVoices(cid)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** 我的表情和分类，给输入框下面的表情面板用。 */
+    val stickers = app.stickers.user()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val stickerCategories = app.stickers.categories()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** 手动总结模式下，对话已达到设定条数、该提醒用户了。 */
@@ -83,6 +92,20 @@ class ChatViewModel(private val app: BaiyuApp, private val cid: String) : ViewMo
             repo.addUserMessage(cid, text, q)
             _replyTo.value = null
         }
+    }
+
+    /** 发表情：消息里记名字（给AI看）和图片来源（给自己看）。 */
+    fun sendSticker(s: StickerEntity) {
+        viewModelScope.launch { repo.addUserItem(cid, MessageType.STICKER, s.name, s.source) }
+    }
+
+    /** 发照片：和网页版一样，用文字描述照片内容。 */
+    fun sendPhoto(description: String) {
+        viewModelScope.launch { repo.addUserItem(cid, MessageType.IMAGE, description) }
+    }
+
+    fun sendVoice(text: String) {
+        viewModelScope.launch { repo.addUserItem(cid, MessageType.VOICE, text) }
     }
 
     fun requestReply() = ReplyService.start(app, cid)

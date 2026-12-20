@@ -50,7 +50,8 @@ fun CharacterEditScreen(
     id: String,
     onClose: () -> Unit,
     onDeleted: () -> Unit,
-    onOpenSummaries: (String) -> Unit
+    onOpenSummaries: (String) -> Unit,
+    onOpenStickers: (String) -> Unit
 ) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val vm: CharacterEditViewModel = viewModel(key = "char-edit-$id") { CharacterEditViewModel(app, id) }
@@ -141,6 +142,9 @@ fun CharacterEditScreen(
                 }
             }
             if (!vm.isNew) {
+                GroupedList {
+                    GroupedValueRow("专属表情", "") { onOpenStickers(id) }
+                }
                 GroupedList {
                     GroupedActionRow("删除角色", destructive = true) { confirmDelete = true }
                 }

@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -29,16 +30,21 @@ import androidx.compose.ui.unit.sp
 
 /**
  * 和网页版一样：“发送”只把消息放进聊天；要让AI回复，点“等待回复”。
- * replyLabel 不为空时，输入框上方显示引用预览条。
+ * replyLabel 不为空时，输入框上方显示引用预览条；panel 不为空时，输入框下面展开表情面板。
  */
 @Composable
 fun InputBar(
     busy: Boolean,
     replyLabel: String?,
+    stickerOpen: Boolean,
     onCancelReply: () -> Unit,
+    onPlus: () -> Unit,
+    onToggleStickers: () -> Unit,
+    onFocus: () -> Unit,
     onSend: (String) -> Unit,
     onWait: () -> Unit,
-    onStop: () -> Unit
+    onStop: () -> Unit,
+    panel: (@Composable () -> Unit)? = null
 ) {
     var text by rememberSaveable { mutableStateOf("") }
     Column(
@@ -69,9 +75,15 @@ fun InputBar(
             }
         }
         Row(
-            modifier = Modifier.fillMaxWidth().padding(8.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp),
             verticalAlignment = Alignment.Bottom
         ) {
+            Text(
+                text = "＋",
+                fontSize = 24.sp,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.clickable(onClick = onPlus).padding(horizontal = 8.dp, vertical = 6.dp)
+            )
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -85,9 +97,17 @@ fun InputBar(
                     maxLines = 6,
                     textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { if (it.isFocused) onFocus() }
                 )
             }
+            Text(
+                text = "☺",
+                fontSize = 24.sp,
+                color = if (stickerOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.clickable(onClick = onToggleStickers).padding(horizontal = 8.dp, vertical = 6.dp)
+            )
             if (busy) {
                 TextButton(onClick = onStop) { Text("停止", fontSize = 16.sp) }
             } else {
@@ -101,5 +121,6 @@ fun InputBar(
                 ) { Text("发送", fontSize = 16.sp) }
             }
         }
+        panel?.invoke()
     }
 }

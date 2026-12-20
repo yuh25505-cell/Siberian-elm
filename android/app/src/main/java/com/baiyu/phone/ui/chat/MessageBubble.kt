@@ -31,6 +31,7 @@ import com.baiyu.phone.data.entity.MessageStatus
 import com.baiyu.phone.data.entity.MessageType
 import com.baiyu.phone.domain.reply.Quote
 import com.baiyu.phone.domain.reply.QuoteCodec
+import com.baiyu.phone.ui.components.StickerImage
 
 /**
  * 一条消息。平时点一下：语音/图片展开或收起文字；长按：弹出消息菜单；
@@ -116,7 +117,12 @@ private fun OfflineCard(text: String, onTap: () -> Unit, onLongPress: () -> Unit
 private fun SideBubble(m: MessageEntity, open: Boolean, onTap: () -> Unit, onLongPress: () -> Unit) {
     val isUser = m.role == "user"
     val colors = MaterialTheme.colorScheme
-    val background = if (isUser) colors.primary else colors.surface
+    val stickerImage = m.type == MessageType.STICKER && m.extra.isNotBlank()
+    val background = when {
+        stickerImage -> Color.Transparent
+        isUser -> colors.primary
+        else -> colors.surface
+    }
     val textColor = when {
         isUser -> Color.White
         m.status == MessageStatus.ERROR -> colors.error
@@ -135,7 +141,10 @@ private fun SideBubble(m: MessageEntity, open: Boolean, onTap: () -> Unit, onLon
                 .clip(RoundedCornerShape(18.dp))
                 .background(background)
                 .combinedClickable(onClick = onTap, onLongClick = onLongPress)
-                .padding(horizontal = 14.dp, vertical = 10.dp)
+                .padding(
+                    horizontal = if (stickerImage) 0.dp else 14.dp,
+                    vertical = if (stickerImage) 0.dp else 10.dp
+                )
         ) {
             when (m.type) {
                 MessageType.VOICE -> Revealable(
@@ -150,11 +159,15 @@ private fun SideBubble(m: MessageEntity, open: Boolean, onTap: () -> Unit, onLon
                     open = open,
                     color = textColor
                 )
-                MessageType.STICKER -> Text(
-                    text = "[表情] ${m.content}",
-                    color = textColor,
-                    fontSize = 16.sp
-                )
+                MessageType.STICKER -> if (stickerImage) {
+                    StickerImage(m.extra, 120.dp, Modifier.clip(RoundedCornerShape(12.dp)))
+                } else {
+                    Text(
+                        text = "[表情] ${m.content}",
+                        color = textColor,
+                        fontSize = 16.sp
+                    )
+                }
                 else -> Column {
                     if (quote != null) QuoteBlock(quote, textColor)
                     Text(

@@ -44,7 +44,12 @@ import com.baiyu.phone.ui.components.AppleInputDialog
 import com.baiyu.phone.ui.components.ScreenTopBar
 
 @Composable
-fun ChatScreen(cid: String, onOpenApiSettings: () -> Unit, onOpenCharacter: (String) -> Unit) {
+fun ChatScreen(
+    cid: String,
+    onOpenApiSettings: () -> Unit,
+    onOpenCharacter: (String) -> Unit,
+    onManageStickers: () -> Unit
+) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val vm: ChatViewModel = viewModel(key = "chat-$cid") { ChatViewModel(app, cid) }
     val items = vm.messages.collectAsLazyPagingItems()
@@ -52,12 +57,18 @@ fun ChatScreen(cid: String, onOpenApiSettings: () -> Unit, onOpenCharacter: (Str
     val busy by vm.busy.collectAsStateWithLifecycle()
     val replyTo by vm.replyTo.collectAsStateWithLifecycle()
     val voices by vm.innerVoices.collectAsStateWithLifecycle()
+    val stickers by vm.stickers.collectAsStateWithLifecycle()
+    val stickerCategories by vm.stickerCategories.collectAsStateWithLifecycle()
     val summaryDue by vm.summaryDue.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     val clipboard = LocalClipboardManager.current
 
     var needApi by remember { mutableStateOf(false) }
     var showVoice by remember { mutableStateOf(false) }
+    var showStickers by remember { mutableStateOf(false) }
+    var attachMenu by remember { mutableStateOf(false) }
+    var photoInput by remember { mutableStateOf(false) }
+    var voiceInput by remember { mutableStateOf(false) }
     var menuMsg by remember { mutableStateOf<MessageEntity?>(null) }
     var editMsg by remember { mutableStateOf<MessageEntity?>(null) }
     var picked by remember { mutableStateOf(setOf<String>()) }
@@ -76,6 +87,20 @@ fun ChatScreen(cid: String, onOpenApiSettings: () -> Unit, onOpenCharacter: (Str
     }
 
     BackHandler(enabled = selecting) { picked = emptySet() }
+    BackHandler(enabled = showStickers && !selecting) { showStickers = false }
+
+    val stickerPanel: (@Composable () -> Unit)? = if (showStickers) {
+        {
+            StickerPanel(
+                stickers = stickers,
+                categories = stickerCategories,
+                onPick = { vm.sendSticker(it); showStickers = false },
+                onManage = onManageStickers
+            )
+        }
+    } else {
+        null
+    }
 
     Column(
         Modifier
@@ -135,10 +160,15 @@ fun ChatScreen(cid: String, onOpenApiSettings: () -> Unit, onOpenCharacter: (Str
             replyLabel = replyTo?.let {
                 "回复 ${vm.senderName(it)}: ${BubblePreview.snippet(it.type, it.content)}"
             },
+            stickerOpen = showStickers,
             onCancelReply = vm::cancelQuote,
+            onPlus = { showStickers = false; attachMenu = true },
+            onToggleStickers = { showStickers = !showStickers },
+            onFocus = { showStickers = false },
             onSend = vm::send,
             onWait = { if (vm.apiReady()) vm.requestReply() else needApi = true },
-            onStop = vm::stop
+            onStop = vm::stop,
+            panel = stickerPanel
         )
     }
 
@@ -147,6 +177,36 @@ fun ChatScreen(cid: String, onOpenApiSettings: () -> Unit, onOpenCharacter: (Str
             items = voices,
             onClear = vm::clearInnerVoices,
             onDismiss = { showVoice = false }
+        )
+    }
+
+    if (attachMenu) {
+        AttachMenu(
+            onPhoto = { attachMenu = false; photoInput = true },
+            onVoice = { attachMenu = false; voiceInput = true },
+            onDismiss = { attachMenu = false }
+        )
+    }
+
+    if (photoInput) {
+        AppleInputDialog(
+            title = "描述你要发的照片",
+            initial = "",
+            confirmText = "发送",
+            multiline = true,
+            onConfirm = { vm.sendPhoto(it.trim()); photoInput = false },
+            onDismiss = { photoInput = false }
+        )
+    }
+
+    if (voiceInput) {
+        AppleInputDialog(
+            title = "你想说的话",
+            initial = "",
+            confirmText = "发送",
+            multiline = true,
+            onConfirm = { vm.sendVoice(it.trim()); voiceInput = false },
+            onDismiss = { voiceInput = false }
         )
     }
 
