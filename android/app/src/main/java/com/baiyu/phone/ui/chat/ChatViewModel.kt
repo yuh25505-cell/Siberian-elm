@@ -171,6 +171,13 @@ class ChatViewModel(private val app: BaiyuApp, private val cid: String) : ViewMo
         viewModelScope.launch { repo.addUserPat(cid, name, suffix) }
     }
 
+    /** 群里拍一拍某个成员（点他的头像）。 */
+    fun patMember(memberId: String, suffix: String) {
+        val member = members.value[memberId] ?: return
+        val shown = groupMeta.value.nick(memberId, member.name)
+        viewModelScope.launch { repo.addGroupPat(cid, me(), shown, member.name, suffix) }
+    }
+
     /** 转账给对方；余额不够时调用 onNoMoney。 */
     fun sendTransfer(amount: Double, note: String, onNoMoney: () -> Unit) {
         viewModelScope.launch { if (!repo.sendTransfer(cid, amount, note)) onNoMoney() }

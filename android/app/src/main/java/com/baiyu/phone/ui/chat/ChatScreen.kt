@@ -87,6 +87,7 @@ fun ChatScreen(
     var photoInput by remember { mutableStateOf(false) }
     var voiceInput by remember { mutableStateOf(false) }
     var patInput by remember { mutableStateOf(false) }
+    var patMember by remember { mutableStateOf<Pair<String, String>?>(null) }
     var transferInput by remember { mutableStateOf(false) }
     var redPacketInput by remember { mutableStateOf(false) }
     var pollInput by remember { mutableStateOf(false) }
@@ -213,7 +214,7 @@ fun ChatScreen(
                 items[index]?.let { m ->
                     val speaker = if (isGroup && m.role == "assistant") {
                         members[m.sender]?.let {
-                            Speaker(meta.nick(it.id, it.name), it.avatarPath, roleTags(meta, it.id))
+                            Speaker(meta.nick(it.id, it.name), it.avatarPath, roleTags(meta, it.id), it.id)
                         } ?: Speaker("成员", "")
                     } else {
                         null
@@ -237,6 +238,7 @@ fun ChatScreen(
                         speaker = speaker,
                         myName = myName,
                         onPacketTap = { tapPacket(m) },
+                        onAvatarTap = { if (speaker != null && speaker.id.isNotBlank()) patMember = speaker.id to speaker.name },
                         onPollVote = { choice ->
                             val p = PollCodec.decode(m.extra)
                             if (p != null) {
@@ -327,6 +329,14 @@ fun ChatScreen(
             name = vm.characterName(),
             onConfirm = { vm.pat(it); patInput = false },
             onDismiss = { patInput = false }
+        )
+    }
+
+    patMember?.let { (id, name) ->
+        PatDialog(
+            name = name,
+            onConfirm = { vm.patMember(id, it); patMember = null },
+            onDismiss = { patMember = null }
         )
     }
 
