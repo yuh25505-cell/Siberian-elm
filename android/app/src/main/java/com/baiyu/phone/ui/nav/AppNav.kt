@@ -14,6 +14,7 @@ import com.baiyu.phone.ui.chat.ChatScreen
 import com.baiyu.phone.ui.desktop.AppearanceScreen
 import com.baiyu.phone.ui.desktop.DesktopScreen
 import com.baiyu.phone.ui.desktop.IconSettingsScreen
+import com.baiyu.phone.ui.desktop.PresetScreen
 import com.baiyu.phone.ui.fonts.FontScreen
 import com.baiyu.phone.ui.groups.GroupCreateScreen
 import com.baiyu.phone.ui.groups.GroupEditScreen
@@ -31,6 +32,7 @@ private object Route {
     const val CHATS = "chats"
     const val APPEARANCE = "appearance"
     const val ICONS = "icons"
+    const val PRESETS = "presets"
     const val FONTS = "fonts"
     const val CHAT = "chat/{cid}"
     const val SETTINGS = "settings"
@@ -81,10 +83,12 @@ fun AppNav(openChat: String?, onOpenChatHandled: () -> Unit) {
         composable(Route.APPEARANCE) {
             AppearanceScreen(
                 onOpenMore = { nav.navigate(Route.SETTINGS) },
-                onOpenIcons = { nav.navigate(Route.ICONS) }
+                onOpenIcons = { nav.navigate(Route.ICONS) },
+                onOpenPresets = { nav.navigate(Route.PRESETS) }
             )
         }
         composable(Route.ICONS) { IconSettingsScreen() }
+        composable(Route.PRESETS) { PresetScreen() }
         composable(Route.CHATS) {
             CharacterListScreen(
                 onOpenChat = { nav.navigate(Route.chat(it)) },

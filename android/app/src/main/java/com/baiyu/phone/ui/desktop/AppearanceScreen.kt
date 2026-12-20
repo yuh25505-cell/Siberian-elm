@@ -38,9 +38,9 @@ private val TEXT_COLORS = listOf(
     "黄色" to 0xFFFFD60A.toInt()
 )
 
-/** 外观设置：主屏幕壁纸、图标和组件文字颜色、文字阴影、状态栏、锁屏、自定义图标、日间/夜间/跟随系统。 */
+/** 外观设置：主屏幕壁纸、锁屏、自定义图标、主屏幕预设、图标和组件文字颜色、文字阴影、状态栏、日间/夜间/跟随系统。 */
 @Composable
-fun AppearanceScreen(onOpenMore: () -> Unit, onOpenIcons: () -> Unit) {
+fun AppearanceScreen(onOpenMore: () -> Unit, onOpenIcons: () -> Unit, onOpenPresets: () -> Unit) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val ds by app.desktop.value.collectAsStateWithLifecycle()
     val mode by app.themeSettings.mode.collectAsStateWithLifecycle()
@@ -91,6 +91,8 @@ fun AppearanceScreen(onOpenMore: () -> Unit, onOpenIcons: () -> Unit) {
             }
             GroupedList {
                 GroupedRow("自定义图标", onClick = onOpenIcons)
+                RowDivider()
+                GroupedRow("主屏幕预设", onClick = onOpenPresets)
             }
             GroupedList {
                 TEXT_COLORS.forEachIndexed { i, (name, color) ->
