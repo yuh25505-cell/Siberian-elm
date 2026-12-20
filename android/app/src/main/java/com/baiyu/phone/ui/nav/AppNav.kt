@@ -7,6 +7,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.baiyu.phone.common.NEW_ID
 import com.baiyu.phone.data.entity.StickerKind
+import com.baiyu.phone.ui.call.CallRecordDetailScreen
+import com.baiyu.phone.ui.call.CallRecordsScreen
 import com.baiyu.phone.ui.characters.CharacterEditScreen
 import com.baiyu.phone.ui.chat.ChatScreen
 import com.baiyu.phone.ui.groups.GroupCreateScreen
@@ -33,6 +35,9 @@ private object Route {
     const val WORLD_BOOKS = "worldbooks"
     const val WORLD_BOOK = "worldbook/{id}"
     const val STICKERS = "stickers/{kind}/{cid}"
+    const val CALL_RECORDS = "call-records"
+    const val CALL_RECORD = "call-record/{id}"
+    fun callRecord(id: String) = "call-record/$id"
     fun chat(cid: String) = "chat/$cid"
     fun character(id: String) = "character/$id"
     fun group(id: String) = "group/$id"
@@ -122,8 +127,16 @@ fun AppNav(openChat: String?, onOpenChatHandled: () -> Unit) {
             SettingsScreen(
                 onOpenApi = { nav.navigate(Route.API) },
                 onOpenWorldBooks = { nav.navigate(Route.WORLD_BOOKS) },
-                onOpenStickers = { nav.navigate(Route.stickers(it)) }
+                onOpenStickers = { nav.navigate(Route.stickers(it)) },
+                onOpenCallRecords = { nav.navigate(Route.CALL_RECORDS) }
             )
+        }
+        composable(Route.CALL_RECORDS) {
+            CallRecordsScreen(onOpenRecord = { nav.navigate(Route.callRecord(it)) })
+        }
+        composable(Route.CALL_RECORD) { entry ->
+            val id = entry.arguments?.getString("id") ?: return@composable
+            CallRecordDetailScreen(id = id, onClose = { nav.popBackStack() })
         }
         composable(Route.API) {
             ApiSettingsScreen(onDone = { nav.popBackStack() })

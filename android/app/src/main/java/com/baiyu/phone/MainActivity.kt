@@ -11,6 +11,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -20,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.baiyu.phone.data.settings.ThemeMode
+import com.baiyu.phone.ui.call.CallHost
 import com.baiyu.phone.ui.nav.AppNav
 import com.baiyu.phone.ui.theme.BaiyuTheme
 
@@ -56,10 +58,13 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    AppNav(
-                        openChat = pendingChat.value,
-                        onOpenChatHandled = { pendingChat.value = null }
-                    )
+                    Box(Modifier.fillMaxSize()) {
+                        AppNav(
+                            openChat = pendingChat.value,
+                            onOpenChatHandled = { pendingChat.value = null }
+                        )
+                        CallHost(onOpenChat = { pendingChat.value = it })
+                    }
                 }
             }
         }

@@ -298,7 +298,11 @@ fun ChatScreen(
             onDismiss = { attachMenu = false },
             isGroup = isGroup,
             onRedPacket = { attachMenu = false; redPacketInput = true },
-            onPoll = { attachMenu = false; pollInput = true }
+            onPoll = { attachMenu = false; pollInput = true },
+            onCall = {
+                attachMenu = false
+                if (!vm.apiReady()) needApi = true else app.calls.start(cid)
+            }
         )
     }
 

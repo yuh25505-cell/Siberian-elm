@@ -26,7 +26,8 @@ import com.baiyu.phone.ui.components.ScreenTopBar
 fun SettingsScreen(
     onOpenApi: () -> Unit,
     onOpenWorldBooks: () -> Unit,
-    onOpenStickers: (String) -> Unit
+    onOpenStickers: (String) -> Unit,
+    onOpenCallRecords: () -> Unit
 ) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val mode by app.themeSettings.mode.collectAsStateWithLifecycle()
@@ -43,6 +44,8 @@ fun SettingsScreen(
                 GroupedRow(text = "接口设置", onClick = onOpenApi)
                 RowDivider()
                 GroupedRow(text = "世界书", onClick = onOpenWorldBooks)
+                RowDivider()
+                GroupedRow(text = "通话记录", onClick = onOpenCallRecords)
             }
             GroupedList {
                 GroupedRow(text = "我的表情") { onOpenStickers(StickerKind.USER) }

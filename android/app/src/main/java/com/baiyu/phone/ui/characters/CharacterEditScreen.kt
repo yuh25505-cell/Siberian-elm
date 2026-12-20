@@ -141,6 +141,7 @@ fun CharacterEditScreen(
                     GroupedValueRow("对话记忆", "") { onOpenSummaries(id) }
                 }
             }
+            CallSettingsSection(vm)
             if (!vm.isNew) {
                 GroupedList {
                     GroupedValueRow("专属表情", "") { onOpenStickers(id) }

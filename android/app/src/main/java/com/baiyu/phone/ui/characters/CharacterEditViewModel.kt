@@ -39,6 +39,10 @@ class CharacterEditViewModel(private val app: BaiyuApp, private val id: String) 
     var summaryCount by mutableStateOf("20")
     var summaryPrompt by mutableStateOf(DEFAULT_SUMMARY_PROMPT)
 
+    var visualCall by mutableStateOf(false)
+    var charCallImage by mutableStateOf("")
+    var userCallImage by mutableStateOf("")
+
     var loaded by mutableStateOf(isNew)
         private set
 
@@ -68,6 +72,9 @@ class CharacterEditViewModel(private val app: BaiyuApp, private val id: String) 
                     summaryAuto = c.summaryAuto
                     summaryCount = c.summaryCount.toString()
                     summaryPrompt = c.summaryPrompt
+                    visualCall = c.visualCall
+                    charCallImage = c.charCallImage
+                    userCallImage = c.userCallImage
                 }
                 loaded = true
             }
@@ -80,6 +87,27 @@ class CharacterEditViewModel(private val app: BaiyuApp, private val id: String) 
             if (avatarPath != original?.avatarPath.orEmpty()) app.avatars.delete(avatarPath)
             avatarPath = path
         }
+    }
+
+    /** 选通话画面的图：forChar 为真是对方画面，否则是我的画面。换图时把还没保存过的旧图删掉。 */
+    fun pickCallImage(forChar: Boolean, uri: Uri) {
+        viewModelScope.launch {
+            val path = withContext(Dispatchers.IO) { app.avatars.saveFromUri(uri) } ?: return@launch
+            if (forChar) {
+                if (charCallImage != original?.charCallImage.orEmpty()) app.avatars.delete(charCallImage)
+                charCallImage = path
+            } else {
+                if (userCallImage != original?.userCallImage.orEmpty()) app.avatars.delete(userCallImage)
+                userCallImage = path
+            }
+        }
+    }
+
+    /** 没保存就离开时，把这次新选的图删掉。 */
+    private fun dropUnsavedImages() {
+        if (avatarPath != original?.avatarPath.orEmpty()) app.avatars.delete(avatarPath)
+        if (charCallImage != original?.charCallImage.orEmpty()) app.avatars.delete(charCallImage)
+        if (userCallImage != original?.userCallImage.orEmpty()) app.avatars.delete(userCallImage)
     }
 
     fun save(onDone: () -> Unit) {
@@ -102,11 +130,18 @@ class CharacterEditViewModel(private val app: BaiyuApp, private val id: String) 
                 summaryEnabled = summaryEnabled,
                 summaryAuto = summaryAuto,
                 summaryCount = summaryCount.trim().toIntOrNull()?.coerceIn(1, 500) ?: 20,
-                summaryPrompt = summaryPrompt.trim().ifBlank { DEFAULT_SUMMARY_PROMPT }
+                summaryPrompt = summaryPrompt.trim().ifBlank { DEFAULT_SUMMARY_PROMPT },
+                visualCall = visualCall,
+                charCallImage = charCallImage,
+                userCallImage = userCallImage
             )
             app.characters.save(entity)
             val oldAvatar = original?.avatarPath.orEmpty()
             if (oldAvatar.isNotBlank() && oldAvatar != avatarPath) app.avatars.delete(oldAvatar)
+            val oldChar = original?.charCallImage.orEmpty()
+            if (oldChar.isNotBlank() && oldChar != charCallImage) app.avatars.delete(oldChar)
+            val oldUser = original?.userCallImage.orEmpty()
+            if (oldUser.isNotBlank() && oldUser != userCallImage) app.avatars.delete(oldUser)
             finished = true
             onDone()
         }
@@ -114,7 +149,7 @@ class CharacterEditViewModel(private val app: BaiyuApp, private val id: String) 
 
     fun delete(onDone: () -> Unit) {
         viewModelScope.launch {
-            if (avatarPath != original?.avatarPath.orEmpty()) app.avatars.delete(avatarPath)
+            dropUnsavedImages()
             finished = true
             app.characters.delete(id)
             onDone()
@@ -122,7 +157,7 @@ class CharacterEditViewModel(private val app: BaiyuApp, private val id: String) 
     }
 
     override fun onCleared() {
-        if (!finished && avatarPath != original?.avatarPath.orEmpty()) app.avatars.delete(avatarPath)
+        if (!finished) dropUnsavedImages()
         super.onCleared()
     }
 }
