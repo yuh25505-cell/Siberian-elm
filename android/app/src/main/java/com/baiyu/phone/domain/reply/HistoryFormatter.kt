@@ -6,14 +6,20 @@ import com.baiyu.phone.data.entity.MessageType
 /**
  * 把数据库里的消息整理成发给AI的聊天记录。写法照网页版：每条前面带时间戳，
  * 引用回复写成“(回复 某人 的消息: "原文"): 内容”。同一方连着说的多条会合并成一条。
+ * 群聊时传入 names（成员编号 → 本名），成员说的每条前面会标上【本名】，让AI分得清谁说了什么。
  */
 object HistoryFormatter {
 
-    fun format(rows: List<MessageEntity>): List<Pair<String, String>> {
+    fun format(rows: List<MessageEntity>, names: Map<String, String>? = null): List<Pair<String, String>> {
         val out = ArrayList<Pair<String, String>>()
         for (m in rows) {
-            val (role, text) = one(m) ?: continue
-            if (text.isBlank()) continue
+            val (role, plain) = one(m) ?: continue
+            if (plain.isBlank()) continue
+            val text = if (names != null && role == "assistant" && m.sender.isNotBlank()) {
+                "【${names[m.sender] ?: "成员"}】$plain"
+            } else {
+                plain
+            }
             val last = out.lastOrNull()
             if (last != null && last.first == role) {
                 out[out.lastIndex] = role to (last.second + "\n" + text)
