@@ -7,8 +7,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -31,11 +33,16 @@ import com.baiyu.phone.data.entity.MessageStatus
 import com.baiyu.phone.data.entity.MessageType
 import com.baiyu.phone.domain.reply.Quote
 import com.baiyu.phone.domain.reply.QuoteCodec
+import com.baiyu.phone.ui.components.Avatar
 import com.baiyu.phone.ui.components.StickerImage
+
+/** 群聊里一条消息是谁说的：名字和头像图片路径。单聊不用传。 */
+data class Speaker(val name: String, val avatarPath: String)
 
 /**
  * 一条消息。平时点一下：语音/图片展开或收起文字，转账卡片触发收款；长按：弹出消息菜单；
  * 多选模式下点一下：选中或取消选中。线下模式的叙事显示成整宽卡片。
+ * speaker 不为空时（群聊里成员说的话），气泡左边带头像、上面带名字。
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -45,7 +52,8 @@ fun MessageBubble(
     selected: Boolean,
     onTap: () -> Unit,
     onLongPress: () -> Unit,
-    onTransferTap: () -> Unit
+    onTransferTap: () -> Unit,
+    speaker: Speaker? = null
 ) {
     if (m.type == MessageType.INNER_VOICE || m.type == MessageType.SUMMARY) return
     var open by remember { mutableStateOf(false) }
@@ -71,7 +79,7 @@ fun MessageBubble(
         }
         Box(Modifier.weight(1f)) {
             when (m.type) {
-                MessageType.RECALLED, MessageType.PAT, MessageType.NARRATIVE ->
+                MessageType.RECALLED, MessageType.PAT, MessageType.NARRATIVE, MessageType.SYSTEM ->
                     CenterNotice(m.content, tap, onLongPress)
                 MessageType.OFFLINE -> OfflineCard(m.content, tap, onLongPress)
                 MessageType.TRANSFER -> TransferCard(
@@ -79,7 +87,7 @@ fun MessageBubble(
                     onTap = { if (selecting) onTap() else onTransferTap() },
                     onLongPress = onLongPress
                 )
-                else -> SideBubble(m, open, tap, onLongPress)
+                else -> SideBubble(m, open, tap, onLongPress, speaker)
             }
         }
     }
@@ -120,10 +128,17 @@ private fun OfflineCard(text: String, onTap: () -> Unit, onLongPress: () -> Unit
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SideBubble(m: MessageEntity, open: Boolean, onTap: () -> Unit, onLongPress: () -> Unit) {
+private fun SideBubble(
+    m: MessageEntity,
+    open: Boolean,
+    onTap: () -> Unit,
+    onLongPress: () -> Unit,
+    speaker: Speaker?
+) {
     val isUser = m.role == "user"
     val colors = MaterialTheme.colorScheme
     val stickerImage = m.type == MessageType.STICKER && m.extra.isNotBlank()
+    val showSpeaker = speaker != null && !isUser
     val background = when {
         stickerImage -> Color.Transparent
         isUser -> colors.primary
@@ -139,49 +154,66 @@ private fun SideBubble(m: MessageEntity, open: Boolean, onTap: () -> Unit, onLon
     }
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start
+        horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
+        verticalAlignment = Alignment.Top
     ) {
-        Box(
-            modifier = Modifier
-                .widthIn(max = 300.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(background)
-                .combinedClickable(onClick = onTap, onLongClick = onLongPress)
-                .padding(
-                    horizontal = if (stickerImage) 0.dp else 14.dp,
-                    vertical = if (stickerImage) 0.dp else 10.dp
+        if (speaker != null && showSpeaker) {
+            Avatar(speaker.avatarPath, speaker.name, 36.dp)
+            Spacer(Modifier.width(8.dp))
+        }
+        Column(horizontalAlignment = if (isUser) Alignment.End else Alignment.Start) {
+            if (speaker != null && showSpeaker) {
+                Text(
+                    text = speaker.name,
+                    fontSize = 12.sp,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 4.dp, bottom = 2.dp)
                 )
-        ) {
-            when (m.type) {
-                MessageType.VOICE -> Revealable(
-                    title = "▶  ${(m.content.length / 3).coerceIn(1, 60)}″",
-                    detail = m.content,
-                    open = open,
-                    color = textColor
-                )
-                MessageType.IMAGE -> Revealable(
-                    title = "🖼  图片",
-                    detail = m.content,
-                    open = open,
-                    color = textColor
-                )
-                MessageType.STICKER -> if (stickerImage) {
-                    StickerImage(m.extra, 120.dp, Modifier.clip(RoundedCornerShape(12.dp)))
-                } else {
-                    Text(
-                        text = "[表情] ${m.content}",
-                        color = textColor,
-                        fontSize = 16.sp
+            }
+            Box(
+                modifier = Modifier
+                    .widthIn(max = if (showSpeaker) 250.dp else 300.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(background)
+                    .combinedClickable(onClick = onTap, onLongClick = onLongPress)
+                    .padding(
+                        horizontal = if (stickerImage) 0.dp else 14.dp,
+                        vertical = if (stickerImage) 0.dp else 10.dp
                     )
-                }
-                else -> Column {
-                    if (quote != null) QuoteBlock(quote, textColor)
-                    Text(
-                        text = m.content.ifEmpty { "…" },
-                        color = textColor,
-                        fontSize = 16.sp,
-                        lineHeight = 22.sp
+            ) {
+                when (m.type) {
+                    MessageType.VOICE -> Revealable(
+                        title = "▶  ${(m.content.length / 3).coerceIn(1, 60)}″",
+                        detail = m.content,
+                        open = open,
+                        color = textColor
                     )
+                    MessageType.IMAGE -> Revealable(
+                        title = "🖼  图片",
+                        detail = m.content,
+                        open = open,
+                        color = textColor
+                    )
+                    MessageType.STICKER -> if (stickerImage) {
+                        StickerImage(m.extra, 120.dp, Modifier.clip(RoundedCornerShape(12.dp)))
+                    } else {
+                        Text(
+                            text = "[表情] ${m.content}",
+                            color = textColor,
+                            fontSize = 16.sp
+                        )
+                    }
+                    else -> Column {
+                        if (quote != null) QuoteBlock(quote, textColor)
+                        Text(
+                            text = m.content.ifEmpty { "…" },
+                            color = textColor,
+                            fontSize = 16.sp,
+                            lineHeight = 22.sp
+                        )
+                    }
                 }
             }
         }
