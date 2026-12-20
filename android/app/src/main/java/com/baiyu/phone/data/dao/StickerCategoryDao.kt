@@ -20,4 +20,12 @@ interface StickerCategoryDao {
 
     @Query("DELETE FROM sticker_categories WHERE id = :id")
     suspend fun delete(id: String)
+
+    /** 备份用：整张表读出来。 */
+    @Query("SELECT * FROM sticker_categories")
+    suspend fun list(): List<StickerCategoryEntity>
+
+    /** 导入备份覆盖时：整张表清空。 */
+    @Query("DELETE FROM sticker_categories")
+    suspend fun clear()
 }

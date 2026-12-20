@@ -4,6 +4,8 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import com.baiyu.phone.data.AppDatabase
+import com.baiyu.phone.data.backup.BackupExporter
+import com.baiyu.phone.data.backup.BackupImporter
 import com.baiyu.phone.data.files.AvatarStore
 import com.baiyu.phone.data.repo.CharacterRepository
 import com.baiyu.phone.data.repo.ChatRepository
@@ -11,6 +13,7 @@ import com.baiyu.phone.data.repo.StickerRepository
 import com.baiyu.phone.data.repo.WorldBookRepository
 import com.baiyu.phone.data.settings.ApiSettingsStore
 import com.baiyu.phone.data.settings.ThemeSettingsStore
+import com.baiyu.phone.domain.BackupRunner
 import com.baiyu.phone.domain.CardImporter
 import com.baiyu.phone.domain.SummaryRunner
 import com.baiyu.phone.net.ChatClient
@@ -30,6 +33,12 @@ class BaiyuApp : Application() {
     val apiSettings: ApiSettingsStore by lazy { ApiSettingsStore(this) }
     val themeSettings: ThemeSettingsStore by lazy { ThemeSettingsStore(this) }
     val summaryRunner: SummaryRunner by lazy { SummaryRunner(db, ChatClient()) }
+    val backup: BackupRunner by lazy {
+        BackupRunner(
+            BackupExporter(this, db, apiSettings, themeSettings),
+            BackupImporter(this, db, avatars, apiSettings, themeSettings)
+        )
+    }
 
     override fun onCreate() {
         super.onCreate()

@@ -42,4 +42,12 @@ interface StickerDao {
 
     @Query("UPDATE stickers SET categoryId = '' WHERE categoryId = :categoryId")
     suspend fun clearCategory(categoryId: String)
+
+    /** 备份用：整张表读出来。 */
+    @Query("SELECT * FROM stickers")
+    suspend fun list(): List<StickerEntity>
+
+    /** 导入备份覆盖时：整张表清空。 */
+    @Query("DELETE FROM stickers")
+    suspend fun clear()
 }

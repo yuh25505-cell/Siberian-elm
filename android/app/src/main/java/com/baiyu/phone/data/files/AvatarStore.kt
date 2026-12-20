@@ -34,4 +34,18 @@ class AvatarStore(private val ctx: Context) {
         } catch (_: Exception) {
         }
     }
+
+    /** 导入备份时：把一个临时文件复制进来，返回新路径。 */
+    fun saveFile(src: File): String {
+        val target = File(dir, newId())
+        src.copyTo(target, overwrite = true)
+        return target.absolutePath
+    }
+
+    /** 导入备份成功后：除了给定的这些，其余图片文件全部清掉。 */
+    fun keepOnly(paths: Set<String>) {
+        dir.listFiles()?.forEach { if (it.absolutePath !in paths) it.delete() }
+    }
+
+    fun deleteAll(paths: Collection<String>) = paths.forEach { delete(it) }
 }

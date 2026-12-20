@@ -26,4 +26,12 @@ interface WorldBookDao {
 
     @Query("DELETE FROM world_books WHERE id = :id")
     suspend fun delete(id: String)
+
+    /** 备份用：整张表读出来。 */
+    @Query("SELECT * FROM world_books")
+    suspend fun list(): List<WorldBookEntity>
+
+    /** 导入备份覆盖时：整张表清空。 */
+    @Query("DELETE FROM world_books")
+    suspend fun clear()
 }

@@ -56,6 +56,7 @@ fun SettingsScreen(
                 RowDivider()
                 GroupedRow("夜间", mode == ThemeMode.NIGHT) { app.themeSettings.set(ThemeMode.NIGHT) }
             }
+            BackupSection()
         }
     }
 }

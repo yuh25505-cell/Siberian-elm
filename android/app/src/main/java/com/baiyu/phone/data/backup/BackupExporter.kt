@@ -1,0 +1,89 @@
+package com.baiyu.phone.data.backup
+
+import android.content.Context
+import android.net.Uri
+import android.provider.DocumentsContract
+import com.baiyu.phone.data.AppDatabase
+import com.baiyu.phone.data.settings.ApiSettingsStore
+import com.baiyu.phone.data.settings.ThemeSettingsStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.BufferedOutputStream
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+/** 把当前全部内容写成一个备份文件。 */
+class BackupExporter(
+    private val ctx: Context,
+    private val db: AppDatabase,
+    private val api: ApiSettingsStore,
+    private val theme: ThemeSettingsStore
+) {
+    suspend fun export(target: Uri) = withContext(Dispatchers.IO) {
+        try {
+            val out = ctx.contentResolver.openOutputStream(target, "w")
+                ?: error("没法写入你选的位置")
+            ZipOutputStream(BufferedOutputStream(out)).use { zip ->
+                val refs = FileRefs()
+                put(zip, BackupFormat.DATA, buildData(refs).toString().toByteArray())
+                zip.putNextEntry(ZipEntry(BackupFormat.MESSAGES))
+                writeMessages(zip, refs)
+                zip.closeEntry()
+                refs.all.forEach { (path, name) ->
+                    val f = File(path)
+                    if (!f.isFile) return@forEach
+                    zip.putNextEntry(ZipEntry(BackupFormat.FILES + name))
+                    f.inputStream().use { it.copyTo(zip) }
+                    zip.closeEntry()
+                }
+            }
+        } catch (e: Exception) {
+            runCatching { DocumentsContract.deleteDocument(ctx.contentResolver, target) }
+            throw e
+        }
+    }
+
+    private fun put(zip: ZipOutputStream, name: String, bytes: ByteArray) {
+        zip.putNextEntry(ZipEntry(name))
+        zip.write(bytes)
+        zip.closeEntry()
+    }
+
+    private suspend fun buildData(refs: FileRefs): JSONObject {
+        val cfg = api.config.value
+        val settings = JSONObject()
+            .put(
+                "api",
+                JSONObject().put("baseUrl", cfg.baseUrl).put("apiKeys", cfg.apiKeys)
+                    .put("model", cfg.model).put("temperature", cfg.temperature.toDouble())
+            )
+            .put("theme", theme.mode.value.name)
+        return JSONObject()
+            .put("app", BackupFormat.APP)
+            .put("format", BackupFormat.VERSION)
+            .put("createdAt", System.currentTimeMillis())
+            .put("settings", settings)
+            .put("characters", array(db.characterDao().list()) { BackupCodec.character(it, refs) })
+            .put("worldBookCategories", array(db.worldBookCategoryDao().list()) { BackupCodec.worldBookCategory(it) })
+            .put("worldBooks", array(db.worldBookDao().list()) { BackupCodec.worldBook(it) })
+            .put("stickerCategories", array(db.stickerCategoryDao().list()) { BackupCodec.stickerCategory(it) })
+            .put("stickers", array(db.stickerDao().list()) { BackupCodec.sticker(it, refs) })
+    }
+
+    private fun <T> array(list: List<T>, f: (T) -> JSONObject) =
+        JSONArray().also { a -> list.forEach { a.put(f(it)) } }
+
+    private suspend fun writeMessages(zip: ZipOutputStream, refs: FileRefs) {
+        val dao = db.messageDao()
+        var offset = 0
+        while (true) {
+            val rows = dao.page(BackupFormat.MESSAGE_BATCH, offset)
+            if (rows.isEmpty()) break
+            rows.forEach { zip.write((BackupCodec.message(it, refs).toString() + "\n").toByteArray()) }
+            offset += rows.size
+        }
+    }
+}

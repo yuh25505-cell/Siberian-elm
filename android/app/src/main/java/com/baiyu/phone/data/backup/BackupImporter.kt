@@ -1,0 +1,156 @@
+package com.baiyu.phone.data.backup
+
+import android.content.Context
+import android.net.Uri
+import androidx.room.withTransaction
+import com.baiyu.phone.data.AppDatabase
+import com.baiyu.phone.data.entity.MessageEntity
+import com.baiyu.phone.data.files.AvatarStore
+import com.baiyu.phone.data.settings.ApiConfig
+import com.baiyu.phone.data.settings.ApiSettingsStore
+import com.baiyu.phone.data.settings.ThemeMode
+import com.baiyu.phone.data.settings.ThemeSettingsStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.BufferedInputStream
+import java.io.File
+import java.util.zip.ZipInputStream
+
+/**
+ * 用备份文件覆盖当前全部内容。
+ * 先把备份读到临时文件夹并检查，确认没问题才开始清空和写入；写入中途出错会整体撤回，原来的内容不会丢。
+ */
+class BackupImporter(
+    private val ctx: Context,
+    private val db: AppDatabase,
+    private val avatars: AvatarStore,
+    private val api: ApiSettingsStore,
+    private val theme: ThemeSettingsStore
+) {
+    private class Staged(val data: JSONObject, val messages: File, val files: File)
+
+    suspend fun import(source: Uri) = withContext(Dispatchers.IO) {
+        val work = File(ctx.cacheDir, "restore")
+        work.deleteRecursively()
+        work.mkdirs()
+        try {
+            apply(stage(source, work))
+        } finally {
+            work.deleteRecursively()
+        }
+    }
+
+    private fun stage(source: Uri, work: File): Staged {
+        val filesDir = File(work, "files").also { it.mkdirs() }
+        val messages = File(work, BackupFormat.MESSAGES)
+        var data: String? = null
+        val input = ctx.contentResolver.openInputStream(source) ?: error("打不开这个文件")
+        ZipInputStream(BufferedInputStream(input)).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                val name = entry.name
+                when {
+                    entry.isDirectory -> Unit
+                    name == BackupFormat.DATA -> data = String(zip.readBytes())
+                    name == BackupFormat.MESSAGES -> messages.outputStream().use { zip.copyTo(it) }
+                    name.startsWith(BackupFormat.FILES) -> {
+                        val short = name.removePrefix(BackupFormat.FILES)
+                        if (BackupFormat.FILE_NAME.matches(short)) {
+                            File(filesDir, short).outputStream().use { zip.copyTo(it) }
+                        }
+                    }
+                }
+            }
+        }
+        val json = try {
+            JSONObject(data ?: error("x"))
+        } catch (e: Exception) {
+            error("这不是白榆的备份文件")
+        }
+        if (json.optString("app") != BackupFormat.APP) error("这不是白榆的备份文件")
+        if (json.optInt("format", 1) > BackupFormat.VERSION) error("这个备份来自更新的版本，请先把应用更新到最新")
+        if (!messages.exists()) messages.writeText("")
+        return Staged(json, messages, filesDir)
+    }
+
+    private suspend fun apply(s: Staged) {
+        val newPaths = ArrayList<String>()
+        var committed = false
+        try {
+            val map = HashMap<String, String>()
+            s.files.listFiles()?.forEach { f ->
+                val path = avatars.saveFile(f)
+                newPaths.add(path)
+                map[BackupFormat.FILE_MARK + f.name] = path
+            }
+            val file: (String) -> String = { ref ->
+                if (ref.startsWith(BackupFormat.FILE_MARK)) map[ref].orEmpty() else ref
+            }
+            val d = s.data
+            val characters = list(d.optJSONArray("characters")) { BackupCodec.character(it, file) }
+            val bookCats = list(d.optJSONArray("worldBookCategories")) { BackupCodec.worldBookCategory(it) }
+            val books = list(d.optJSONArray("worldBooks")) { BackupCodec.worldBook(it) }
+            val stickerCats = list(d.optJSONArray("stickerCategories")) { BackupCodec.stickerCategory(it) }
+            val stickers = list(d.optJSONArray("stickers")) { BackupCodec.sticker(it, file) }
+
+            db.withTransaction {
+                db.messageDao().clear()
+                db.stickerDao().clear()
+                db.stickerCategoryDao().clear()
+                db.worldBookDao().clear()
+                db.worldBookCategoryDao().clear()
+                db.characterDao().clear()
+
+                characters.forEach { db.characterDao().save(it) }
+                bookCats.forEach { db.worldBookCategoryDao().save(it) }
+                books.forEach { db.worldBookDao().save(it) }
+                stickerCats.forEach { db.stickerCategoryDao().save(it) }
+                stickers.chunked(BackupFormat.MESSAGE_BATCH).forEach { db.stickerDao().saveAll(it) }
+                readMessages(s.messages, file)
+            }
+            committed = true
+        } catch (e: Exception) {
+            if (!committed) avatars.deleteAll(newPaths)
+            throw e
+        }
+        avatars.keepOnly(newPaths.toSet())
+        applySettings(s.data.optJSONObject("settings"))
+    }
+
+    private suspend fun readMessages(src: File, file: (String) -> String) {
+        val batch = ArrayList<MessageEntity>(BackupFormat.MESSAGE_BATCH)
+        src.bufferedReader().useLines { lines ->
+            for (line in lines) {
+                if (line.isBlank()) continue
+                batch.add(BackupCodec.message(JSONObject(line), file))
+                if (batch.size >= BackupFormat.MESSAGE_BATCH) {
+                    db.messageDao().saveAll(batch.toList())
+                    batch.clear()
+                }
+            }
+        }
+        if (batch.isNotEmpty()) db.messageDao().saveAll(batch.toList())
+    }
+
+    private fun applySettings(o: JSONObject?) {
+        val a = o?.optJSONObject("api")
+        api.save(
+            ApiConfig(
+                baseUrl = a?.optString("baseUrl").orEmpty(),
+                apiKeys = a?.optString("apiKeys").orEmpty(),
+                model = a?.optString("model").orEmpty(),
+                temperature = a?.optDouble("temperature", ApiConfig.DEFAULT_TEMPERATURE.toDouble())
+                    ?.toFloat() ?: ApiConfig.DEFAULT_TEMPERATURE
+            )
+        )
+        theme.set(
+            runCatching { ThemeMode.valueOf(o?.optString("theme").orEmpty()) }
+                .getOrDefault(ThemeMode.SYSTEM)
+        )
+    }
+
+    private fun <T> list(a: JSONArray?, f: (JSONObject) -> T): List<T> =
+        if (a == null) emptyList() else (0 until a.length()).map { f(a.getJSONObject(it)) }
+}

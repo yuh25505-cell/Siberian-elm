@@ -109,4 +109,19 @@ interface MessageDao {
 
     @Query("DELETE FROM message WHERE status = 'pending'")
     suspend fun dropPending()
+
+    /** 备份用：按时间从旧到新分页读，不含还在等待的。 */
+    @Query(
+        "SELECT * FROM message WHERE status != 'pending' ORDER BY createdAt ASC, id ASC " +
+            "LIMIT :limit OFFSET :offset"
+    )
+    suspend fun page(limit: Int, offset: Int): List<MessageEntity>
+
+    /** 导入备份时批量写入。 */
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveAll(list: List<MessageEntity>)
+
+    /** 导入备份覆盖时：整张表清空。 */
+    @Query("DELETE FROM message")
+    suspend fun clear()
 }

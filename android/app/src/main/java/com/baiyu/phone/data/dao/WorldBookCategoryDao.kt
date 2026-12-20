@@ -20,4 +20,12 @@ interface WorldBookCategoryDao {
 
     @Query("DELETE FROM world_book_categories WHERE id = :id")
     suspend fun delete(id: String)
+
+    /** 备份用：整张表读出来。 */
+    @Query("SELECT * FROM world_book_categories")
+    suspend fun list(): List<WorldBookCategoryEntity>
+
+    /** 导入备份覆盖时：整张表清空。 */
+    @Query("DELETE FROM world_book_categories")
+    suspend fun clear()
 }
