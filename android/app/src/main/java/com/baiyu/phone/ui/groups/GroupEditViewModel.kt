@@ -10,18 +10,19 @@ import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.data.entity.CharacterEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** 群设定：改群名、群头像、成员（至少 2 个）、我在群里的名字和设定、记忆条数；也可以删群。 */
+/**
+ * 群设定：改群名、群头像、我在群里的名字和设定、记忆条数；也可以删群。
+ * 成员的增减和群管理都在“群成员”页里直接生效，这里保存时只改上面这几项。
+ */
 class GroupEditViewModel(private val app: BaiyuApp, private val id: String) : ViewModel() {
 
     var name by mutableStateOf("")
     var avatarPath by mutableStateOf("")
-    var memberIds by mutableStateOf<List<String>>(emptyList())
     var myName by mutableStateOf("我")
     var myPersona by mutableStateOf("")
     var maxMemory by mutableStateOf("10")
@@ -32,10 +33,10 @@ class GroupEditViewModel(private val app: BaiyuApp, private val id: String) : Vi
     private var original: CharacterEntity? = null
     private var finished = false
 
-    /** 能当成员的角色（不含群）。 */
-    val candidates = app.characters.all()
-        .map { list -> list.filter { !it.isGroup } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    /** 群里现在有几个成员（不含我自己）。 */
+    val memberCount = app.characters.observe(id)
+        .map { c -> c?.members?.split(',')?.count { it.isNotBlank() } ?: 0 }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
     init {
         viewModelScope.launch {
@@ -43,18 +44,12 @@ class GroupEditViewModel(private val app: BaiyuApp, private val id: String) : Vi
                 original = c
                 name = c.name
                 avatarPath = c.avatarPath
-                memberIds = c.members.split(',').filter { it.isNotBlank() }
                 myName = c.myName.ifBlank { "我" }
                 myPersona = c.myPersona
                 maxMemory = c.maxMemory.toString()
             }
             loaded = true
         }
-    }
-
-    /** 在弹窗里改完成员：原来还在的保持原顺序，新加的排在后面。 */
-    fun setMembers(picked: Set<String>) {
-        memberIds = memberIds.filter { it in picked } + picked.filter { it !in memberIds }
     }
 
     fun pickAvatar(uri: Uri) {
@@ -65,21 +60,14 @@ class GroupEditViewModel(private val app: BaiyuApp, private val id: String) : Vi
         }
     }
 
-    /** 成员里已经被删掉的角色会自动清掉；清完不足 2 个就不保存，调用 onTooFew。 */
-    fun save(onDone: () -> Unit, onTooFew: () -> Unit) {
-        val base = original ?: return
+    /** 保存时重新读一遍群的最新状态，成员和群管理信息（可能刚在“群成员”页改过）不会被盖掉。 */
+    fun save(onDone: () -> Unit) {
         if (!loaded) return
         viewModelScope.launch {
-            val alive = app.characters.all().first().filter { !it.isGroup }.map { it.id }.toSet()
-            val ids = memberIds.filter { it in alive }
-            if (ids.size < 2) {
-                onTooFew()
-                return@launch
-            }
+            val base = app.characters.get(id) ?: return@launch
             val entity = base.copy(
                 name = name.trim().ifBlank { "我们的群聊" },
                 avatarPath = avatarPath,
-                members = ids.joinToString(","),
                 myName = myName.trim().ifBlank { "我" },
                 myPersona = myPersona.trim(),
                 maxMemory = maxMemory.trim().toIntOrNull()?.coerceIn(1, 500) ?: 10

@@ -11,6 +11,7 @@ import com.baiyu.phone.ui.characters.CharacterEditScreen
 import com.baiyu.phone.ui.chat.ChatScreen
 import com.baiyu.phone.ui.groups.GroupCreateScreen
 import com.baiyu.phone.ui.groups.GroupEditScreen
+import com.baiyu.phone.ui.groups.GroupMembersScreen
 import com.baiyu.phone.ui.home.CharacterListScreen
 import com.baiyu.phone.ui.settings.ApiSettingsScreen
 import com.baiyu.phone.ui.settings.SettingsScreen
@@ -27,6 +28,7 @@ private object Route {
     const val CHARACTER = "character/{id}"
     const val GROUP_CREATE = "group-create"
     const val GROUP = "group/{id}"
+    const val GROUP_MEMBERS = "group-members/{id}"
     const val SUMMARIES = "summaries/{cid}"
     const val WORLD_BOOKS = "worldbooks"
     const val WORLD_BOOK = "worldbook/{id}"
@@ -34,6 +36,7 @@ private object Route {
     fun chat(cid: String) = "chat/$cid"
     fun character(id: String) = "character/$id"
     fun group(id: String) = "group/$id"
+    fun groupMembers(id: String) = "group-members/$id"
     fun summaries(cid: String) = "summaries/$cid"
     fun worldBook(id: String) = "worldbook/$id"
     fun stickers(kind: String, cid: String = "-") = "stickers/$kind/$cid"
@@ -98,8 +101,13 @@ fun AppNav(openChat: String?, onOpenChatHandled: () -> Unit) {
                 id = id,
                 onClose = { nav.popBackStack() },
                 onDeleted = { nav.popBackStack(Route.HOME, false) },
-                onOpenStickers = { nav.navigate(Route.stickers(StickerKind.EXCLUSIVE, it)) }
+                onOpenStickers = { nav.navigate(Route.stickers(StickerKind.EXCLUSIVE, it)) },
+                onOpenMembers = { nav.navigate(Route.groupMembers(it)) }
             )
+        }
+        composable(Route.GROUP_MEMBERS) { entry ->
+            val id = entry.arguments?.getString("id") ?: return@composable
+            GroupMembersScreen(id = id, onClose = { nav.popBackStack() })
         }
         composable(Route.SUMMARIES) { entry ->
             val cid = entry.arguments?.getString("cid") ?: return@composable

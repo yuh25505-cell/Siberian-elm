@@ -9,6 +9,9 @@ import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.entity.MessageType
 import com.baiyu.phone.data.entity.StickerEntity
 import com.baiyu.phone.domain.RedPacketFlow
+import com.baiyu.phone.domain.group.GroupAdminFlow
+import com.baiyu.phone.domain.group.GroupMeta
+import com.baiyu.phone.domain.group.GroupOpKind
 import com.baiyu.phone.domain.reply.Quote
 import com.baiyu.phone.domain.reply.QuoteCodec
 import com.baiyu.phone.domain.reply.RedPacket
@@ -25,6 +28,7 @@ import kotlinx.coroutines.launch
 class ChatViewModel(private val app: BaiyuApp, private val cid: String) : ViewModel() {
 
     private val repo = app.repository
+    private val adminFlow = GroupAdminFlow(app.db)
 
     val messages = repo.messages(cid).cachedIn(viewModelScope)
 
@@ -53,6 +57,16 @@ class ChatViewModel(private val app: BaiyuApp, private val cid: String) : ViewMo
     val memberNames = members
         .map { m -> m.values.map { it.name } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList<String>())
+
+    /** 群里的管理信息：群主、管理员、禁言、头衔、群昵称。 */
+    val groupMeta = character
+        .map { GroupMeta.decode(it?.groupMeta.orEmpty()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), GroupMeta())
+
+    /** 群公告。 */
+    val announcement = character
+        .map { it?.groupAnnouncement.orEmpty() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
 
     /** 我在这个聊天里的名字（默认“我”）。 */
     val myName = character
@@ -194,6 +208,11 @@ class ChatViewModel(private val app: BaiyuApp, private val cid: String) : ViewMo
     /** 群里结束投票。 */
     fun endPoll(m: MessageEntity) {
         viewModelScope.launch { repo.endPoll(cid, m) }
+    }
+
+    /** 保存群公告（只有群主和管理员能成功）。 */
+    fun saveAnnouncement(text: String) {
+        viewModelScope.launch { adminFlow.byUser(cid, GroupOpKind.NOTICE, null, text = text) }
     }
 
     fun requestReply() = ReplyService.start(app, cid)

@@ -37,6 +37,7 @@ import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.common.AppState
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.entity.MessageStatus
+import com.baiyu.phone.domain.group.GroupMeta
 import com.baiyu.phone.domain.reply.BubblePreview
 import com.baiyu.phone.domain.reply.Poll
 import com.baiyu.phone.domain.reply.PollCodec
@@ -47,6 +48,7 @@ import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.AppleInputDialog
 import com.baiyu.phone.ui.components.ScreenTopBar
+import com.baiyu.phone.ui.components.roleTags
 
 @Composable
 fun ChatScreen(
@@ -64,6 +66,8 @@ fun ChatScreen(
     val isGroup by vm.isGroup.collectAsStateWithLifecycle()
     val members by vm.members.collectAsStateWithLifecycle()
     val memberNames by vm.memberNames.collectAsStateWithLifecycle()
+    val meta by vm.groupMeta.collectAsStateWithLifecycle()
+    val announcement by vm.announcement.collectAsStateWithLifecycle()
     val myName by vm.myName.collectAsStateWithLifecycle()
     val replyTo by vm.replyTo.collectAsStateWithLifecycle()
     val voices by vm.innerVoices.collectAsStateWithLifecycle()
@@ -72,9 +76,12 @@ fun ChatScreen(
     val summaryDue by vm.summaryDue.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     val clipboard = LocalClipboardManager.current
+    val userMuted = isGroup && meta.isMuted(GroupMeta.USER)
+    val canEditNotice = meta.isOwner(GroupMeta.USER) || meta.isAdmin(GroupMeta.USER)
 
     var needApi by remember { mutableStateOf(false) }
     var showVoice by remember { mutableStateOf(false) }
+    var showNotice by remember { mutableStateOf(false) }
     var showStickers by remember { mutableStateOf(false) }
     var attachMenu by remember { mutableStateOf(false) }
     var photoInput by remember { mutableStateOf(false) }
@@ -100,6 +107,11 @@ fun ChatScreen(
         notice = null
         pendingView?.let { packetView = it }
         pendingView = null
+    }
+
+    /** 群里被禁言时，所有“发言”类的操作都不执行，提示一句。 */
+    val guard: (() -> Unit) -> Unit = { action ->
+        if (userMuted) notice = "提示" to "你已被禁言，无法发言！" else action()
     }
 
     /** 点红包：已领完/我领过/专属不是给我的，只看详情；否则先领，再提示领到多少，最后看详情。 */
@@ -144,7 +156,7 @@ fun ChatScreen(
             StickerPanel(
                 stickers = stickers,
                 categories = stickerCategories,
-                onPick = { vm.sendSticker(it); showStickers = false },
+                onPick = { s -> guard { vm.sendSticker(s); showStickers = false } },
                 onManage = onManageStickers
             )
         }
@@ -177,7 +189,9 @@ fun ChatScreen(
                                 else -> vm.reroll { notice = "提示" to "请在AI回复后使用此功能。" }
                             }
                         }) { Text("重新生成", fontSize = 16.sp) }
-                        if (!isGroup) {
+                        if (isGroup) {
+                            TextButton(onClick = { showNotice = true }) { Text("公告", fontSize = 16.sp) }
+                        } else {
                             TextButton(onClick = { showVoice = true }) { Text("心声", fontSize = 16.sp) }
                         }
                         TextButton(onClick = {
@@ -198,7 +212,9 @@ fun ChatScreen(
             items(count = items.itemCount, key = items.itemKey { it.id }) { index ->
                 items[index]?.let { m ->
                     val speaker = if (isGroup && m.role == "assistant") {
-                        members[m.sender]?.let { Speaker(it.name, it.avatarPath) } ?: Speaker("成员", "")
+                        members[m.sender]?.let {
+                            Speaker(meta.nick(it.id, it.name), it.avatarPath, roleTags(meta, it.id))
+                        } ?: Speaker("成员", "")
                     } else {
                         null
                     }
@@ -247,7 +263,7 @@ fun ChatScreen(
             onPlus = { showStickers = false; attachMenu = true },
             onToggleStickers = { showStickers = !showStickers },
             onFocus = { showStickers = false },
-            onSend = vm::send,
+            onSend = { text -> guard { vm.send(text) } },
             onWait = { if (vm.apiReady()) vm.requestReply() else needApi = true },
             onStop = vm::stop,
             panel = stickerPanel
@@ -259,6 +275,15 @@ fun ChatScreen(
             items = voices,
             onClear = vm::clearInnerVoices,
             onDismiss = { showVoice = false }
+        )
+    }
+
+    if (showNotice) {
+        AnnouncementDialog(
+            text = announcement,
+            canEdit = canEditNotice,
+            onSave = vm::saveAnnouncement,
+            onDismiss = { showNotice = false }
         )
     }
 
@@ -281,7 +306,7 @@ fun ChatScreen(
             initial = "",
             confirmText = "发送",
             multiline = true,
-            onConfirm = { vm.sendPhoto(it.trim()); photoInput = false },
+            onConfirm = { text -> guard { vm.sendPhoto(text.trim()) }; photoInput = false },
             onDismiss = { photoInput = false }
         )
     }
@@ -292,7 +317,7 @@ fun ChatScreen(
             initial = "",
             confirmText = "发送",
             multiline = true,
-            onConfirm = { vm.sendVoice(it.trim()); voiceInput = false },
+            onConfirm = { text -> guard { vm.sendVoice(text.trim()) }; voiceInput = false },
             onDismiss = { voiceInput = false }
         )
     }
@@ -321,7 +346,7 @@ fun ChatScreen(
             members = memberNames,
             onSend = { kind, total, count, receiver, greeting ->
                 redPacketInput = false
-                vm.sendRedPacket(kind, total, count, receiver, greeting)
+                guard { vm.sendRedPacket(kind, total, count, receiver, greeting) }
             },
             onInvalid = { notice = "提示" to it },
             onDismiss = { redPacketInput = false }
@@ -332,7 +357,7 @@ fun ChatScreen(
         PollCreateDialog(
             onSend = { question, options ->
                 pollInput = false
-                vm.sendPoll(question, options)
+                guard { vm.sendPoll(question, options) }
             },
             onInvalid = { notice = "提示" to it },
             onDismiss = { pollInput = false }
