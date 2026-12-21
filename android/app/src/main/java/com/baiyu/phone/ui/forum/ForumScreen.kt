@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.MaterialTheme
@@ -45,11 +46,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-private val Green = Color(0xFF2E9E5B)
+internal val Green = Color(0xFF2E9E5B)
 private val forumScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 private var busy by mutableStateOf(false)
 
-/** 圈子：两列小组卡片，点进去是帖子流。 */
+/** 圈子：两列小组卡片，点进去是帖子流，再点进帖子详情。 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ForumScreen() {
@@ -58,12 +59,20 @@ fun ForumScreen() {
     val runner = remember { ForumRunner(store, ChatClient()) }
     val state by store.value.collectAsStateWithLifecycle()
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
-    var expanded by rememberSaveable { mutableStateOf<String?>(null) }
+    var postId by rememberSaveable { mutableStateOf<String?>(null) }
     var creating by remember { mutableStateOf(false) }
+    var writing by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    val feed = rememberLazyListState()
     val group = state.groups.firstOrNull { it.id == openId }
     BackHandler(enabled = group != null) { openId = null }
+
+    val post = state.posts.firstOrNull { it.id == postId }
+    if (post != null) {
+        ForumPostScreen(post) { postId = null }
+        return
+    }
 
     fun generate(id: String) {
         if (!app.apiSettings.config.value.ready) {
@@ -88,6 +97,15 @@ fun ForumScreen() {
     val sub = MaterialTheme.colorScheme.onSurfaceVariant
     val card = MaterialTheme.colorScheme.surface
 
+    @Composable
+    fun pill(label: String, onClick: () -> Unit) = Text(
+        label,
+        color = Color.White,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(50)).background(Green)
+            .clickable { onClick() }.padding(horizontal = 16.dp, vertical = 7.dp),
+    )
+
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
@@ -101,16 +119,15 @@ fun ForumScreen() {
                 color = MaterialTheme.colorScheme.onBackground,
                 fontSize = if (group == null) 32.sp else 22.sp,
                 fontWeight = FontWeight.Bold,
+                maxLines = 1,
                 modifier = Modifier.weight(1f),
             )
-            Text(
-                if (group == null) "＋" else if (busy) "生成中…" else "生成",
-                color = Color.White,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clip(RoundedCornerShape(50)).background(Green)
-                    .clickable { if (group == null) creating = true else generate(group.id) }
-                    .padding(horizontal = 16.dp, vertical = 7.dp),
-            )
+            if (group == null) {
+                pill("＋") { creating = true }
+            } else {
+                pill("发帖") { writing = true }
+                pill(if (busy) "生成中…" else "生成") { generate(group.id) }
+            }
         }
         if (group == null) {
             LazyVerticalGrid(
@@ -139,35 +156,26 @@ fun ForumScreen() {
         } else {
             LazyColumn(
                 Modifier.fillMaxSize(),
+                state = feed,
                 contentPadding = PaddingValues(14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 items(state.posts.filter { it.groupId == group.id }, key = { it.id }) { p ->
-                    val open = expanded == p.id
                     Column(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(card)
                             .combinedClickable(
-                                onClick = { expanded = if (open) null else p.id },
+                                onClick = { postId = p.id },
                                 onLongClick = { confirm = "删除这条帖子？" to { store.deletePost(p.id) } },
                             )
                             .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(p.title, color = main, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                        Text(p.content, color = main, maxLines = if (open) Int.MAX_VALUE else 3)
+                        Text(p.content, color = main, maxLines = 3)
                         Text(p.categories.joinToString("  ") { "#$it" }, color = Green)
                         Row {
                             Text(p.author, color = sub, modifier = Modifier.weight(1f))
                             Text("💬 ${p.comments.size}", color = sub)
-                        }
-                        if (open) p.comments.forEach { c ->
-                            Column(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant).padding(10.dp),
-                            ) {
-                                Text(c.author, color = sub, fontWeight = FontWeight.SemiBold)
-                                Text(c.content, color = main)
-                            }
                         }
                     }
                 }
@@ -179,6 +187,12 @@ fun ForumScreen() {
         CreateGroupDialog(onDismiss = { creating = false }) {
             store.saveGroup(it)
             creating = false
+        }
+    }
+    if (writing && group != null) {
+        CreatePostDialog(group.id, onDismiss = { writing = false }) {
+            store.addPosts(listOf(it))
+            writing = false
         }
     }
     confirm?.let { (title, ok) ->
@@ -240,7 +254,7 @@ private fun CreateGroupDialog(onDismiss: () -> Unit, onCreate: (ForumGroup) -> U
 }
 
 @Composable
-private fun Field(hint: String, value: String, onChange: (String) -> Unit) {
+internal fun Field(hint: String, value: String, lines: Int = 1, onChange: (String) -> Unit) {
     Box(
         Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant).padding(10.dp),
@@ -249,7 +263,8 @@ private fun Field(hint: String, value: String, onChange: (String) -> Unit) {
         BasicTextField(
             value = value,
             onValueChange = onChange,
-            singleLine = true,
+            singleLine = lines == 1,
+            maxLines = lines,
             textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp),
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             modifier = Modifier.fillMaxWidth(),

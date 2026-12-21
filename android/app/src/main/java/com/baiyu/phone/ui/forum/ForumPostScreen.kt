@@ -1,0 +1,170 @@
+package com.baiyu.phone.ui.forum
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.baiyu.phone.BaiyuApp
+import com.baiyu.phone.data.forum.ForumComment
+import com.baiyu.phone.data.forum.ForumPost
+import com.baiyu.phone.data.forum.ForumStore
+import com.baiyu.phone.domain.forum.ForumCommentRunner
+import com.baiyu.phone.net.ChatClient
+import com.baiyu.phone.ui.components.AppleAction
+import com.baiyu.phone.ui.components.AppleDialog
+import com.baiyu.phone.ui.components.AppleDialogFrame
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+private val commentScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+private var commenting by mutableStateOf(false)
+
+/** 帖子详情：正文、评论楼层、底部写评论。点某条评论就是回复它。 */
+@Composable
+internal fun ForumPostScreen(post: ForumPost, onBack: () -> Unit) {
+    val app = LocalContext.current.applicationContext as BaiyuApp
+    val store = remember { ForumStore.get(app) }
+    val runner = remember { ForumCommentRunner(store, ChatClient()) }
+    var input by rememberSaveable { mutableStateOf("") }
+    var replyTo by rememberSaveable { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    BackHandler { onBack() }
+
+    fun generate() {
+        if (!app.apiSettings.config.value.ready) {
+            error = "请先配置接口"
+        } else if (!commenting) {
+            commenting = true
+            commentScope.launch {
+                try {
+                    val names = app.db.characterDao().list().filter { !it.isGroup }.map { it.name }
+                    runner.generate(post.id, names, app.apiSettings.config.value)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    error = e.message ?: "生成失败"
+                } finally {
+                    commenting = false
+                }
+            }
+        }
+    }
+
+    val main = MaterialTheme.colorScheme.onSurface
+    val sub = MaterialTheme.colorScheme.onSurfaceVariant
+
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("‹", color = Green, fontSize = 32.sp, modifier = Modifier.clickable { onBack() })
+            Spacer(Modifier.weight(1f))
+            Text(if (commenting) "围观中…" else "叫人围观", color = Green, modifier = Modifier.clickable { generate() })
+        }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(18.dp)) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(post.title, color = main, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text(post.author, color = sub)
+                    Text(post.content, color = main, fontSize = 16.sp, lineHeight = 25.sp)
+                    Text(post.categories.joinToString("  ") { "#$it" }, color = Green)
+                    Text("评论 ${post.comments.size}", color = main, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            items(post.comments, key = { it.id }) { c ->
+                Column(
+                    Modifier.fillMaxWidth().clickable { replyTo = c.author }.padding(vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(c.author, color = sub, fontWeight = FontWeight.SemiBold)
+                    Text(c.content, color = main)
+                    HorizontalDivider(Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.surfaceVariant)
+                }
+            }
+        }
+        replyTo?.let {
+            Text("回复 @$it  ✕", color = Green, modifier = Modifier.clickable { replyTo = null }.padding(horizontal = 18.dp))
+        }
+        Row(
+            Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.weight(1f)) { Field("发布你的评论", input, lines = 4) { input = it } }
+            Text(
+                "发送",
+                color = Green,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clickable {
+                    if (input.isNotBlank()) {
+                        val text = replyTo?.let { "回复 @$it：${input.trim()}" } ?: input.trim()
+                        store.addComments(
+                            post.id,
+                            listOf(ForumComment(UUID.randomUUID().toString(), "我", text, System.currentTimeMillis())),
+                        )
+                        input = ""
+                        replyTo = null
+                    }
+                }.padding(start = 14.dp),
+            )
+        }
+    }
+
+    error?.let {
+        AppleDialog(
+            title = it,
+            actions = listOf(AppleAction("好", AppleAction.Style.Bold) { error = null }),
+            onDismiss = { error = null },
+        )
+    }
+}
+
+/** 居中弹窗：自己发帖。分类写成 #标签。 */
+@Composable
+internal fun CreatePostDialog(groupId: String, onDismiss: () -> Unit, onCreate: (ForumPost) -> Unit) {
+    var title by remember { mutableStateOf("") }
+    var content by remember { mutableStateOf("") }
+    var tags by remember { mutableStateOf("") }
+    AppleDialogFrame(
+        onDismiss = onDismiss,
+        actions = listOf(
+            AppleAction("取消", onClick = onDismiss),
+            AppleAction("发布", AppleAction.Style.Bold) {
+                if (title.isNotBlank() && content.isNotBlank()) {
+                    onCreate(
+                        ForumPost(
+                            id = UUID.randomUUID().toString(),
+                            groupId = groupId,
+                            author = "我",
+                            title = title.trim(),
+                            content = content.trim(),
+                            categories = Regex("#([^\\s#]+)").findAll(tags).map { it.groupValues[1] }.toList(),
+                            timestamp = System.currentTimeMillis(),
+                        )
+                    )
+                }
+            },
+        ),
+    ) {
+        Text("发帖", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        Field("标题", title) { title = it }
+        Field("正文", content, lines = 6) { content = it }
+        Field("#标签", tags) { tags = it }
+    }
+}
