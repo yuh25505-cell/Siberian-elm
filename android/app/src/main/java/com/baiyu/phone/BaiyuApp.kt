@@ -23,6 +23,7 @@ import com.baiyu.phone.domain.CardImporter
 import com.baiyu.phone.domain.SummaryRunner
 import com.baiyu.phone.domain.call.CallController
 import com.baiyu.phone.domain.call.CallRunner
+import com.baiyu.phone.domain.weibo.WeiboCommentRunner
 import com.baiyu.phone.service.ReplyService
 import com.baiyu.phone.net.ChatClient
 import kotlinx.coroutines.CoroutineScope
@@ -45,6 +46,7 @@ class BaiyuApp : Application() {
     val fonts: FontStore by lazy { FontStore(this, avatars) }
     val tukey: TukeyStore by lazy { TukeyStore(this, avatars) }
     val weibo: WeiboStore by lazy { WeiboStore(this, avatars) }
+    val weiboComments: WeiboCommentRunner by lazy { WeiboCommentRunner(db, weibo, ChatClient()) }
     val summaryRunner: SummaryRunner by lazy { SummaryRunner(db, ChatClient()) }
     val calls: CallController by lazy {
         CallController(db, apiSettings, CallRunner(db, ChatClient())) { cid -> ReplyService.start(this, cid) }

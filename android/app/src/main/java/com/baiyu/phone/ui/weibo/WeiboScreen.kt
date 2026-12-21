@@ -22,6 +22,8 @@ import com.baiyu.phone.data.weibo.WeiboComment
 import com.baiyu.phone.data.weibo.WeiboPost
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import java.util.UUID
 
 private const val PICK_AVATAR = 1
@@ -32,13 +34,18 @@ private const val PICK_POST = 3
 @Composable
 fun WeiboScreen() {
     val app = LocalContext.current.applicationContext as BaiyuApp
+    val scope = rememberCoroutineScope()
     val state by app.weibo.value.collectAsStateWithLifecycle()
+    val api by app.apiSettings.config.collectAsStateWithLifecycle()
     val profile = state.profile
     val myName = profile.nickname.ifBlank { "我" }
     var writing by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     var commentOn by remember { mutableStateOf<Pair<Long, WeiboComment?>?>(null) }
     var deleting by remember { mutableStateOf<Long?>(null) }
+    var deletingComment by remember { mutableStateOf<Pair<Long, WeiboComment>?>(null) }
+    var generatingId by remember { mutableStateOf<Long?>(null) }
+    var notice by remember { mutableStateOf<Pair<String, String?>?>(null) }
     var imageMenu by remember { mutableStateOf<Int?>(null) }
     var picking by remember { mutableIntStateOf(0) }
     var postImage by remember { mutableStateOf("") }
@@ -63,6 +70,25 @@ fun WeiboScreen() {
         postImage = ""
         writing = false
     }
+    val generate: (Long) -> Unit = { id ->
+        if (!api.ready) {
+            notice = "请先配置接口" to "到“API设置”里填好地址、密钥和模型。"
+        } else if (generatingId == null) {
+            generatingId = id
+            scope.launch {
+                try {
+                    val n = app.weiboComments.generate(id, api)
+                    notice = if (n > 0) "成功生成了 $n 条新评论" to null else "AI没有生成有效的评论" to null
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    notice = "生成失败" to (e.message ?: "未知错误")
+                } finally {
+                    generatingId = null
+                }
+            }
+        }
+    }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
@@ -78,9 +104,12 @@ fun WeiboScreen() {
                 WeiboPostItem(
                     post = post,
                     liked = myName in post.likes,
+                    generating = generatingId == post.id,
                     onLike = { app.weibo.toggleLike(post.id, myName) },
                     onComment = { commentOn = post.id to null },
+                    onGenerate = { generate(post.id) },
                     onReply = { commentOn = post.id to it },
+                    onDeleteComment = { deletingComment = post.id to it },
                     onDelete = { deleting = post.id },
                 )
                 HorizontalDivider(thickness = 6.dp, color = MaterialTheme.colorScheme.surfaceVariant)
@@ -199,6 +228,27 @@ fun WeiboScreen() {
                 },
             ),
             onDismiss = { deleting = null },
+        )
+    }
+    deletingComment?.let { (postId, comment) ->
+        AppleDialog(
+            title = "删除这条评论？",
+            actions = listOf(
+                AppleAction("取消") { deletingComment = null },
+                AppleAction("删除", AppleAction.Style.Destructive) {
+                    app.weibo.deleteComment(postId, comment.id)
+                    deletingComment = null
+                },
+            ),
+            onDismiss = { deletingComment = null },
+        )
+    }
+    notice?.let { (title, text) ->
+        AppleDialog(
+            title = title,
+            message = text,
+            actions = listOf(AppleAction("好", AppleAction.Style.Bold) { notice = null }),
+            onDismiss = { notice = null },
         )
     }
 }

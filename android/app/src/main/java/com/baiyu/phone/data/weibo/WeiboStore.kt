@@ -59,6 +59,15 @@ class WeiboStore(ctx: Context, private val avatars: AvatarStore) {
         it.copy(comments = it.comments + comment)
     }
 
+    /** AI生成的一批评论，顺便把点赞数涨一点（和网页版一样）。 */
+    fun addComments(id: Long, list: List<WeiboComment>, moreLikes: Int) = edit(id) {
+        it.copy(comments = it.comments + list, baseLikesCount = it.baseLikesCount + moreLikes)
+    }
+
+    fun deleteComment(postId: Long, commentId: String) = edit(postId) {
+        it.copy(comments = it.comments.filter { c -> c.id != commentId })
+    }
+
     fun export(refs: FileRefs): JSONObject = encode(state.value) { refs.ref(it) }
 
     /** 导入备份覆盖：没有这一项就清空成初始。 */

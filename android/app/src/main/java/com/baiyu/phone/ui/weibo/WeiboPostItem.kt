@@ -33,14 +33,17 @@ internal fun WeiboPicture(path: String, modifier: Modifier) {
     )
 }
 
-/** 一条微博，点评论可以回复。 */
+/** 一条微博，点评论可以回复，评论右边的 × 可以删除，“生成评论”让AI写一批评论。 */
 @Composable
 internal fun WeiboPostItem(
     post: WeiboPost,
     liked: Boolean,
+    generating: Boolean,
     onLike: () -> Unit,
     onComment: () -> Unit,
+    onGenerate: () -> Unit,
     onReply: (WeiboComment) -> Unit,
+    onDeleteComment: (WeiboComment) -> Unit,
     onDelete: () -> Unit,
 ) {
     val main = MaterialTheme.colorScheme.onBackground
@@ -76,15 +79,28 @@ internal fun WeiboPostItem(
                 color = sub,
                 modifier = Modifier.clickable { onComment() }.padding(8.dp),
             )
+            Text(
+                if (generating) "生成中…" else "生成评论",
+                color = if (generating) sub else WeiboAccent,
+                modifier = Modifier.clickable(enabled = !generating) { onGenerate() }.padding(8.dp),
+            )
         }
         post.comments.forEach {
             val who = if (it.replyToNickname.isBlank()) it.authorNickname else "${it.authorNickname} 回复 ${it.replyToNickname}"
-            Text(
-                "$who：${it.text}",
-                color = main,
-                fontSize = 14.sp,
-                modifier = Modifier.fillMaxWidth().clickable { onReply(it) },
-            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                Text(
+                    "$who：${it.text}",
+                    color = main,
+                    fontSize = 14.sp,
+                    modifier = Modifier.weight(1f).clickable { onReply(it) },
+                )
+                Text(
+                    "×",
+                    color = sub,
+                    fontSize = 16.sp,
+                    modifier = Modifier.clickable { onDeleteComment(it) }.padding(horizontal = 8.dp),
+                )
+            }
         }
     }
 }
