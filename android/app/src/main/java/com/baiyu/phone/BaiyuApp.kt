@@ -17,6 +17,7 @@ import com.baiyu.phone.data.settings.FontStore
 import com.baiyu.phone.data.settings.ThemeSettingsStore
 import com.baiyu.phone.data.settings.WalletStore
 import com.baiyu.phone.data.tukey.TukeyStore
+import com.baiyu.phone.data.weibo.WeiboStore
 import com.baiyu.phone.domain.BackupRunner
 import com.baiyu.phone.domain.CardImporter
 import com.baiyu.phone.domain.SummaryRunner
@@ -43,14 +44,15 @@ class BaiyuApp : Application() {
     val desktop: DesktopStore by lazy { DesktopStore(this, avatars) }
     val fonts: FontStore by lazy { FontStore(this, avatars) }
     val tukey: TukeyStore by lazy { TukeyStore(this, avatars) }
+    val weibo: WeiboStore by lazy { WeiboStore(this, avatars) }
     val summaryRunner: SummaryRunner by lazy { SummaryRunner(db, ChatClient()) }
     val calls: CallController by lazy {
         CallController(db, apiSettings, CallRunner(db, ChatClient())) { cid -> ReplyService.start(this, cid) }
     }
     val backup: BackupRunner by lazy {
         BackupRunner(
-            BackupExporter(this, db, apiSettings, themeSettings, wallet, desktop, fonts, tukey),
-            BackupImporter(this, db, avatars, apiSettings, themeSettings, wallet, desktop, fonts, tukey)
+            BackupExporter(this, db, apiSettings, themeSettings, wallet, desktop, fonts, tukey, weibo),
+            BackupImporter(this, db, avatars, apiSettings, themeSettings, wallet, desktop, fonts, tukey, weibo)
         )
     }
 
