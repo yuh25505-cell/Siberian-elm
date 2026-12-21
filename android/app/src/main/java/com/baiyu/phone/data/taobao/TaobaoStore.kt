@@ -1,0 +1,149 @@
+package com.baiyu.phone.data.taobao
+
+import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+data class Product(val id: String, val name: String, val price: Double, val image: String, val category: String)
+
+data class CartItem(val productId: String, val quantity: Int)
+
+/** 订单记下下单时的商品名、价格、图片，商品以后删掉订单也还在。 */
+data class Order(val id: String, val name: String, val price: Double, val image: String, val quantity: Int, val timestamp: Long)
+
+/** 钱包明细：amount 正数是收入，负数是支出。 */
+data class Transaction(val id: String, val amount: Double, val description: String, val timestamp: Long)
+
+data class TaobaoState(
+    val products: List<Product> = emptyList(),
+    val cart: List<CartItem> = emptyList(),
+    val orders: List<Order> = emptyList(),
+    val transactions: List<Transaction> = emptyList(),
+)
+
+/** 桃宝的全部数据。备份时跟设置一起进出。全应用只用一份，用 get 取。 */
+class TaobaoStore private constructor(ctx: Context) {
+    private val prefs = ctx.getSharedPreferences("taobao", Context.MODE_PRIVATE)
+    private val state = MutableStateFlow(read())
+    val value: StateFlow<TaobaoState> = state
+
+    fun saveProduct(p: Product) {
+        val cur = state.value
+        val list = if (cur.products.any { it.id == p.id }) cur.products.map { if (it.id == p.id) p else it } else cur.products + p
+        save(cur.copy(products = list))
+    }
+
+    fun deleteProduct(id: String) = save(
+        state.value.copy(
+            products = state.value.products.filter { it.id != id },
+            cart = state.value.cart.filter { it.productId != id },
+        )
+    )
+
+    fun addToCart(id: String) {
+        val cart = state.value.cart
+        val next = if (cart.any { it.productId == id }) {
+            cart.map { if (it.productId == id) it.copy(quantity = it.quantity + 1) else it }
+        } else {
+            cart + CartItem(id, 1)
+        }
+        save(state.value.copy(cart = next))
+    }
+
+    /** 数量减到 0 就从购物车拿掉。 */
+    fun changeQuantity(id: String, change: Int) {
+        val next = state.value.cart
+            .map { if (it.productId == id) it.copy(quantity = it.quantity + change) else it }
+            .filter { it.quantity > 0 }
+        save(state.value.copy(cart = next))
+    }
+
+    fun removeFromCart(id: String) = save(state.value.copy(cart = state.value.cart.filter { it.productId != id }))
+
+    fun cartTotal(): Double = state.value.cart.sumOf { item ->
+        (state.value.products.firstOrNull { it.id == item.productId }?.price ?: 0.0) * item.quantity
+    }
+
+    /** 钱已经扣好以后调用：购物车变成订单，记一笔支出。 */
+    fun checkout(total: Double) {
+        val cur = state.value
+        val now = System.currentTimeMillis()
+        val bought = cur.cart.mapNotNull { item ->
+            cur.products.firstOrNull { it.id == item.productId }?.let { it to item.quantity }
+        }
+        val orders = bought.mapIndexed { i, (p, n) ->
+            Order(UUID.randomUUID().toString(), p.name, p.price, p.image, n, now + i)
+        }
+        val names = bought.map { "“${it.first.name}”" }
+        val desc = "购买商品: " + if (names.size > 2) {
+            names.take(2).joinToString("、") + " 等${names.size}件商品"
+        } else {
+            names.joinToString("、")
+        }
+        val record = Transaction(UUID.randomUUID().toString(), -total, desc, now)
+        save(cur.copy(cart = emptyList(), orders = orders.reversed() + cur.orders, transactions = listOf(record) + cur.transactions))
+    }
+
+    fun deleteTransaction(id: String) = save(state.value.copy(transactions = state.value.transactions.filter { it.id != id }))
+
+    fun export(): JSONObject = encode(state.value)
+
+    /** 导入备份覆盖：备份里没有就清空。 */
+    fun restore(o: JSONObject?) = save(if (o == null) TaobaoState() else decode(o))
+
+    private fun save(s: TaobaoState) {
+        state.value = s
+        prefs.edit().putString("data", encode(s).toString()).apply()
+    }
+
+    private fun read(): TaobaoState {
+        val raw = prefs.getString("data", null) ?: return TaobaoState()
+        return runCatching { decode(JSONObject(raw)) }.getOrDefault(TaobaoState())
+    }
+
+    private fun encode(s: TaobaoState): JSONObject {
+        val products = s.products.map {
+            JSONObject().put("id", it.id).put("name", it.name).put("price", it.price).put("image", it.image).put("category", it.category)
+        }
+        val cart = s.cart.map { JSONObject().put("productId", it.productId).put("quantity", it.quantity) }
+        val orders = s.orders.map {
+            JSONObject().put("id", it.id).put("name", it.name).put("price", it.price).put("image", it.image)
+                .put("quantity", it.quantity).put("timestamp", it.timestamp)
+        }
+        val transactions = s.transactions.map {
+            JSONObject().put("id", it.id).put("amount", it.amount).put("description", it.description).put("timestamp", it.timestamp)
+        }
+        return JSONObject().put("products", JSONArray(products)).put("cart", JSONArray(cart))
+            .put("orders", JSONArray(orders)).put("transactions", JSONArray(transactions))
+    }
+
+    private fun decode(o: JSONObject) = TaobaoState(
+        objects(o.optJSONArray("products")).map {
+            Product(it.optString("id"), it.optString("name"), it.optDouble("price", 0.0), it.optString("image"), it.optString("category"))
+        },
+        objects(o.optJSONArray("cart")).map { CartItem(it.optString("productId"), it.optInt("quantity", 1)) },
+        objects(o.optJSONArray("orders")).map {
+            Order(
+                it.optString("id"), it.optString("name"), it.optDouble("price", 0.0), it.optString("image"),
+                it.optInt("quantity", 1), it.optLong("timestamp"),
+            )
+        },
+        objects(o.optJSONArray("transactions")).map {
+            Transaction(it.optString("id"), it.optDouble("amount", 0.0), it.optString("description"), it.optLong("timestamp"))
+        },
+    )
+
+    private fun objects(a: JSONArray?) = if (a == null) emptyList() else List(a.length()) { a.getJSONObject(it) }
+
+    companion object {
+        @Volatile
+        private var instance: TaobaoStore? = null
+
+        fun get(ctx: Context): TaobaoStore = instance ?: synchronized(this) {
+            instance ?: TaobaoStore(ctx.applicationContext).also { instance = it }
+        }
+    }
+}
