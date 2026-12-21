@@ -18,6 +18,7 @@ import com.baiyu.phone.ui.desktop.IconSettingsScreen
 import com.baiyu.phone.ui.desktop.PresetScreen
 import com.baiyu.phone.ui.fonts.FontScreen
 import com.baiyu.phone.ui.forum.ForumScreen
+import com.baiyu.phone.ui.game.GameHallScreen
 import com.baiyu.phone.ui.groups.GroupCreateScreen
 import com.baiyu.phone.ui.groups.GroupEditScreen
 import com.baiyu.phone.ui.groups.GroupMembersScreen
@@ -46,6 +47,7 @@ private object Route {
     const val STUDIO = "studio"
     const val TAOBAO = "taobao"
     const val DATE = "date"
+    const val GAME_HALL = "game-hall"
     const val CHAT = "chat/{cid}"
     const val SETTINGS = "settings"
     const val API = "settings/api"
@@ -94,7 +96,8 @@ fun AppNav(openChat: String?, onOpenChatHandled: () -> Unit) {
                 onOpenForum = { nav.navigate(Route.FORUM) },
                 onOpenStudio = { nav.navigate(Route.STUDIO) },
                 onOpenTaobao = { nav.navigate(Route.TAOBAO) },
-                onOpenDate = { nav.navigate(Route.DATE) }
+                onOpenDate = { nav.navigate(Route.DATE) },
+                onOpenGameHall = { nav.navigate(Route.GAME_HALL) }
             )
         }
         composable(Route.FONTS) { FontScreen() }
@@ -104,6 +107,7 @@ fun AppNav(openChat: String?, onOpenChatHandled: () -> Unit) {
         composable(Route.STUDIO) { StudioScreen() }
         composable(Route.TAOBAO) { TaobaoScreen() }
         composable(Route.DATE) { DateScreen() }
+        composable(Route.GAME_HALL) { GameHallScreen() }
         composable(Route.APPEARANCE) {
             AppearanceScreen(
                 onOpenMore = { nav.navigate(Route.SETTINGS) },

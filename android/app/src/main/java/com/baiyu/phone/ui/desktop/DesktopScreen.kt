@@ -68,7 +68,8 @@ fun DesktopScreen(
     onOpenForum: () -> Unit,
     onOpenStudio: () -> Unit,
     onOpenTaobao: () -> Unit,
-    onOpenDate: () -> Unit
+    onOpenDate: () -> Unit,
+    onOpenGameHall: () -> Unit
 ) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val ds by app.desktop.value.collectAsStateWithLifecycle()
@@ -161,7 +162,7 @@ fun DesktopScreen(
                         .padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
                     if (page == 0) FirstPage(c, guard(onOpenChats), guard(onOpenWorldBooks), guard(onOpenWeibo), soon)
-                    else SecondPage(c, guard(onOpenTukey), guard(onOpenForum), guard(onOpenTaobao), guard(onOpenDate), soon)
+                    else SecondPage(c, guard(onOpenTukey), guard(onOpenForum), guard(onOpenTaobao), guard(onOpenDate), guard(onOpenGameHall), soon)
                 }
             }
 
@@ -294,6 +295,7 @@ private fun SecondPage(
     onOpenForum: () -> Unit,
     onOpenTaobao: () -> Unit,
     onOpenDate: () -> Unit,
+    onOpenGameHall: () -> Unit,
     soon: (String) -> () -> Unit
 ) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -305,7 +307,7 @@ private fun SecondPage(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Movable("app.x", c) { AppIcon("x", "X社交", "✖️", Color(0xFF111111), c, soon("X社交")) }
-                Movable("app.game", c) { AppIcon("game", "游戏大厅", "🎮", Color(0xFF8E5CF6), c, soon("游戏大厅")) }
+                Movable("app.game", c) { AppIcon("game", "游戏大厅", "🎮", Color(0xFF8E5CF6), c, onOpenGameHall) }
             }
         }
     }
