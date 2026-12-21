@@ -38,8 +38,13 @@ import java.util.UUID
 internal fun ShopPage(products: List<Product>, onOpen: (Product) -> Unit, onLong: (Product) -> Unit, onAdd: () -> Unit) {
     var category by rememberSaveable { mutableStateOf("") }
     var ai by rememberSaveable { mutableStateOf(false) }
+    var eleme by rememberSaveable { mutableStateOf(false) }
     if (ai) {
         AiProductPage { ai = false }
+        return
+    }
+    if (eleme) {
+        ElemePage { eleme = false }
         return
     }
     val categories = products.map { it.category }.filter { it.isNotBlank() }.distinct()
@@ -48,6 +53,7 @@ internal fun ShopPage(products: List<Product>, onOpen: (Product) -> Unit, onLong
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("桃宝", color = Orange, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text("🍜", fontSize = 22.sp, modifier = Modifier.clickable { eleme = true }.padding(horizontal = 10.dp))
             Text("✨", fontSize = 22.sp, modifier = Modifier.clickable { ai = true }.padding(horizontal = 10.dp))
             Text("＋", color = Orange, fontSize = 28.sp, modifier = Modifier.clickable(onClick = onAdd).padding(horizontal = 6.dp))
         }
