@@ -9,13 +9,22 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
+/** 角色在微博上的资料；空着的项沿用角色本身。 */
+data class WeiboRole(
+    val nickname: String = "",
+    val avatar: String = "",
+    val profession: String = "",
+    val instruction: String = "",
+)
+
 data class WeiboState(
     val profile: WeiboProfile = WeiboProfile(),
     val posts: List<WeiboPost> = emptyList(),
     val discover: WeiboDiscover = WeiboDiscover(),
+    val roles: Map<String, WeiboRole> = emptyMap(),
 )
 
-/** 微博的全部数据：个人资料、帖子、广场和热搜。备份时跟设置一起进出。 */
+/** 微博的全部数据：个人资料、帖子、广场和热搜、角色资料。备份时跟设置一起进出。 */
 class WeiboStore(ctx: Context, private val avatars: AvatarStore) {
     private val prefs = ctx.getSharedPreferences("weibo", Context.MODE_PRIVATE)
     private val state = MutableStateFlow(read())
@@ -31,6 +40,13 @@ class WeiboStore(ctx: Context, private val avatars: AvatarStore) {
             old.background to new.background,
         ).forEach { (a, b) -> if (a != b) remove(a) }
         save(s.copy(profile = new))
+    }
+
+    fun setRole(charId: String, role: WeiboRole) {
+        val s = state.value
+        val old = s.roles[charId]?.avatar.orEmpty()
+        if (old != role.avatar) remove(old)
+        save(s.copy(roles = s.roles + (charId to role)))
     }
 
     /** 帖子里的头像单独复制一份，角色换头像或被删掉也不影响旧帖子。 */
@@ -140,12 +156,32 @@ class WeiboStore(ctx: Context, private val avatars: AvatarStore) {
                     .put("imageUrl", p(it.imageUrl))
             )
         }
-        return JSONObject().put("profile", profile).put("posts", posts).put("discover", s.discover.toJson())
+        val roles = JSONObject()
+        s.roles.forEach { (id, r) ->
+            roles.put(
+                id,
+                JSONObject().put("nickname", r.nickname).put("avatar", p(r.avatar))
+                    .put("profession", r.profession).put("instruction", r.instruction)
+            )
+        }
+        return JSONObject().put("profile", profile).put("posts", posts)
+            .put("discover", s.discover.toJson()).put("roles", roles)
     }
 
     private fun decode(o: JSONObject, file: (String) -> String): WeiboState {
         val profile = o.optJSONObject("profile")?.let { WeiboProfile.fromJson(it) } ?: WeiboProfile()
         val posts = o.optJSONArray("posts") ?: JSONArray()
+        val rolesJson = o.optJSONObject("roles") ?: JSONObject()
+        val roles = linkedMapOf<String, WeiboRole>()
+        rolesJson.keys().forEach { id ->
+            val r = rolesJson.getJSONObject(id)
+            roles[id] = WeiboRole(
+                r.optString("nickname"),
+                file(r.optString("avatar")),
+                r.optString("profession"),
+                r.optString("instruction"),
+            )
+        }
         return WeiboState(
             profile = profile.copy(
                 avatar = file(profile.avatar),
@@ -161,6 +197,7 @@ class WeiboStore(ctx: Context, private val avatars: AvatarStore) {
                 )
             },
             discover = o.optJSONObject("discover")?.let { WeiboDiscover.fromJson(it) } ?: WeiboDiscover(),
+            roles = roles,
         )
     }
 }

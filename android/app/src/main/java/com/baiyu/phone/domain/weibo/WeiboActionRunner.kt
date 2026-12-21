@@ -28,17 +28,22 @@ class WeiboActionRunner(
         val persona = c.aiPersona.ifBlank { "一个普通的微博用户。" }
         val hintText = hint.trim().ifBlank { "无" }
         val posts = store.value.value.posts
+        val role = store.value.value.roles[c.id]
+        val name = role?.nickname.orEmpty().ifBlank { c.name }
+        val avatar = role?.avatar.orEmpty().ifBlank { c.avatarPath }
+        val profession = role?.profession.orEmpty().ifBlank { "未设定" }
+        val instruction = role?.instruction.orEmpty().ifBlank { "无" }
 
         if (type == POST) {
             val prompt = """
 # 任务: 角色扮演与微博创作
-你现在【就是】角色“${c.name}”。
+你现在【就是】角色“$name”。
 你的任务是根据你的身份信息，创作一条全新的微博。
 # 你的身份信息
-- **你的名字**: ${c.name}
-- **你的职业**: 未设定
+- **你的名字**: $name
+- **你的职业**: $profession
 - **你的人设**: $persona
-- **你的微博指令 (必须遵守)**: 无
+- **你的微博指令 (必须遵守)**: $instruction
 - **用户给你的提示 (可选参考)**: $hintText
 # 【【【评论生成核心规则】】】
 1.  **【【【严禁使用】】】**: 绝对禁止使用 “路人甲”、“网友A”、“粉丝B” 这类代号作为评论者昵称。
@@ -69,8 +74,8 @@ class WeiboActionRunner(
                     id = now,
                     authorId = c.id,
                     authorType = "char",
-                    authorNickname = c.name,
-                    authorAvatar = c.avatarPath,
+                    authorNickname = name,
+                    authorAvatar = avatar,
                     content = content,
                     timestamp = now,
                     comments = comments,
@@ -90,13 +95,13 @@ class WeiboActionRunner(
             }
             val prompt = """
 # 任务: 角色扮演与微博评论
-你现在【就是】角色“${c.name}”。
+你现在【就是】角色“$name”。
 $task
 # 你的身份信息
-- **你的名字**: ${c.name}
-- **你的职业**: 未设定
+- **你的名字**: $name
+- **你的职业**: $profession
 - **你的人设**: $persona
-- **你的微博指令 (必须遵守)**: 无
+- **你的微博指令 (必须遵守)**: $instruction
 - **用户给你的提示 (可选参考)**: $hintText
 # 被评论的微博
 - 作者: ${target.authorNickname}
@@ -114,7 +119,7 @@ $task
                 WeiboComment(
                     id = UUID.randomUUID().toString(),
                     authorId = c.id,
-                    authorNickname = c.name,
+                    authorNickname = name,
                     text = text,
                     timestamp = System.currentTimeMillis(),
                 ),
