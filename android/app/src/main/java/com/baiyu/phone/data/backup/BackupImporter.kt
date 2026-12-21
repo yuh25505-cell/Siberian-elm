@@ -8,6 +8,7 @@ import com.baiyu.phone.data.date.DateStore
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.files.AvatarStore
 import com.baiyu.phone.data.forum.ForumStore
+import com.baiyu.phone.data.game.LudoBankStore
 import com.baiyu.phone.data.settings.ApiConfig
 import com.baiyu.phone.data.settings.ApiSettingsStore
 import com.baiyu.phone.data.settings.DesktopStore
@@ -143,6 +144,7 @@ class BackupImporter(
         StudioStore.get(ctx).restore(settings?.optJSONObject("studio"))
         TaobaoStore.get(ctx).restore(settings?.optJSONObject("taobao"))
         DateStore.get(ctx).restore(settings?.optJSONObject("date"))
+        LudoBankStore.get(ctx).restore(settings?.optJSONObject("ludoBanks"))
     }
 
     private suspend fun readMessages(src: File, file: (String) -> String) {
