@@ -57,7 +57,7 @@ private var busy by mutableStateOf(false)
 /** 名字叫这个的小组，“生成”会打开同人文创作弹窗，和网页版一致。 */
 private const val FANFIC_GROUP = "同人文小组"
 
-/** 圈子：两列小组卡片，点进去是帖子流，再点进帖子详情。 */
+/** 圈子：两列小组卡片，点进去是帖子流，再点进帖子详情；首页右上“书架”看追更的连载。 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ForumScreen() {
@@ -67,6 +67,7 @@ fun ForumScreen() {
     val state by store.value.collectAsStateWithLifecycle()
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
     var postId by rememberSaveable { mutableStateOf<String?>(null) }
+    var shelf by rememberSaveable { mutableStateOf(false) }
     var creating by remember { mutableStateOf(false) }
     var writing by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
@@ -84,6 +85,10 @@ fun ForumScreen() {
     val post = state.posts.firstOrNull { it.id == postId }
     if (post != null) {
         ForumPostScreen(post) { postId = null }
+        return
+    }
+    if (shelf && group == null) {
+        ForumBookshelfScreen(onBack = { shelf = false }, onOpenPost = { postId = it })
         return
     }
 
@@ -111,7 +116,9 @@ fun ForumScreen() {
         busy = true
         forumScope.launch {
             try {
-                FanficRunner(store, ChatClient()).generateShort(groupId, req, app.apiSettings.config.value)
+                val fanfic = FanficRunner(store, ChatClient())
+                if (req.long) fanfic.startLong(groupId, req, app.apiSettings.config.value)
+                else fanfic.generateShort(groupId, req, app.apiSettings.config.value)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -178,6 +185,7 @@ fun ForumScreen() {
                 filtering = true
             }
             if (group == null) {
+                pill("书架", tint = true) { shelf = true }
                 pill("＋") { creating = true }
             } else {
                 pill("发帖") { writing = true }
