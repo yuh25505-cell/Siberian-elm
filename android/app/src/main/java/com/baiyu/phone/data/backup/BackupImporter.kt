@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.room.withTransaction
 import com.baiyu.phone.data.AppDatabase
+import com.baiyu.phone.data.date.DateStore
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.files.AvatarStore
 import com.baiyu.phone.data.forum.ForumStore
@@ -141,6 +142,7 @@ class BackupImporter(
         ForumStore.get(ctx).restore(settings?.optJSONObject("forum"))
         StudioStore.get(ctx).restore(settings?.optJSONObject("studio"))
         TaobaoStore.get(ctx).restore(settings?.optJSONObject("taobao"))
+        DateStore.get(ctx).restore(settings?.optJSONObject("date"))
     }
 
     private suspend fun readMessages(src: File, file: (String) -> String) {
