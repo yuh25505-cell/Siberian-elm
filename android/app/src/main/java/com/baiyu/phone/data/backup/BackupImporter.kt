@@ -6,6 +6,7 @@ import androidx.room.withTransaction
 import com.baiyu.phone.data.AppDatabase
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.files.AvatarStore
+import com.baiyu.phone.data.forum.ForumStore
 import com.baiyu.phone.data.settings.ApiConfig
 import com.baiyu.phone.data.settings.ApiSettingsStore
 import com.baiyu.phone.data.settings.DesktopStore
@@ -135,6 +136,7 @@ class BackupImporter(
         fonts.restore(settings?.optJSONObject("fonts"), file)
         tukey.restore(settings?.optJSONObject("tukey"), file)
         weibo.restore(settings?.optJSONObject("weibo"), file)
+        ForumStore.get(ctx).restore(settings?.optJSONObject("forum"))
     }
 
     private suspend fun readMessages(src: File, file: (String) -> String) {

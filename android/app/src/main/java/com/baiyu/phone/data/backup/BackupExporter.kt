@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
 import com.baiyu.phone.data.AppDatabase
+import com.baiyu.phone.data.forum.ForumStore
 import com.baiyu.phone.data.settings.ApiSettingsStore
 import com.baiyu.phone.data.settings.DesktopStore
 import com.baiyu.phone.data.settings.FontStore
@@ -76,6 +77,7 @@ class BackupExporter(
             .put("fonts", fonts.export(refs))
             .put("tukey", tukey.export(refs))
             .put("weibo", weibo.export(refs))
+            .put("forum", ForumStore.get(ctx).export())
         return JSONObject()
             .put("app", BackupFormat.APP)
             .put("format", BackupFormat.VERSION)
