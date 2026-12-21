@@ -12,9 +12,10 @@ import java.io.File
 data class WeiboState(
     val profile: WeiboProfile = WeiboProfile(),
     val posts: List<WeiboPost> = emptyList(),
+    val discover: WeiboDiscover = WeiboDiscover(),
 )
 
-/** 微博的全部数据：个人资料和帖子。备份时跟设置一起进出。 */
+/** 微博的全部数据：个人资料、帖子、广场和热搜。备份时跟设置一起进出。 */
 class WeiboStore(ctx: Context, private val avatars: AvatarStore) {
     private val prefs = ctx.getSharedPreferences("weibo", Context.MODE_PRIVATE)
     private val state = MutableStateFlow(read())
@@ -68,6 +69,23 @@ class WeiboStore(ctx: Context, private val avatars: AvatarStore) {
         it.copy(comments = it.comments.filter { c -> c.id != commentId })
     }
 
+    fun setHot(list: List<HotItem>) = editDiscover { it.copy(hot = list) }
+
+    fun setPlaza(list: List<FeedPost>) = editDiscover { it.copy(plaza = list) }
+
+    fun setTopicFeed(topic: String, list: List<FeedPost>) =
+        editDiscover { it.copy(topicFeeds = it.topicFeeds + (topic to list)) }
+
+    /** topic 为空就是广场里的帖子，否则是该话题里的帖子。 */
+    fun deleteFeedPost(topic: String?, index: Int) = editDiscover { d ->
+        if (topic == null) {
+            d.copy(plaza = d.plaza.filterIndexed { i, _ -> i != index })
+        } else {
+            val old = d.topicFeeds[topic] ?: return@editDiscover d
+            d.copy(topicFeeds = d.topicFeeds + (topic to old.filterIndexed { i, _ -> i != index }))
+        }
+    }
+
     fun export(refs: FileRefs): JSONObject = encode(state.value) { refs.ref(it) }
 
     /** 导入备份覆盖：没有这一项就清空成初始。 */
@@ -78,6 +96,11 @@ class WeiboStore(ctx: Context, private val avatars: AvatarStore) {
     private fun edit(id: Long, f: (WeiboPost) -> WeiboPost) {
         val s = state.value
         save(s.copy(posts = s.posts.map { if (it.id == id) f(it) else it }))
+    }
+
+    private fun editDiscover(f: (WeiboDiscover) -> WeiboDiscover) {
+        val s = state.value
+        save(s.copy(discover = f(s.discover)))
     }
 
     private fun isLocal(x: String) = x.isNotBlank() && !x.startsWith("http") && !x.startsWith("data:")
@@ -117,7 +140,7 @@ class WeiboStore(ctx: Context, private val avatars: AvatarStore) {
                     .put("imageUrl", p(it.imageUrl))
             )
         }
-        return JSONObject().put("profile", profile).put("posts", posts)
+        return JSONObject().put("profile", profile).put("posts", posts).put("discover", s.discover.toJson())
     }
 
     private fun decode(o: JSONObject, file: (String) -> String): WeiboState {
@@ -137,6 +160,7 @@ class WeiboStore(ctx: Context, private val avatars: AvatarStore) {
                     imageUrl = file(p.imageUrl),
                 )
             },
+            discover = o.optJSONObject("discover")?.let { WeiboDiscover.fromJson(it) } ?: WeiboDiscover(),
         )
     }
 }

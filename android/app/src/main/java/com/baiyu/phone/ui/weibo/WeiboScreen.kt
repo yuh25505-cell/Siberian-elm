@@ -33,9 +33,9 @@ private const val PICK_AVATAR = 1
 private const val PICK_COVER = 2
 private const val PICK_POST = 3
 
-/** 微博主页：顶部个人名片，下面是帖子流，右下角发微博。 */
+/** “我的微博”页签：顶部个人名片，下面是帖子流，右下角发微博和角色行动。 */
 @Composable
-fun WeiboScreen() {
+internal fun WeiboMineTab() {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val scope = rememberCoroutineScope()
     val actions = remember { WeiboActionRunner(app.db, app.weibo, ChatClient()) }
@@ -140,7 +140,7 @@ fun WeiboScreen() {
             }
         }
         Row(
-            Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(20.dp),
+            Modifier.align(Alignment.BottomEnd).padding(20.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
