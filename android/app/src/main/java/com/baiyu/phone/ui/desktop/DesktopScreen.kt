@@ -67,7 +67,8 @@ fun DesktopScreen(
     onOpenWeibo: () -> Unit,
     onOpenForum: () -> Unit,
     onOpenStudio: () -> Unit,
-    onOpenTaobao: () -> Unit
+    onOpenTaobao: () -> Unit,
+    onOpenDate: () -> Unit
 ) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val ds by app.desktop.value.collectAsStateWithLifecycle()
@@ -160,7 +161,7 @@ fun DesktopScreen(
                         .padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
                     if (page == 0) FirstPage(c, guard(onOpenChats), guard(onOpenWorldBooks), guard(onOpenWeibo), soon)
-                    else SecondPage(c, guard(onOpenTukey), guard(onOpenForum), guard(onOpenTaobao), soon)
+                    else SecondPage(c, guard(onOpenTukey), guard(onOpenForum), guard(onOpenTaobao), guard(onOpenDate), soon)
                 }
             }
 
@@ -292,6 +293,7 @@ private fun SecondPage(
     onOpenTukey: () -> Unit,
     onOpenForum: () -> Unit,
     onOpenTaobao: () -> Unit,
+    onOpenDate: () -> Unit,
     soon: (String) -> () -> Unit
 ) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -311,7 +313,7 @@ private fun SecondPage(
     Box(Modifier.padding(top = 14.dp)) { Movable("note", c) { NoteWidget(c) } }
     Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Movable("app.taobao", c) { AppIcon("taobao", "桃宝", "🍑", Color(0xFFFF6A00), c, onOpenTaobao) }
-        Movable("app.date", c) { AppIcon("date", "约会大作战", "💘", Color(0xFFAF52DE), c, soon("约会大作战")) }
+        Movable("app.date", c) { AppIcon("date", "约会大作战", "💘", Color(0xFFAF52DE), c, onOpenDate) }
         Movable("app.kk", c) { AppIcon("kk", "kk查岗", "🐱", Color(0xFFFF9FB5), c, soon("kk查岗")) }
         Movable("app.tutu", c) { AppIcon("tutu", "兔兔记账", "🐰", Color(0xFF64D2FF), c, onOpenTukey) }
     }
