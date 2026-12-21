@@ -23,6 +23,7 @@ data class WeiboState(
     val discover: WeiboDiscover = WeiboDiscover(),
     val roles: Map<String, WeiboRole> = emptyMap(),
     val dms: List<FanChat> = emptyList(),
+    val roleDms: Map<String, List<FanChat>> = emptyMap(),
 )
 
 /** 微博的全部数据：个人资料、帖子、广场和热搜、角色资料、私信。备份时跟设置一起进出。 */
@@ -53,6 +54,12 @@ class WeiboStore(ctx: Context, private val avatars: AvatarStore) {
     fun updateDms(f: (List<FanChat>) -> List<FanChat>) {
         val s = state.value
         save(s.copy(dms = f(s.dms)))
+    }
+
+    /** 某个角色收到的粉丝私信。 */
+    fun updateRoleDms(charId: String, f: (List<FanChat>) -> List<FanChat>) {
+        val s = state.value
+        save(s.copy(roleDms = s.roleDms + (charId to f(s.roleDms[charId].orEmpty()))))
     }
 
     /** 帖子里的头像单独复制一份，角色换头像或被删掉也不影响旧帖子。 */
@@ -170,10 +177,15 @@ class WeiboStore(ctx: Context, private val avatars: AvatarStore) {
                     .put("profession", r.profession).put("instruction", r.instruction)
             )
         }
+        val roleDms = JSONObject()
+        s.roleDms.forEach { (id, l) -> roleDms.put(id, JSONArray(l.map { it.toJson() })) }
         return JSONObject().put("profile", profile).put("posts", posts)
             .put("discover", s.discover.toJson()).put("roles", roles)
             .put("dms", JSONArray(s.dms.map { it.toJson() }))
+            .put("roleDms", roleDms)
     }
+
+    private fun chats(a: JSONArray) = List(a.length()) { FanChat.fromJson(a.getJSONObject(it)) }
 
     private fun decode(o: JSONObject, file: (String) -> String): WeiboState {
         val profile = o.optJSONObject("profile")?.let { WeiboProfile.fromJson(it) } ?: WeiboProfile()
@@ -189,7 +201,9 @@ class WeiboStore(ctx: Context, private val avatars: AvatarStore) {
                 r.optString("instruction"),
             )
         }
-        val dms = o.optJSONArray("dms") ?: JSONArray()
+        val roleDmsJson = o.optJSONObject("roleDms") ?: JSONObject()
+        val roleDms = linkedMapOf<String, List<FanChat>>()
+        roleDmsJson.keys().forEach { id -> roleDms[id] = chats(roleDmsJson.getJSONArray(id)) }
         return WeiboState(
             profile = profile.copy(
                 avatar = file(profile.avatar),
@@ -206,7 +220,8 @@ class WeiboStore(ctx: Context, private val avatars: AvatarStore) {
             },
             discover = o.optJSONObject("discover")?.let { WeiboDiscover.fromJson(it) } ?: WeiboDiscover(),
             roles = roles,
-            dms = List(dms.length()) { FanChat.fromJson(dms.getJSONObject(it)) },
+            dms = chats(o.optJSONArray("dms") ?: JSONArray()),
+            roleDms = roleDms,
         )
     }
 }

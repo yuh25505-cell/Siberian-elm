@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -29,8 +30,23 @@ internal fun WeiboRoleHome(charId: String, charName: String, charAvatar: String,
     val role = state.roles[charId] ?: WeiboRole()
     val name = role.nickname.ifBlank { charName }
     var editing by remember { mutableStateOf(false) }
+    var inbox by rememberSaveable { mutableStateOf(false) }
     val main = MaterialTheme.colorScheme.onBackground
     val sub = MaterialTheme.colorScheme.onSurfaceVariant
+
+    if (inbox) {
+        WeiboRoleDm(charId, name, role.avatar.ifBlank { charAvatar }) { inbox = false }
+        return
+    }
+
+    @Composable
+    fun pill(label: String, onClick: () -> Unit) = Text(
+        label,
+        color = WeiboAccent,
+        modifier = Modifier.clickable { onClick() }
+            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(18.dp))
+            .padding(horizontal = 20.dp, vertical = 8.dp),
+    )
 
     WeiboPostList(state.posts.filter { it.authorId == charId }) {
         Column(
@@ -48,13 +64,10 @@ internal fun WeiboRoleHome(charId: String, charName: String, charAvatar: String,
             Avatar(role.avatar.ifBlank { charAvatar }, name, 88.dp)
             Text(name, color = main, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             if (role.profession.isNotBlank()) Text(role.profession, color = sub)
-            Text(
-                "编辑资料",
-                color = WeiboAccent,
-                modifier = Modifier.clickable { editing = true }
-                    .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(18.dp))
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                pill("编辑资料") { editing = true }
+                pill("粉丝私信") { inbox = true }
+            }
         }
     }
 
