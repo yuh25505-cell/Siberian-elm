@@ -1,5 +1,7 @@
 package com.baiyu.phone.ui.weibo
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,14 +14,17 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
 import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.data.weibo.WeiboComment
 import com.baiyu.phone.data.weibo.WeiboPost
@@ -27,12 +32,16 @@ import com.baiyu.phone.data.weibo.WeiboProfile
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.Avatar
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
 private val Accent = Color(0xFFFF8200)
+private const val PICK_AVATAR = 1
+private const val PICK_COVER = 2
+private const val PICK_POST = 3
 
 /** 微博主页：顶部个人名片，下面是帖子流，右下角发微博。 */
 @Composable
@@ -45,10 +54,41 @@ fun WeiboScreen() {
     var editing by remember { mutableStateOf(false) }
     var commentOn by remember { mutableStateOf<Long?>(null) }
     var deleting by remember { mutableStateOf<Long?>(null) }
+    var imageMenu by remember { mutableStateOf<Int?>(null) }
+    var picking by remember { mutableIntStateOf(0) }
+    var postImage by remember { mutableStateOf("") }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        val path = uri?.let { app.avatars.saveFromUri(it) } ?: return@rememberLauncherForActivityResult
+        when (picking) {
+            PICK_AVATAR -> app.weibo.updateProfile { it.copy(avatar = path) }
+            PICK_COVER -> app.weibo.updateProfile { it.copy(background = path) }
+            PICK_POST -> {
+                if (postImage.isNotBlank()) app.avatars.delete(postImage)
+                postImage = path
+            }
+        }
+    }
+    val pick: (Int) -> Unit = {
+        picking = it
+        picker.launch("image/*")
+    }
+    val closeWriting = {
+        if (postImage.isNotBlank()) app.avatars.delete(postImage)
+        postImage = ""
+        writing = false
+    }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
-            item { Header(profile, myName) { editing = true } }
+            item {
+                Header(
+                    profile, myName,
+                    onEdit = { editing = true },
+                    onAvatar = { imageMenu = PICK_AVATAR },
+                    onCover = { imageMenu = PICK_COVER },
+                )
+            }
             items(state.posts, key = { it.id }) { post ->
                 PostItem(
                     post = post,
@@ -68,7 +108,19 @@ fun WeiboScreen() {
     }
 
     if (writing) {
-        FieldsDialog("发微博", listOf("分享新鲜事" to "", "配图描述" to ""), { writing = false }) { v ->
+        FieldsDialog(
+            "发微博",
+            listOf("分享新鲜事" to "", "配图描述" to ""),
+            closeWriting,
+            extra = {
+                if (postImage.isNotBlank()) Picture(postImage, Modifier.fillMaxWidth().height(140.dp))
+                Text(
+                    if (postImage.isBlank()) "添加图片" else "更换图片",
+                    color = Accent,
+                    modifier = Modifier.clickable { pick(PICK_POST) }.padding(4.dp),
+                )
+            },
+        ) { v ->
             if (v[0].isNotBlank()) {
                 val likes = (parseCount(profile.fansCount) * (0.1 + Math.random() * 0.1)).toInt()
                 val now = System.currentTimeMillis()
@@ -80,12 +132,14 @@ fun WeiboScreen() {
                         authorNickname = myName,
                         authorAvatar = profile.avatar,
                         content = v[0].trim(),
+                        imageUrl = postImage,
                         imageDescription = v[1].trim(),
                         timestamp = now,
                         baseLikesCount = likes,
                         baseCommentsCount = (likes * (0.05 + Math.random() * 0.1)).toInt(),
                     )
                 )
+                postImage = ""
                 writing = false
             }
         }
@@ -124,6 +178,27 @@ fun WeiboScreen() {
             }
         }
     }
+    imageMenu?.let { target ->
+        val cover = target == PICK_COVER
+        val current = if (cover) profile.background else profile.avatar
+        AppleDialog(
+            title = if (cover) "背景图" else "头像",
+            actions = buildList {
+                add(AppleAction("从相册选择") {
+                    imageMenu = null
+                    pick(target)
+                })
+                if (current.isNotBlank()) {
+                    add(AppleAction("恢复默认", AppleAction.Style.Destructive) {
+                        app.weibo.updateProfile { if (cover) it.copy(background = "") else it.copy(avatar = "") }
+                        imageMenu = null
+                    })
+                }
+                add(AppleAction("取消", AppleAction.Style.Bold) { imageMenu = null })
+            },
+            onDismiss = { imageMenu = null },
+        )
+    }
     deleting?.let { id ->
         AppleDialog(
             title = "删除这条微博？",
@@ -140,17 +215,44 @@ fun WeiboScreen() {
 }
 
 @Composable
-private fun Header(profile: WeiboProfile, name: String, onEdit: () -> Unit) {
+private fun Picture(path: String, modifier: Modifier) {
+    AsyncImage(
+        model = if (path.startsWith("http")) path else File(path),
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = modifier.clip(RoundedCornerShape(12.dp)),
+    )
+}
+
+@Composable
+private fun Header(
+    profile: WeiboProfile,
+    name: String,
+    onEdit: () -> Unit,
+    onAvatar: () -> Unit,
+    onCover: () -> Unit,
+) {
     Column(Modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth().height(190.dp)) {
             Box(
                 Modifier.fillMaxWidth().height(150.dp)
                     .background(Brush.linearGradient(listOf(Color(0xFFFFB340), Accent, Color(0xFFFF453A))))
-            )
+                    .clickable { onCover() }
+            ) {
+                if (profile.background.isNotBlank()) {
+                    AsyncImage(
+                        model = File(profile.background),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
             Avatar(
                 profile.avatar, name, 80.dp,
                 Modifier.align(Alignment.BottomStart).padding(start = 16.dp)
-                    .border(3.dp, MaterialTheme.colorScheme.background, CircleShape),
+                    .border(3.dp, MaterialTheme.colorScheme.background, CircleShape)
+                    .clip(CircleShape).clickable { onAvatar() },
             )
             Text(
                 "编辑资料",
@@ -193,6 +295,7 @@ private fun PostItem(post: WeiboPost, liked: Boolean, onLike: () -> Unit, onComm
             Text("···", color = sub, fontSize = 20.sp, modifier = Modifier.clickable { onDelete() }.padding(8.dp))
         }
         Text(post.content, color = main, fontSize = 16.sp, lineHeight = 24.sp)
+        if (post.imageUrl.isNotBlank()) Picture(post.imageUrl, Modifier.fillMaxWidth().height(220.dp))
         if (post.imageDescription.isNotBlank()) {
             Box(
                 Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))
@@ -223,6 +326,7 @@ private fun FieldsDialog(
     title: String,
     fields: List<Pair<String, String>>,
     onDismiss: () -> Unit,
+    extra: @Composable () -> Unit = {},
     onDone: (List<String>) -> Unit,
 ) {
     val values = remember { mutableStateListOf<String>().apply { addAll(fields.map { it.second }) } }
@@ -254,6 +358,7 @@ private fun FieldsDialog(
                         maxLines = 6,
                     )
                 }
+                extra()
             }
         }
     }
