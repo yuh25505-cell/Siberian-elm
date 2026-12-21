@@ -64,7 +64,8 @@ fun DesktopScreen(
     onOpenAppearance: () -> Unit,
     onOpenFonts: () -> Unit,
     onOpenTukey: () -> Unit,
-    onOpenWeibo: () -> Unit
+    onOpenWeibo: () -> Unit,
+    onOpenForum: () -> Unit
 ) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val ds by app.desktop.value.collectAsStateWithLifecycle()
@@ -157,7 +158,7 @@ fun DesktopScreen(
                         .padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
                     if (page == 0) FirstPage(c, guard(onOpenChats), guard(onOpenWorldBooks), guard(onOpenWeibo), soon)
-                    else SecondPage(c, guard(onOpenTukey), soon)
+                    else SecondPage(c, guard(onOpenTukey), guard(onOpenForum), soon)
                 }
             }
 
@@ -284,12 +285,12 @@ private fun FirstPage(
 }
 
 @Composable
-private fun SecondPage(c: DesktopCtx, onOpenTukey: () -> Unit, soon: (String) -> () -> Unit) {
+private fun SecondPage(c: DesktopCtx, onOpenTukey: () -> Unit, onOpenForum: () -> Unit, soon: (String) -> () -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Movable("p2", c) { SecondPageWidget(c) }
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Movable("app.forum", c) { AppIcon("forum", "圈子", "🟢", Color(0xFF2E9E5B), c, soon("圈子")) }
+                Movable("app.forum", c) { AppIcon("forum", "圈子", "🟢", Color(0xFF2E9E5B), c, onOpenForum) }
                 Movable("app.love", c) { AppIcon("love", "情侣空间", "💞", Color(0xFFFF6482), c, soon("情侣空间")) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
