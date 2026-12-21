@@ -22,9 +22,10 @@ data class WeiboState(
     val posts: List<WeiboPost> = emptyList(),
     val discover: WeiboDiscover = WeiboDiscover(),
     val roles: Map<String, WeiboRole> = emptyMap(),
+    val dms: List<FanChat> = emptyList(),
 )
 
-/** 微博的全部数据：个人资料、帖子、广场和热搜、角色资料。备份时跟设置一起进出。 */
+/** 微博的全部数据：个人资料、帖子、广场和热搜、角色资料、私信。备份时跟设置一起进出。 */
 class WeiboStore(ctx: Context, private val avatars: AvatarStore) {
     private val prefs = ctx.getSharedPreferences("weibo", Context.MODE_PRIVATE)
     private val state = MutableStateFlow(read())
@@ -47,6 +48,11 @@ class WeiboStore(ctx: Context, private val avatars: AvatarStore) {
         val old = s.roles[charId]?.avatar.orEmpty()
         if (old != role.avatar) remove(old)
         save(s.copy(roles = s.roles + (charId to role)))
+    }
+
+    fun updateDms(f: (List<FanChat>) -> List<FanChat>) {
+        val s = state.value
+        save(s.copy(dms = f(s.dms)))
     }
 
     /** 帖子里的头像单独复制一份，角色换头像或被删掉也不影响旧帖子。 */
@@ -166,6 +172,7 @@ class WeiboStore(ctx: Context, private val avatars: AvatarStore) {
         }
         return JSONObject().put("profile", profile).put("posts", posts)
             .put("discover", s.discover.toJson()).put("roles", roles)
+            .put("dms", JSONArray(s.dms.map { it.toJson() }))
     }
 
     private fun decode(o: JSONObject, file: (String) -> String): WeiboState {
@@ -182,6 +189,7 @@ class WeiboStore(ctx: Context, private val avatars: AvatarStore) {
                 r.optString("instruction"),
             )
         }
+        val dms = o.optJSONArray("dms") ?: JSONArray()
         return WeiboState(
             profile = profile.copy(
                 avatar = file(profile.avatar),
@@ -198,6 +206,7 @@ class WeiboStore(ctx: Context, private val avatars: AvatarStore) {
             },
             discover = o.optJSONObject("discover")?.let { WeiboDiscover.fromJson(it) } ?: WeiboDiscover(),
             roles = roles,
+            dms = List(dms.length()) { FanChat.fromJson(dms.getJSONObject(it)) },
         )
     }
 }
