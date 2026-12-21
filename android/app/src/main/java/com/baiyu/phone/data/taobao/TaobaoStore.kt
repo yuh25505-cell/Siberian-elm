@@ -19,6 +19,12 @@ data class Transaction(val id: String, val amount: Double, val description: Stri
 
 data class Review(val author: String, val text: String)
 
+/** 外卖美食。 */
+data class Food(val id: String, val name: String, val price: Double, val image: String, val restaurant: String)
+
+/** 外卖订单：recipientId 是送给哪个角色。 */
+data class FoodOrder(val id: String, val name: String, val price: Double, val recipientId: String, val timestamp: Long)
+
 data class TaobaoState(
     val products: List<Product> = emptyList(),
     val cart: List<CartItem> = emptyList(),
@@ -26,6 +32,8 @@ data class TaobaoState(
     val transactions: List<Transaction> = emptyList(),
     /** 商品编号 → 买家评价。 */
     val reviews: Map<String, List<Review>> = emptyMap(),
+    val foods: List<Food> = emptyList(),
+    val foodOrders: List<FoodOrder> = emptyList(),
 )
 
 /** 桃宝的全部数据。备份时跟设置一起进出。全应用只用一份，用 get 取。 */
@@ -51,6 +59,23 @@ class TaobaoStore private constructor(ctx: Context) {
     fun setReviews(id: String, list: List<Review>) {
         if (state.value.products.none { it.id == id }) return
         save(state.value.copy(reviews = state.value.reviews + (id to list)))
+    }
+
+    fun saveFood(f: Food) {
+        val cur = state.value
+        val list = if (cur.foods.any { it.id == f.id }) cur.foods.map { if (it.id == f.id) f else it } else cur.foods + f
+        save(cur.copy(foods = list))
+    }
+
+    fun deleteFood(id: String) = save(state.value.copy(foods = state.value.foods.filter { it.id != id }))
+
+    /** 钱已经扣好以后调用：记一张外卖订单和一笔支出。 */
+    fun orderFood(f: Food, recipientId: String) {
+        val cur = state.value
+        val now = System.currentTimeMillis()
+        val order = FoodOrder(UUID.randomUUID().toString(), f.name, f.price, recipientId, now)
+        val record = Transaction(UUID.randomUUID().toString(), -f.price, "点外卖: “${f.name}”", now)
+        save(cur.copy(foodOrders = listOf(order) + cur.foodOrders, transactions = listOf(record) + cur.transactions))
     }
 
     fun addToCart(id: String) {
@@ -130,8 +155,16 @@ class TaobaoStore private constructor(ctx: Context) {
         s.reviews.forEach { (id, list) ->
             reviews.put(id, JSONArray(list.map { JSONObject().put("author", it.author).put("text", it.text) }))
         }
+        val foods = s.foods.map {
+            JSONObject().put("id", it.id).put("name", it.name).put("price", it.price).put("image", it.image).put("restaurant", it.restaurant)
+        }
+        val foodOrders = s.foodOrders.map {
+            JSONObject().put("id", it.id).put("name", it.name).put("price", it.price)
+                .put("recipientId", it.recipientId).put("timestamp", it.timestamp)
+        }
         return JSONObject().put("products", JSONArray(products)).put("cart", JSONArray(cart))
             .put("orders", JSONArray(orders)).put("transactions", JSONArray(transactions)).put("reviews", reviews)
+            .put("foods", JSONArray(foods)).put("foodOrders", JSONArray(foodOrders))
     }
 
     private fun decode(o: JSONObject) = TaobaoState(
@@ -149,6 +182,15 @@ class TaobaoStore private constructor(ctx: Context) {
             Transaction(it.optString("id"), it.optDouble("amount", 0.0), it.optString("description"), it.optLong("timestamp"))
         },
         decodeReviews(o.optJSONObject("reviews")),
+        objects(o.optJSONArray("foods")).map {
+            Food(it.optString("id"), it.optString("name"), it.optDouble("price", 0.0), it.optString("image"), it.optString("restaurant"))
+        },
+        objects(o.optJSONArray("foodOrders")).map {
+            FoodOrder(
+                it.optString("id"), it.optString("name"), it.optDouble("price", 0.0),
+                it.optString("recipientId"), it.optLong("timestamp"),
+            )
+        },
     )
 
     private fun decodeReviews(o: JSONObject?): Map<String, List<Review>> {
