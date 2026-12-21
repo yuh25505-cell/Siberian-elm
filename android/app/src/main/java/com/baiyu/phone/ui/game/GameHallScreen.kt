@@ -43,6 +43,7 @@ fun GameHallScreen() {
     var pending by remember { mutableStateOf<String?>(null) }
 
     when {
+        ludo.screen == "play" && ludo.winner != null && !ludo.busy -> LudoSummary(ludo)
         ludo.screen != "hall" -> LudoScreen(ludo)
         spy.screen != "hall" -> UndercoverScreen(spy)
         guess.screen != "hall" -> GuessScreen(guess)
