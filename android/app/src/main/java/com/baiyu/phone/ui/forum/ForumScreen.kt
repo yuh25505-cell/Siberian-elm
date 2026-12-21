@@ -36,6 +36,8 @@ import coil.compose.AsyncImage
 import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.data.forum.ForumGroup
 import com.baiyu.phone.data.forum.ForumStore
+import com.baiyu.phone.domain.forum.FanficRequest
+import com.baiyu.phone.domain.forum.FanficRunner
 import com.baiyu.phone.domain.forum.ForumRunner
 import com.baiyu.phone.net.ChatClient
 import com.baiyu.phone.ui.components.AppleAction
@@ -51,6 +53,9 @@ import java.util.UUID
 internal val Green = Color(0xFF2E9E5B)
 private val forumScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 private var busy by mutableStateOf(false)
+
+/** 名字叫这个的小组，“生成”会打开同人文创作弹窗，和网页版一致。 */
+private const val FANFIC_GROUP = "同人文小组"
 
 /** 圈子：两列小组卡片，点进去是帖子流，再点进帖子详情。 */
 @OptIn(ExperimentalFoundationApi::class)
@@ -71,6 +76,7 @@ fun ForumScreen() {
     var filtering by remember { mutableStateOf(false) }
     var globalFilter by remember { mutableStateOf<List<String>>(emptyList()) }
     var groupFilters by remember { mutableStateOf<Map<String, List<String>>>(emptyMap()) }
+    var fanficChars by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
     val feed = rememberLazyListState()
     val group = state.groups.firstOrNull { it.id == openId }
     BackHandler(enabled = group != null) { openId = null }
@@ -96,6 +102,35 @@ fun ForumScreen() {
                 } finally {
                     busy = false
                 }
+            }
+        }
+    }
+
+    fun startFanfic(groupId: String, req: FanficRequest) {
+        if (busy) return
+        busy = true
+        forumScope.launch {
+            try {
+                FanficRunner(store, ChatClient()).generateShort(groupId, req, app.apiSettings.config.value)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = e.message ?: "创作失败"
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun onGenerate(g: ForumGroup) {
+        if (g.name != FANFIC_GROUP) {
+            generate(g.id)
+        } else if (!app.apiSettings.config.value.ready) {
+            error = "请先配置接口"
+        } else if (!busy) {
+            forumScope.launch {
+                val chars = app.db.characterDao().list().filter { !it.isGroup }.map { it.name to it.aiPersona }
+                if (chars.size < 2) error = "同人创作至少需要两个角色" else fanficChars = chars
             }
         }
     }
@@ -146,7 +181,7 @@ fun ForumScreen() {
                 pill("＋") { creating = true }
             } else {
                 pill("发帖") { writing = true }
-                pill(if (busy) "生成中…" else "生成") { generate(group.id) }
+                pill(if (busy) "生成中…" else if (group.name == FANFIC_GROUP) "创作" else "生成") { onGenerate(group) }
             }
         }
         if (group == null) {
@@ -231,6 +266,14 @@ fun ForumScreen() {
         CreatePostDialog(group.id, onDismiss = { writing = false }) {
             store.addPosts(listOf(it))
             writing = false
+        }
+    }
+    fanficChars?.let { chars ->
+        if (group != null) {
+            FanficDialog(chars, onDismiss = { fanficChars = null }) { req ->
+                fanficChars = null
+                startFanfic(group.id, req)
+            }
         }
     }
     menuGroup?.let { g ->
