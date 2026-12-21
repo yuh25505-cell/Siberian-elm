@@ -1,0 +1,133 @@
+package com.baiyu.phone.data.weibo
+
+import android.content.Context
+import com.baiyu.phone.data.backup.FileRefs
+import com.baiyu.phone.data.files.AvatarStore
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+data class WeiboState(
+    val profile: WeiboProfile = WeiboProfile(),
+    val posts: List<WeiboPost> = emptyList(),
+)
+
+/** 微博的全部数据：个人资料和帖子。备份时跟设置一起进出。 */
+class WeiboStore(ctx: Context, private val avatars: AvatarStore) {
+    private val prefs = ctx.getSharedPreferences("weibo", Context.MODE_PRIVATE)
+    private val state = MutableStateFlow(read())
+    val value: StateFlow<WeiboState> = state
+
+    fun updateProfile(f: (WeiboProfile) -> WeiboProfile) {
+        val s = state.value
+        val old = s.profile
+        val new = f(old)
+        listOf(
+            old.avatar to new.avatar,
+            old.avatarFrame to new.avatarFrame,
+            old.background to new.background,
+        ).forEach { (a, b) -> if (a != b) remove(a) }
+        save(s.copy(profile = new))
+    }
+
+    /** 帖子里的头像单独复制一份，角色换头像或被删掉也不影响旧帖子。 */
+    fun addPost(post: WeiboPost) {
+        val s = state.value
+        val saved = post.copy(
+            authorAvatar = copy(post.authorAvatar),
+            authorAvatarFrame = copy(post.authorAvatarFrame),
+        )
+        save(s.copy(posts = listOf(saved) + s.posts))
+    }
+
+    fun deletePost(id: Long) {
+        val s = state.value
+        val post = s.posts.firstOrNull { it.id == id } ?: return
+        remove(post.authorAvatar)
+        remove(post.authorAvatarFrame)
+        remove(post.imageUrl)
+        save(s.copy(posts = s.posts.filter { it.id != id }))
+    }
+
+    fun toggleLike(id: Long, name: String) = edit(id) {
+        it.copy(likes = if (name in it.likes) it.likes - name else it.likes + name)
+    }
+
+    fun addComment(id: Long, comment: WeiboComment) = edit(id) {
+        it.copy(comments = it.comments + comment)
+    }
+
+    fun export(refs: FileRefs): JSONObject = encode(state.value) { refs.ref(it) }
+
+    /** 导入备份覆盖：没有这一项就清空成初始。 */
+    fun restore(o: JSONObject?, file: (String) -> String) {
+        save(if (o == null) WeiboState() else decode(o, file))
+    }
+
+    private fun edit(id: Long, f: (WeiboPost) -> WeiboPost) {
+        val s = state.value
+        save(s.copy(posts = s.posts.map { if (it.id == id) f(it) else it }))
+    }
+
+    private fun isLocal(x: String) = x.isNotBlank() && !x.startsWith("http") && !x.startsWith("data:")
+
+    private fun copy(path: String): String {
+        if (!isLocal(path)) return path
+        val f = File(path)
+        return if (f.isFile) avatars.saveFile(f) else ""
+    }
+
+    private fun remove(path: String) {
+        if (isLocal(path)) avatars.delete(path)
+    }
+
+    private fun save(s: WeiboState) {
+        state.value = s
+        prefs.edit().putString("data", encode(s) { it }.toString()).apply()
+    }
+
+    private fun read(): WeiboState {
+        val raw = prefs.getString("data", null) ?: return WeiboState()
+        return runCatching { decode(JSONObject(raw)) { it } }.getOrDefault(WeiboState())
+    }
+
+    private fun encode(s: WeiboState, ref: (String) -> Any): JSONObject {
+        fun p(x: String): Any = if (isLocal(x)) ref(x) else x
+        val profile = s.profile.toJson()
+            .put("avatar", p(s.profile.avatar))
+            .put("avatarFrame", p(s.profile.avatarFrame))
+            .put("background", p(s.profile.background))
+        val posts = JSONArray()
+        s.posts.forEach {
+            posts.put(
+                it.toJson()
+                    .put("authorAvatar", p(it.authorAvatar))
+                    .put("authorAvatarFrame", p(it.authorAvatarFrame))
+                    .put("imageUrl", p(it.imageUrl))
+            )
+        }
+        return JSONObject().put("profile", profile).put("posts", posts)
+    }
+
+    private fun decode(o: JSONObject, file: (String) -> String): WeiboState {
+        val profile = o.optJSONObject("profile")?.let { WeiboProfile.fromJson(it) } ?: WeiboProfile()
+        val posts = o.optJSONArray("posts") ?: JSONArray()
+        return WeiboState(
+            profile = profile.copy(
+                avatar = file(profile.avatar),
+                avatarFrame = file(profile.avatarFrame),
+                background = file(profile.background),
+            ),
+            posts = List(posts.length()) { i ->
+                val p = WeiboPost.fromJson(posts.getJSONObject(i))
+                p.copy(
+                    authorAvatar = file(p.authorAvatar),
+                    authorAvatarFrame = file(p.authorAvatarFrame),
+                    imageUrl = file(p.imageUrl),
+                )
+            },
+        )
+    }
+}
