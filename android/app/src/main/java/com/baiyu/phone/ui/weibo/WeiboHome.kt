@@ -13,17 +13,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-/** 微博外壳：下面四个页签——我的微博、广场、热搜、角色。 */
+/** 微博外壳：下面五个页签——我的、关注、广场、热搜、角色。 */
 @Composable
 fun WeiboScreen() {
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    val tabs = listOf("我的微博", "广场", "热搜", "角色")
+    val tabs = listOf("我的", "关注", "广场", "热搜", "角色")
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (tab) {
                 0 -> WeiboMineTab()
-                1 -> WeiboPlazaTab()
-                2 -> WeiboHotTab()
+                1 -> WeiboFollowingTab()
+                2 -> WeiboPlazaTab()
+                3 -> WeiboHotTab()
                 else -> WeiboRolesTab()
             }
         }
