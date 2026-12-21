@@ -13,6 +13,7 @@ import com.baiyu.phone.data.settings.FontStore
 import com.baiyu.phone.data.settings.ThemeMode
 import com.baiyu.phone.data.settings.ThemeSettingsStore
 import com.baiyu.phone.data.settings.WalletStore
+import com.baiyu.phone.data.tukey.TukeyStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -33,7 +34,8 @@ class BackupImporter(
     private val theme: ThemeSettingsStore,
     private val wallet: WalletStore,
     private val desktop: DesktopStore,
-    private val fonts: FontStore
+    private val fonts: FontStore,
+    private val tukey: TukeyStore
 ) {
     private class Staged(val data: JSONObject, val messages: File, val files: File)
 
@@ -129,6 +131,7 @@ class BackupImporter(
         applySettings(settings)
         desktop.restore(settings?.optJSONObject("desktop"), file)
         fonts.restore(settings?.optJSONObject("fonts"), file)
+        tukey.restore(settings?.optJSONObject("tukey"), file)
     }
 
     private suspend fun readMessages(src: File, file: (String) -> String) {

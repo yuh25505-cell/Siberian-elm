@@ -62,7 +62,8 @@ fun DesktopScreen(
     onOpenWorldBooks: () -> Unit,
     onOpenApi: () -> Unit,
     onOpenAppearance: () -> Unit,
-    onOpenFonts: () -> Unit
+    onOpenFonts: () -> Unit,
+    onOpenTukey: () -> Unit
 ) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val ds by app.desktop.value.collectAsStateWithLifecycle()
@@ -155,7 +156,7 @@ fun DesktopScreen(
                         .padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
                     if (page == 0) FirstPage(c, guard(onOpenChats), guard(onOpenWorldBooks), soon)
-                    else SecondPage(c, soon)
+                    else SecondPage(c, guard(onOpenTukey), soon)
                 }
             }
 
@@ -281,7 +282,7 @@ private fun FirstPage(
 }
 
 @Composable
-private fun SecondPage(c: DesktopCtx, soon: (String) -> () -> Unit) {
+private fun SecondPage(c: DesktopCtx, onOpenTukey: () -> Unit, soon: (String) -> () -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Movable("p2", c) { SecondPageWidget(c) }
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -301,6 +302,6 @@ private fun SecondPage(c: DesktopCtx, soon: (String) -> () -> Unit) {
         Movable("app.taobao", c) { AppIcon("taobao", "桃宝", "🍑", Color(0xFFFF6A00), c, soon("桃宝")) }
         Movable("app.date", c) { AppIcon("date", "约会大作战", "💘", Color(0xFFAF52DE), c, soon("约会大作战")) }
         Movable("app.kk", c) { AppIcon("kk", "kk查岗", "🐱", Color(0xFFFF9FB5), c, soon("kk查岗")) }
-        Movable("app.tutu", c) { AppIcon("tutu", "兔兔记账", "🐰", Color(0xFF64D2FF), c, soon("兔兔记账")) }
+        Movable("app.tutu", c) { AppIcon("tutu", "兔兔记账", "🐰", Color(0xFF64D2FF), c, onOpenTukey) }
     }
 }
