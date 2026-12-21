@@ -12,8 +12,10 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -64,6 +66,11 @@ fun ForumScreen() {
     var writing by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var menuGroup by remember { mutableStateOf<ForumGroup?>(null) }
+    var editGroup by remember { mutableStateOf<ForumGroup?>(null) }
+    var filtering by remember { mutableStateOf(false) }
+    var globalFilter by remember { mutableStateOf<List<String>>(emptyList()) }
+    var groupFilters by remember { mutableStateOf<Map<String, List<String>>>(emptyMap()) }
     val feed = rememberLazyListState()
     val group = state.groups.firstOrNull { it.id == openId }
     BackHandler(enabled = group != null) { openId = null }
@@ -97,13 +104,23 @@ fun ForumScreen() {
     val sub = MaterialTheme.colorScheme.onSurfaceVariant
     val card = MaterialTheme.colorScheme.surface
 
+    val activeFilter = if (group == null) globalFilter else groupFilters[group.id].orEmpty()
+    val visibleGroups = if (globalFilter.isEmpty()) state.groups
+    else state.groups.filter { g -> g.categories.any { it in globalFilter } }
+    val groupPosts = if (group == null) emptyList() else state.posts.filter { it.groupId == group.id }
+    val visiblePosts = if (activeFilter.isEmpty()) groupPosts
+    else groupPosts.filter { p -> p.categories.any { it in activeFilter } }
+    val filterOptions = if (group == null) state.groups.flatMap { it.categories }.distinct().sorted()
+    else groupPosts.flatMap { it.categories }.distinct().sorted()
+
     @Composable
-    fun pill(label: String, onClick: () -> Unit) = Text(
+    fun pill(label: String, tint: Boolean = false, onClick: () -> Unit) = Text(
         label,
-        color = Color.White,
+        color = if (tint) Green else Color.White,
         fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(50)).background(Green)
-            .clickable { onClick() }.padding(horizontal = 16.dp, vertical = 7.dp),
+        modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(50))
+            .background(if (tint) Green.copy(alpha = 0.15f) else Green)
+            .clickable { onClick() }.padding(horizontal = 14.dp, vertical = 7.dp),
     )
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
@@ -122,6 +139,9 @@ fun ForumScreen() {
                 maxLines = 1,
                 modifier = Modifier.weight(1f),
             )
+            pill(if (activeFilter.isEmpty()) "筛选" else "筛选·${activeFilter.size}", tint = activeFilter.isEmpty()) {
+                filtering = true
+            }
             if (group == null) {
                 pill("＋") { creating = true }
             } else {
@@ -130,52 +150,70 @@ fun ForumScreen() {
             }
         }
         if (group == null) {
-            LazyVerticalGrid(
-                GridCells.Fixed(2),
-                Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(14.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                items(state.groups, key = { it.id }) { g ->
-                    Column(
-                        Modifier.clip(RoundedCornerShape(22.dp)).background(card)
-                            .combinedClickable(
-                                onClick = { openId = g.id },
-                                onLongClick = { confirm = "删除“${g.name}”和里面的帖子？" to { store.deleteGroup(g.id) } },
-                            )
-                            .padding(16.dp).heightIn(min = 120.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        GroupIcon(g)
-                        Text(g.name, color = main, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        if (g.description.isNotBlank()) Text(g.description, color = sub, maxLines = 2)
+            if (visibleGroups.isEmpty()) {
+                Box(Modifier.fillMaxSize().padding(top = 60.dp), contentAlignment = Alignment.TopCenter) {
+                    Text(
+                        if (globalFilter.isNotEmpty()) "没有找到符合筛选条件的小组哦" else "还没有任何小组，点击右上角“＋”创建一个吧！",
+                        color = sub,
+                    )
+                }
+            } else {
+                LazyVerticalGrid(
+                    GridCells.Fixed(2),
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(visibleGroups, key = { it.id }) { g ->
+                        Column(
+                            Modifier.clip(RoundedCornerShape(22.dp)).background(card)
+                                .combinedClickable(
+                                    onClick = { openId = g.id },
+                                    onLongClick = { menuGroup = g },
+                                )
+                                .padding(16.dp).heightIn(min = 120.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            GroupIcon(g)
+                            Text(g.name, color = main, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            if (g.description.isNotBlank()) Text(g.description, color = sub, maxLines = 2)
+                        }
                     }
                 }
             }
         } else {
-            LazyColumn(
-                Modifier.fillMaxSize(),
-                state = feed,
-                contentPadding = PaddingValues(14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                items(state.posts.filter { it.groupId == group.id }, key = { it.id }) { p ->
-                    Column(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(card)
-                            .combinedClickable(
-                                onClick = { postId = p.id },
-                                onLongClick = { confirm = "删除这条帖子？" to { store.deletePost(p.id) } },
-                            )
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(p.title, color = main, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                        Text(p.content, color = main, maxLines = 3)
-                        Text(p.categories.joinToString("  ") { "#$it" }, color = Green)
-                        Row {
-                            Text(p.author, color = sub, modifier = Modifier.weight(1f))
-                            Text("💬 ${p.comments.size}", color = sub)
+            if (visiblePosts.isEmpty()) {
+                Box(Modifier.fillMaxSize().padding(top = 60.dp), contentAlignment = Alignment.TopCenter) {
+                    Text(
+                        if (activeFilter.isNotEmpty()) "没有找到符合筛选条件的帖子哦" else "这个小组还没有帖子",
+                        color = sub,
+                    )
+                }
+            } else {
+                LazyColumn(
+                    Modifier.fillMaxSize(),
+                    state = feed,
+                    contentPadding = PaddingValues(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(visiblePosts, key = { it.id }) { p ->
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(card)
+                                .combinedClickable(
+                                    onClick = { postId = p.id },
+                                    onLongClick = { confirm = "删除这条帖子？" to { store.deletePost(p.id) } },
+                                )
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(p.title, color = main, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                            Text(p.content, color = main, maxLines = 3)
+                            Text(p.categories.joinToString("  ") { "#$it" }, color = Green)
+                            Row {
+                                Text(p.author, color = sub, modifier = Modifier.weight(1f))
+                                Text("💬 ${p.comments.size}", color = sub)
+                            }
                         }
                     }
                 }
@@ -193,6 +231,39 @@ fun ForumScreen() {
         CreatePostDialog(group.id, onDismiss = { writing = false }) {
             store.addPosts(listOf(it))
             writing = false
+        }
+    }
+    menuGroup?.let { g ->
+        AppleDialog(
+            title = "操作小组“${g.name}”",
+            actions = listOf(
+                AppleAction("编辑小组信息") {
+                    editGroup = g
+                    menuGroup = null
+                },
+                AppleAction("删除小组", AppleAction.Style.Destructive) {
+                    confirm = "删除“${g.name}”和里面的帖子？" to { store.deleteGroup(g.id) }
+                    menuGroup = null
+                },
+                AppleAction("取消") { menuGroup = null },
+            ),
+            onDismiss = { menuGroup = null },
+        )
+    }
+    editGroup?.let { g ->
+        EditGroupDialog(g, onDismiss = { editGroup = null }) {
+            store.saveGroup(it)
+            editGroup = null
+        }
+    }
+    if (filtering) {
+        FilterDialog(
+            options = filterOptions,
+            selected = activeFilter,
+            onDismiss = { filtering = false },
+        ) { picked ->
+            if (group == null) globalFilter = picked else groupFilters = groupFilters + (group.id to picked)
+            filtering = false
         }
     }
     confirm?.let { (title, ok) ->
@@ -250,6 +321,75 @@ private fun CreateGroupDialog(onDismiss: () -> Unit, onCreate: (ForumGroup) -> U
         Field("小组名称", name) { name = it }
         Field("小组简介", desc) { desc = it }
         Field("封面图片链接", icon) { icon = it }
+    }
+}
+
+/** 居中弹窗：改小组的名称、简介、封面、世界观、分类标签（#标签 用空格隔开）。 */
+@Composable
+private fun EditGroupDialog(g: ForumGroup, onDismiss: () -> Unit, onSave: (ForumGroup) -> Unit) {
+    var name by remember { mutableStateOf(g.name) }
+    var desc by remember { mutableStateOf(g.description) }
+    var icon by remember { mutableStateOf(g.icon) }
+    var world by remember { mutableStateOf(g.worldview) }
+    var cats by remember { mutableStateOf(g.categories.joinToString(" ") { "#$it" }) }
+    AppleDialogFrame(
+        onDismiss = onDismiss,
+        actions = listOf(
+            AppleAction("取消", onClick = onDismiss),
+            AppleAction("保存", AppleAction.Style.Bold) {
+                if (name.isNotBlank()) {
+                    val tags = Regex("#(\\S+)").findAll(cats).map { it.groupValues[1] }.distinct().toList()
+                    onSave(g.copy(name = name.trim(), description = desc.trim(), icon = icon.trim(), worldview = world.trim(), categories = tags))
+                }
+            },
+        ),
+    ) {
+        Text("编辑小组信息", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
+            Field("小组名称", name) { name = it }
+            Field("小组简介", desc) { desc = it }
+            Field("封面图片链接或表情", icon) { icon = it }
+            Field("小组世界观", world, lines = 5) { world = it }
+            Field("分类标签，例如 #日常 #吐槽", cats) { cats = it }
+        }
+    }
+}
+
+/** 居中弹窗：勾选要看的分类，不勾就是全部显示。 */
+@Composable
+private fun FilterDialog(
+    options: List<String>,
+    selected: List<String>,
+    onDismiss: () -> Unit,
+    onApply: (List<String>) -> Unit,
+) {
+    var picked by remember { mutableStateOf(selected) }
+    AppleDialogFrame(
+        onDismiss = onDismiss,
+        actions = listOf(
+            AppleAction("清除") { onApply(emptyList()) },
+            AppleAction("确定", AppleAction.Style.Bold) { onApply(picked) },
+        ),
+    ) {
+        Text("按分类筛选", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        if (options.isEmpty()) {
+            Text("当前没有任何可用的分类标签", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp))
+        } else {
+            Column(Modifier.padding(top = 8.dp).heightIn(max = 300.dp).verticalScroll(rememberScrollState())) {
+                options.forEach { c ->
+                    val on = c in picked
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clickable { picked = if (on) picked - c else picked + c }
+                            .padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(c, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                        Text(if (on) "✓" else "", color = Green, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
     }
 }
 
