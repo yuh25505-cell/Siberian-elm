@@ -98,6 +98,7 @@ internal fun DetailPage(p: Product, onAddToCart: () -> Unit) {
             Text(yuan(p.price), color = Orange, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp, top = 14.dp))
             Text(p.name, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             Text("店铺: 桃宝自营", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
+            ReviewSection(p)
         }
         OrangeButton("加入购物车", Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp), onAddToCart)
     }

@@ -1,0 +1,78 @@
+package com.baiyu.phone.ui.taobao
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.baiyu.phone.BaiyuApp
+import com.baiyu.phone.data.taobao.Product
+import com.baiyu.phone.net.ChatClient
+import com.baiyu.phone.ui.components.AppleAction
+import com.baiyu.phone.ui.components.AppleDialog
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+
+/** 商品详情里的买家评价。提示词照网页版 generateProductReviews。 */
+@Composable
+internal fun ReviewSection(p: Product) {
+    val app = LocalContext.current.applicationContext as BaiyuApp
+    val scope = rememberCoroutineScope()
+    var reviews by remember(p.id) { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        OrangeButton(if (loading) "生成中…" else "AI 生成评价", Modifier.fillMaxWidth()) {
+            if (loading) return@OrangeButton
+            val cfg = app.apiSettings.config.value
+            if (!cfg.ready) {
+                error = "请先配置API！"
+                return@OrangeButton
+            }
+            loading = true
+            scope.launch {
+                try {
+                    val prompt = """
+# 任务
+你是一位专业的电商评论生成器。请你为以下商品生成3-5条风格各异的模拟买家评价。
+# 商品信息
+- 名称: ${p.name}
+- 价格: ${p.price}元
+- 分类: ${p.category.ifBlank { "未分类" }}
+# 核心规则
+1. 风格多样: 包含好评、中评/追评、差评、搞笑评论、简洁评论等不同风格。
+2. 昵称真实: "author" 必须是随机的、生活化的购物App用户昵称。
+3. 格式铁律: 回复【必须且只能】是一个严格的JSON数组，每个对象包含 "author" 和 "text" 两个字段。
+""".trimIndent()
+                    val raw = ChatClient().complete(cfg, "", listOf("user" to prompt))
+                    val a = JSONArray(raw.substring(raw.indexOf('['), raw.lastIndexOf(']') + 1))
+                    reviews = List(a.length()) { a.getJSONObject(it) }
+                        .map { it.optString("author").ifBlank { "匿名用户" } to it.optString("text") }
+                        .filter { it.second.isNotBlank() }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    error = "生成失败，请重试"
+                } finally {
+                    loading = false
+                }
+            }
+        }
+        reviews.forEach { (author, text) ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp)) {
+                    Text(author, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(text, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
+                }
+            }
+        }
+    }
+    error?.let {
+        AppleDialog(title = it, actions = listOf(AppleAction("好", AppleAction.Style.Bold) { error = null }), onDismiss = { error = null })
+    }
+}
