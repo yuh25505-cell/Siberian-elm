@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -20,6 +21,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.data.weibo.WeiboComment
 import com.baiyu.phone.data.weibo.WeiboPost
+import com.baiyu.phone.domain.weibo.WeiboActionRunner
+import com.baiyu.phone.net.ChatClient
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
 import kotlinx.coroutines.CancellationException
@@ -35,12 +38,15 @@ private const val PICK_POST = 3
 fun WeiboScreen() {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val scope = rememberCoroutineScope()
+    val actions = remember { WeiboActionRunner(app.db, app.weibo, ChatClient()) }
     val state by app.weibo.value.collectAsStateWithLifecycle()
     val api by app.apiSettings.config.collectAsStateWithLifecycle()
     val profile = state.profile
     val myName = profile.nickname.ifBlank { "我" }
     var writing by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
+    var acting by remember { mutableStateOf(false) }
+    var actBusy by remember { mutableStateOf(false) }
     var commentOn by remember { mutableStateOf<Pair<Long, WeiboComment?>?>(null) }
     var deleting by remember { mutableStateOf<Long?>(null) }
     var deletingComment by remember { mutableStateOf<Pair<Long, WeiboComment>?>(null) }
@@ -89,6 +95,24 @@ fun WeiboScreen() {
             }
         }
     }
+    val act: (String, String, String) -> Unit = { charId, type, hint ->
+        if (!api.ready) {
+            notice = "请先配置接口" to "到“API设置”里填好地址、密钥和模型。"
+        } else if (!actBusy) {
+            actBusy = true
+            scope.launch {
+                try {
+                    notice = "操作成功" to actions.run(charId, type, hint, api)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    notice = "操作失败" to (e.message ?: "未知错误")
+                } finally {
+                    actBusy = false
+                }
+            }
+        }
+    }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
@@ -115,13 +139,29 @@ fun WeiboScreen() {
                 HorizontalDivider(thickness = 6.dp, color = MaterialTheme.colorScheme.surfaceVariant)
             }
         }
-        Box(
-            Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(20.dp)
-                .size(56.dp).background(WeiboAccent, CircleShape).clickable { writing = true },
-            contentAlignment = Alignment.Center,
-        ) { Text("＋", color = Color.White, fontSize = 28.sp) }
+        Row(
+            Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                Modifier.height(40.dp).background(MaterialTheme.colorScheme.surface, RoundedCornerShape(20.dp))
+                    .clickable(enabled = !actBusy) { acting = true }.padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text(if (actBusy) "行动中…" else "角色行动", color = WeiboAccent) }
+            Box(
+                Modifier.size(56.dp).background(WeiboAccent, CircleShape).clickable { writing = true },
+                contentAlignment = Alignment.Center,
+            ) { Text("＋", color = Color.White, fontSize = 28.sp) }
+        }
     }
 
+    if (acting) {
+        WeiboActionDialog({ acting = false }) { id, type, hint ->
+            acting = false
+            act(id, type, hint)
+        }
+    }
     if (writing) {
         WeiboFieldsDialog(
             "发微博",
