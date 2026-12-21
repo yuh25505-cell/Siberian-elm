@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
 import com.baiyu.phone.data.AppDatabase
+import com.baiyu.phone.data.date.DateStore
 import com.baiyu.phone.data.forum.ForumStore
 import com.baiyu.phone.data.settings.ApiSettingsStore
 import com.baiyu.phone.data.settings.DesktopStore
@@ -82,6 +83,7 @@ class BackupExporter(
             .put("forum", ForumStore.get(ctx).export())
             .put("studio", StudioStore.get(ctx).export())
             .put("taobao", TaobaoStore.get(ctx).export())
+            .put("date", DateStore.get(ctx).export())
         return JSONObject()
             .put("app", BackupFormat.APP)
             .put("format", BackupFormat.VERSION)
