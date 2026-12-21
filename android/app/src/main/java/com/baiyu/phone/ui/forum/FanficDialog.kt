@@ -15,11 +15,12 @@ import com.baiyu.phone.domain.forum.FanficRequest
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialogFrame
 
-/** 居中弹窗：同人文创作要求。chars 是（名字，人设）。 */
+/** 居中弹窗：同人文创作要求。chars 是（名字，人设）。篇幅点一下在短篇和长篇连载之间切换。 */
 @Composable
 internal fun FanficDialog(chars: List<Pair<String, String>>, onDismiss: () -> Unit, onStart: (FanficRequest) -> Unit) {
     var a by remember { mutableStateOf(0) }
     var b by remember { mutableStateOf(1) }
+    var long by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf<Int?>(null) }
     var words by remember { mutableStateOf("") }
     var type by remember { mutableStateOf("") }
@@ -28,8 +29,8 @@ internal fun FanficDialog(chars: List<Pair<String, String>>, onDismiss: () -> Un
     val main = MaterialTheme.colorScheme.onSurface
 
     @Composable
-    fun row(label: String, name: String, slot: Int) = Row(
-        Modifier.fillMaxWidth().padding(top = 10.dp).clickable { picking = slot },
+    fun row(label: String, name: String, onClick: () -> Unit) = Row(
+        Modifier.fillMaxWidth().padding(top = 10.dp).clickable { onClick() },
     ) {
         Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
         Text("$name ›", color = Green, fontWeight = FontWeight.SemiBold)
@@ -41,15 +42,21 @@ internal fun FanficDialog(chars: List<Pair<String, String>>, onDismiss: () -> Un
             AppleAction("取消", onClick = onDismiss),
             AppleAction("开始创作", AppleAction.Style.Bold) {
                 if (a != b) {
-                    onStart(FanficRequest(chars[a].first, chars[a].second, chars[b].first, chars[b].second, words.trim(), type.trim(), style.trim(), world.trim()))
+                    onStart(
+                        FanficRequest(
+                            chars[a].first, chars[a].second, chars[b].first, chars[b].second,
+                            words.trim(), type.trim(), style.trim(), world.trim(), long,
+                        )
+                    )
                 }
             },
         ),
     ) {
         Text("同人创作", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
         Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
-            row("角色A", chars[a].first, 0)
-            row("角色B", chars[b].first, 1)
+            row("角色A", chars[a].first) { picking = 0 }
+            row("角色B", chars[b].first) { picking = 1 }
+            row("篇幅", if (long) "长篇连载" else "短篇") { long = !long }
             Field("字数要求，例如 1500字", words) { words = it }
             Field("题材类型，例如 ABO、甜文", type) { type = it }
             Field("文风，例如 细腻、华丽", style) { style = it }

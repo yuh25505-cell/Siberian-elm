@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.data.forum.ForumComment
 import com.baiyu.phone.data.forum.ForumPost
@@ -38,16 +39,18 @@ import java.util.UUID
 private val commentScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 private var commenting by mutableStateOf(false)
 
-/** 帖子详情：正文、评论楼层、底部写评论。点某条评论就是回复它。 */
+/** 帖子详情：正文、评论楼层、底部写评论。点某条评论就是回复它。连载章节帖子顶部多一条追更栏。 */
 @Composable
 internal fun ForumPostScreen(post: ForumPost, onBack: () -> Unit) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val store = remember { ForumStore.get(app) }
     val runner = remember { ForumCommentRunner(store, ChatClient()) }
+    val state by store.value.collectAsStateWithLifecycle()
     var input by rememberSaveable { mutableStateOf("") }
     var replyTo by rememberSaveable { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     BackHandler { onBack() }
+    val series = if (post.seriesId.isBlank()) null else state.series.firstOrNull { it.id == post.seriesId }
 
     fun generate() {
         if (!app.apiSettings.config.value.ready) {
@@ -83,6 +86,33 @@ internal fun ForumPostScreen(post: ForumPost, onBack: () -> Unit) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(post.title, color = main, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                     Text(post.author, color = sub)
+                    if (series != null) {
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text("连载：${series.title}", color = main, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "当前章：第${maxOf(post.chapterIndex, 1)}章 · CP：${series.pairing} · " + if (series.isFinished) "已完结" else "连载中",
+                                color = sub,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                MiniButton(if (series.isFollowed) "已追更" else "追更", enabled = !series.isFollowed) {
+                                    if (!app.apiSettings.config.value.ready) {
+                                        error = "请先配置接口"
+                                    } else {
+                                        store.follow(series.id)
+                                        if (!series.isFinished) writeNextChapter(app, series.id) { error = it }
+                                    }
+                                }
+                                MiniButton(
+                                    if (series.isFinished) "已完结" else if (seriesBusyId == series.id) "生成中…" else "追更第${series.lastChapterIndex + 1}章",
+                                    primary = true,
+                                    enabled = !series.isFinished && seriesBusyId == null,
+                                ) { writeNextChapter(app, series.id) { error = it } }
+                            }
+                        }
+                    }
                     Text(post.content, color = main, fontSize = 16.sp, lineHeight = 25.sp)
                     Text(post.categories.joinToString("  ") { "#$it" }, color = Green)
                     Text("评论 ${post.comments.size}", color = main, fontWeight = FontWeight.SemiBold)
