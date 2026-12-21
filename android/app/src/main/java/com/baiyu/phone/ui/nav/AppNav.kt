@@ -24,6 +24,7 @@ import com.baiyu.phone.ui.home.CharacterListScreen
 import com.baiyu.phone.ui.settings.ApiSettingsScreen
 import com.baiyu.phone.ui.settings.SettingsScreen
 import com.baiyu.phone.ui.stickers.StickerLibraryScreen
+import com.baiyu.phone.ui.studio.StudioScreen
 import com.baiyu.phone.ui.summary.SummaryScreen
 import com.baiyu.phone.ui.tukey.TukeyScreen
 import com.baiyu.phone.ui.weibo.WeiboScreen
@@ -40,6 +41,7 @@ private object Route {
     const val TUKEY = "tukey"
     const val WEIBO = "weibo"
     const val FORUM = "forum"
+    const val STUDIO = "studio"
     const val CHAT = "chat/{cid}"
     const val SETTINGS = "settings"
     const val API = "settings/api"
@@ -85,13 +87,15 @@ fun AppNav(openChat: String?, onOpenChatHandled: () -> Unit) {
                 onOpenFonts = { nav.navigate(Route.FONTS) },
                 onOpenTukey = { nav.navigate(Route.TUKEY) },
                 onOpenWeibo = { nav.navigate(Route.WEIBO) },
-                onOpenForum = { nav.navigate(Route.FORUM) }
+                onOpenForum = { nav.navigate(Route.FORUM) },
+                onOpenStudio = { nav.navigate(Route.STUDIO) }
             )
         }
         composable(Route.FONTS) { FontScreen() }
         composable(Route.TUKEY) { TukeyScreen() }
         composable(Route.WEIBO) { WeiboScreen() }
         composable(Route.FORUM) { ForumScreen() }
+        composable(Route.STUDIO) { StudioScreen() }
         composable(Route.APPEARANCE) {
             AppearanceScreen(
                 onOpenMore = { nav.navigate(Route.SETTINGS) },

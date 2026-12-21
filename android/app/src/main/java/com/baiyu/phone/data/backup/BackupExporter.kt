@@ -10,6 +10,7 @@ import com.baiyu.phone.data.settings.DesktopStore
 import com.baiyu.phone.data.settings.FontStore
 import com.baiyu.phone.data.settings.ThemeSettingsStore
 import com.baiyu.phone.data.settings.WalletStore
+import com.baiyu.phone.data.studio.StudioStore
 import com.baiyu.phone.data.tukey.TukeyStore
 import com.baiyu.phone.data.weibo.WeiboStore
 import kotlinx.coroutines.Dispatchers
@@ -78,6 +79,7 @@ class BackupExporter(
             .put("tukey", tukey.export(refs))
             .put("weibo", weibo.export(refs))
             .put("forum", ForumStore.get(ctx).export())
+            .put("studio", StudioStore.get(ctx).export())
         return JSONObject()
             .put("app", BackupFormat.APP)
             .put("format", BackupFormat.VERSION)
