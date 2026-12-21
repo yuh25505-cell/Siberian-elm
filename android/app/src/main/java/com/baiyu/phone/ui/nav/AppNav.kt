@@ -26,6 +26,7 @@ import com.baiyu.phone.ui.settings.SettingsScreen
 import com.baiyu.phone.ui.stickers.StickerLibraryScreen
 import com.baiyu.phone.ui.studio.StudioScreen
 import com.baiyu.phone.ui.summary.SummaryScreen
+import com.baiyu.phone.ui.taobao.TaobaoScreen
 import com.baiyu.phone.ui.tukey.TukeyScreen
 import com.baiyu.phone.ui.weibo.WeiboScreen
 import com.baiyu.phone.ui.worldbook.WorldBookEditScreen
@@ -42,6 +43,7 @@ private object Route {
     const val WEIBO = "weibo"
     const val FORUM = "forum"
     const val STUDIO = "studio"
+    const val TAOBAO = "taobao"
     const val CHAT = "chat/{cid}"
     const val SETTINGS = "settings"
     const val API = "settings/api"
@@ -88,7 +90,8 @@ fun AppNav(openChat: String?, onOpenChatHandled: () -> Unit) {
                 onOpenTukey = { nav.navigate(Route.TUKEY) },
                 onOpenWeibo = { nav.navigate(Route.WEIBO) },
                 onOpenForum = { nav.navigate(Route.FORUM) },
-                onOpenStudio = { nav.navigate(Route.STUDIO) }
+                onOpenStudio = { nav.navigate(Route.STUDIO) },
+                onOpenTaobao = { nav.navigate(Route.TAOBAO) }
             )
         }
         composable(Route.FONTS) { FontScreen() }
@@ -96,6 +99,7 @@ fun AppNav(openChat: String?, onOpenChatHandled: () -> Unit) {
         composable(Route.WEIBO) { WeiboScreen() }
         composable(Route.FORUM) { ForumScreen() }
         composable(Route.STUDIO) { StudioScreen() }
+        composable(Route.TAOBAO) { TaobaoScreen() }
         composable(Route.APPEARANCE) {
             AppearanceScreen(
                 onOpenMore = { nav.navigate(Route.SETTINGS) },

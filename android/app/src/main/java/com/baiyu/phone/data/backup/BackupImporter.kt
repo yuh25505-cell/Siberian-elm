@@ -15,6 +15,7 @@ import com.baiyu.phone.data.settings.ThemeMode
 import com.baiyu.phone.data.settings.ThemeSettingsStore
 import com.baiyu.phone.data.settings.WalletStore
 import com.baiyu.phone.data.studio.StudioStore
+import com.baiyu.phone.data.taobao.TaobaoStore
 import com.baiyu.phone.data.tukey.TukeyStore
 import com.baiyu.phone.data.weibo.WeiboStore
 import kotlinx.coroutines.Dispatchers
@@ -139,6 +140,7 @@ class BackupImporter(
         weibo.restore(settings?.optJSONObject("weibo"), file)
         ForumStore.get(ctx).restore(settings?.optJSONObject("forum"))
         StudioStore.get(ctx).restore(settings?.optJSONObject("studio"))
+        TaobaoStore.get(ctx).restore(settings?.optJSONObject("taobao"))
     }
 
     private suspend fun readMessages(src: File, file: (String) -> String) {
