@@ -33,15 +33,17 @@ private val games = listOf(
     Game("🕵️", "谁是卧底", Color(0xFF636366)),
 )
 
-/** 游戏大厅：大厅 → 海龟汤设置 → 对局。页面在这里切换。 */
+/** 游戏大厅：大厅和各个游戏在这里切换。 */
 @Composable
 fun GameHallScreen() {
     val vm: TurtleViewModel = viewModel()
+    val guess: GuessViewModel = viewModel()
     var pending by remember { mutableStateOf<String?>(null) }
 
-    when (vm.screen) {
-        "setup" -> TurtleSetupPage(vm)
-        "play" -> TurtlePlayPage(vm)
+    when {
+        guess.screen != "hall" -> GuessScreen(guess)
+        vm.screen == "setup" -> TurtleSetupPage(vm)
+        vm.screen == "play" -> TurtlePlayPage(vm)
         else -> Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
             Text(
                 "游戏大厅",
@@ -60,7 +62,13 @@ fun GameHallScreen() {
                     Column(
                         Modifier.height(150.dp).clip(RoundedCornerShape(24.dp))
                             .background(Brush.linearGradient(listOf(g.color, g.color.copy(alpha = 0.7f))))
-                            .clickable { if (g.name == "海龟汤") vm.screen = "setup" else pending = g.name }
+                            .clickable {
+                                when (g.name) {
+                                    "海龟汤" -> vm.screen = "setup"
+                                    "你说我猜" -> guess.screen = "setup"
+                                    else -> pending = g.name
+                                }
+                            }
                             .padding(16.dp),
                         verticalArrangement = Arrangement.SpaceBetween,
                     ) {
@@ -83,5 +91,8 @@ fun GameHallScreen() {
     if (vm.screen == "setup" && vm.busy) AppleProgressDialog("正在准备海龟汤…")
     vm.message?.let {
         AppleDialog(title = it, actions = listOf(AppleAction("好", AppleAction.Style.Bold) { vm.message = null }), onDismiss = { vm.message = null })
+    }
+    guess.message?.let {
+        AppleDialog(title = it, actions = listOf(AppleAction("好", AppleAction.Style.Bold) { guess.message = null }), onDismiss = { guess.message = null })
     }
 }
