@@ -39,6 +39,8 @@ import com.baiyu.phone.data.forum.ForumStore
 import com.baiyu.phone.domain.forum.FanficRequest
 import com.baiyu.phone.domain.forum.FanficRunner
 import com.baiyu.phone.domain.forum.ForumRunner
+import com.baiyu.phone.domain.forum.PublicFigure
+import com.baiyu.phone.domain.forum.SpecialGroupRunner
 import com.baiyu.phone.net.ChatClient
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
@@ -56,6 +58,8 @@ private var busy by mutableStateOf(false)
 
 /** 名字叫这个的小组，“生成”会打开同人文创作弹窗，和网页版一致。 */
 private const val FANFIC_GROUP = "同人文小组"
+private const val DREAM_GROUP = "梦角小组"
+private const val ENTERTAINMENT_GROUP = "娱乐小组"
 
 /** 圈子：两列小组卡片，点进去是帖子流，再点进帖子详情；首页右上“书架”看追更的连载。 */
 @OptIn(ExperimentalFoundationApi::class)
@@ -129,8 +133,54 @@ fun ForumScreen() {
         }
     }
 
+    fun special(g: ForumGroup) {
+        if (!app.apiSettings.config.value.ready) {
+            error = "请先配置接口"
+            return
+        }
+        if (busy) return
+        busy = true
+        forumScope.launch {
+            try {
+                val cfg = app.apiSettings.config.value
+                val chars = app.db.characterDao().list().filter { !it.isGroup }
+                val sp = SpecialGroupRunner(store, ChatClient())
+                val wb = app.weibo.value.value
+                if (g.name == DREAM_GROUP) {
+                    if (chars.isEmpty()) {
+                        error = "还没有任何角色，无法发布梦境哦。"
+                    } else {
+                        val c = chars.random()
+                        sp.generateDream(
+                            g.id, c.name, c.aiPersona,
+                            wb.profile.nickname.ifBlank { "我" },
+                            wb.profile.userPersona.ifBlank { "一个普通的、温柔的人。" }, cfg,
+                        )
+                    }
+                } else {
+                    val figures = chars.map {
+                        val r = wb.roles[it.id]
+                        PublicFigure(
+                            it.name, r?.profession?.ifBlank { null } ?: "艺人",
+                            (r?.instruction?.ifBlank { null } ?: it.aiPersona).take(150),
+                        )
+                    }
+                    sp.generateEntertainment(g.id, figures, wb.discover.hot.map { it.topic }, cfg)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = e.message ?: "生成失败"
+            } finally {
+                busy = false
+            }
+        }
+    }
+
     fun onGenerate(g: ForumGroup) {
-        if (g.name != FANFIC_GROUP) {
+        if (g.name == DREAM_GROUP || g.name == ENTERTAINMENT_GROUP) {
+            special(g)
+        } else if (g.name != FANFIC_GROUP) {
             generate(g.id)
         } else if (!app.apiSettings.config.value.ready) {
             error = "请先配置接口"
