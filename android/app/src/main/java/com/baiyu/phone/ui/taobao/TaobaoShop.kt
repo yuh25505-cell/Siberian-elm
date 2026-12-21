@@ -37,12 +37,18 @@ import java.util.UUID
 @Composable
 internal fun ShopPage(products: List<Product>, onOpen: (Product) -> Unit, onLong: (Product) -> Unit, onAdd: () -> Unit) {
     var category by rememberSaveable { mutableStateOf("") }
+    var ai by rememberSaveable { mutableStateOf(false) }
+    if (ai) {
+        AiProductPage { ai = false }
+        return
+    }
     val categories = products.map { it.category }.filter { it.isNotBlank() }.distinct()
     val shown = products.filter { category.isBlank() || category !in categories || it.category == category }.sortedBy { it.name }
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("桃宝", color = Orange, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text("✨", fontSize = 22.sp, modifier = Modifier.clickable { ai = true }.padding(horizontal = 10.dp))
             Text("＋", color = Orange, fontSize = 28.sp, modifier = Modifier.clickable(onClick = onAdd).padding(horizontal = 6.dp))
         }
         if (categories.isNotEmpty()) {
