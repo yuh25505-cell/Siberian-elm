@@ -38,9 +38,11 @@ private val games = listOf(
 fun GameHallScreen() {
     val vm: TurtleViewModel = viewModel()
     val guess: GuessViewModel = viewModel()
+    val spy: UndercoverViewModel = viewModel()
     var pending by remember { mutableStateOf<String?>(null) }
 
     when {
+        spy.screen != "hall" -> UndercoverScreen(spy)
         guess.screen != "hall" -> GuessScreen(guess)
         vm.screen == "setup" -> TurtleSetupPage(vm)
         vm.screen == "play" -> TurtlePlayPage(vm)
@@ -66,6 +68,7 @@ fun GameHallScreen() {
                                 when (g.name) {
                                     "海龟汤" -> vm.screen = "setup"
                                     "你说我猜" -> guess.screen = "setup"
+                                    "谁是卧底" -> spy.screen = "setup"
                                     else -> pending = g.name
                                 }
                             }
@@ -94,5 +97,8 @@ fun GameHallScreen() {
     }
     guess.message?.let {
         AppleDialog(title = it, actions = listOf(AppleAction("好", AppleAction.Style.Bold) { guess.message = null }), onDismiss = { guess.message = null })
+    }
+    spy.message?.let {
+        AppleDialog(title = it, actions = listOf(AppleAction("好", AppleAction.Style.Bold) { spy.message = null }), onDismiss = { spy.message = null })
     }
 }
