@@ -32,7 +32,7 @@ import java.util.UUID
 
 private val Blue = Color(0xFF0A84FF)
 
-/** 外卖：蓝色顶部 + 左图右字的美食清单。长按编辑或删除。 */
+/** 外卖：蓝色顶部 + 左图右字的美食清单。点一下出选项：点餐、编辑、删除。 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ElemePage(onClose: () -> Unit) {
@@ -42,8 +42,13 @@ internal fun ElemePage(onClose: () -> Unit) {
     var editing by remember { mutableStateOf<Food?>(null) }
     var actions by remember { mutableStateOf<Food?>(null) }
     var deleting by remember { mutableStateOf<Food?>(null) }
+    var ordering by remember { mutableStateOf<Food?>(null) }
     BackHandler { if (editing != null) editing = null else onClose() }
 
+    ordering?.let { food ->
+        FoodOrderPage(food) { ordering = null }
+        return
+    }
     editing?.let { food ->
         FoodEditor(food, onCancel = { editing = null }) {
             store.saveFood(it)
@@ -84,6 +89,10 @@ internal fun ElemePage(onClose: () -> Unit) {
         AppleDialog(
             title = f.name,
             actions = listOf(
+                AppleAction("给角色点一份") {
+                    actions = null
+                    ordering = f
+                },
                 AppleAction("编辑") {
                     actions = null
                     editing = f
