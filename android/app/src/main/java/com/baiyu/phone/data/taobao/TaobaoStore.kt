@@ -17,11 +17,15 @@ data class Order(val id: String, val name: String, val price: Double, val image:
 /** 钱包明细：amount 正数是收入，负数是支出。 */
 data class Transaction(val id: String, val amount: Double, val description: String, val timestamp: Long)
 
+data class Review(val author: String, val text: String)
+
 data class TaobaoState(
     val products: List<Product> = emptyList(),
     val cart: List<CartItem> = emptyList(),
     val orders: List<Order> = emptyList(),
     val transactions: List<Transaction> = emptyList(),
+    /** 商品编号 → 买家评价。 */
+    val reviews: Map<String, List<Review>> = emptyMap(),
 )
 
 /** 桃宝的全部数据。备份时跟设置一起进出。全应用只用一份，用 get 取。 */
@@ -40,8 +44,14 @@ class TaobaoStore private constructor(ctx: Context) {
         state.value.copy(
             products = state.value.products.filter { it.id != id },
             cart = state.value.cart.filter { it.productId != id },
+            reviews = state.value.reviews - id,
         )
     )
+
+    fun setReviews(id: String, list: List<Review>) {
+        if (state.value.products.none { it.id == id }) return
+        save(state.value.copy(reviews = state.value.reviews + (id to list)))
+    }
 
     fun addToCart(id: String) {
         val cart = state.value.cart
@@ -116,8 +126,12 @@ class TaobaoStore private constructor(ctx: Context) {
         val transactions = s.transactions.map {
             JSONObject().put("id", it.id).put("amount", it.amount).put("description", it.description).put("timestamp", it.timestamp)
         }
+        val reviews = JSONObject()
+        s.reviews.forEach { (id, list) ->
+            reviews.put(id, JSONArray(list.map { JSONObject().put("author", it.author).put("text", it.text) }))
+        }
         return JSONObject().put("products", JSONArray(products)).put("cart", JSONArray(cart))
-            .put("orders", JSONArray(orders)).put("transactions", JSONArray(transactions))
+            .put("orders", JSONArray(orders)).put("transactions", JSONArray(transactions)).put("reviews", reviews)
     }
 
     private fun decode(o: JSONObject) = TaobaoState(
@@ -134,7 +148,15 @@ class TaobaoStore private constructor(ctx: Context) {
         objects(o.optJSONArray("transactions")).map {
             Transaction(it.optString("id"), it.optDouble("amount", 0.0), it.optString("description"), it.optLong("timestamp"))
         },
+        decodeReviews(o.optJSONObject("reviews")),
     )
+
+    private fun decodeReviews(o: JSONObject?): Map<String, List<Review>> {
+        if (o == null) return emptyMap()
+        return o.keys().asSequence().associateWith { id ->
+            objects(o.optJSONArray(id)).map { Review(it.optString("author"), it.optString("text")) }
+        }
+    }
 
     private fun objects(a: JSONArray?) = if (a == null) emptyList() else List(a.length()) { a.getJSONObject(it) }
 

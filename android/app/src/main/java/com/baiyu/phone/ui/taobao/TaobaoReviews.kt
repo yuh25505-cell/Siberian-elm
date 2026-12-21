@@ -8,8 +8,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.data.taobao.Product
+import com.baiyu.phone.data.taobao.Review
+import com.baiyu.phone.data.taobao.TaobaoStore
 import com.baiyu.phone.net.ChatClient
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
@@ -21,8 +24,10 @@ import org.json.JSONArray
 @Composable
 internal fun ReviewSection(p: Product) {
     val app = LocalContext.current.applicationContext as BaiyuApp
+    val store = remember { TaobaoStore.get(app) }
+    val state by store.value.collectAsStateWithLifecycle()
+    val reviews = state.reviews[p.id].orEmpty()
     val scope = rememberCoroutineScope()
-    var reviews by remember(p.id) { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -51,9 +56,10 @@ internal fun ReviewSection(p: Product) {
 """.trimIndent()
                     val raw = ChatClient().complete(cfg, "", listOf("user" to prompt))
                     val a = JSONArray(raw.substring(raw.indexOf('['), raw.lastIndexOf(']') + 1))
-                    reviews = List(a.length()) { a.getJSONObject(it) }
-                        .map { it.optString("author").ifBlank { "匿名用户" } to it.optString("text") }
-                        .filter { it.second.isNotBlank() }
+                    val list = List(a.length()) { a.getJSONObject(it) }
+                        .map { Review(it.optString("author").ifBlank { "匿名用户" }, it.optString("text")) }
+                        .filter { it.text.isNotBlank() }
+                    if (list.isEmpty()) error = "生成失败，请重试" else store.setReviews(p.id, list)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -63,11 +69,11 @@ internal fun ReviewSection(p: Product) {
                 }
             }
         }
-        reviews.forEach { (author, text) ->
+        reviews.forEach { r ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp)) {
-                    Text(author, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(text, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
+                    Text(r.author, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(r.text, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
                 }
             }
         }
