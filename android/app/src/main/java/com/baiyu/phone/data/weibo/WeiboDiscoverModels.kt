@@ -20,13 +20,14 @@ data class FeedComment(val author: String, val text: String) {
     }
 }
 
-/** 广场和热搜话题里的帖子：由AI一次生成，作者只有昵称。 */
+/** 广场和热搜话题里的帖子：由AI一次生成，作者只有昵称。liked 是我有没有点过赞。 */
 data class FeedPost(
     val author: String,
     val content: String,
     val likes: Int = 0,
     val comments: Int = 0,
     val list: List<FeedComment> = emptyList(),
+    val liked: Boolean = false,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("author", author)
@@ -34,6 +35,7 @@ data class FeedPost(
         .put("likes", likes)
         .put("comments", comments)
         .put("list", JSONArray(list.map { it.toJson() }))
+        .put("liked", liked)
 
     companion object {
         fun fromJson(o: JSONObject): FeedPost {
@@ -44,6 +46,7 @@ data class FeedPost(
                 o.optInt("likes"),
                 o.optInt("comments"),
                 List(arr.length()) { FeedComment.fromJson(arr.getJSONObject(it)) },
+                o.optBoolean("liked"),
             )
         }
     }
