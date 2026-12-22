@@ -12,6 +12,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.data.entity.CharacterEntity
 import com.baiyu.phone.data.settings.BackgroundStore
+import com.baiyu.phone.data.settings.RelationStore
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.AppleInputDialog
@@ -26,6 +27,9 @@ private val LEVELS = listOf("" to "关闭", "low" to "低频", "medium" to "中�
 private fun minutesText(seconds: Int) =
     if (seconds % 60 == 0) "${seconds / 60}" else "%.1f".format(seconds / 60.0)
 
+private fun hoursText(hours: Double) =
+    if (hours % 1.0 == 0.0) "${hours.toInt()}" else "$hours"
+
 /** 后台活动：总开关、检测间隔、每个角色的频率。 */
 @Composable
 internal fun BackgroundPage() {
@@ -35,6 +39,9 @@ internal fun BackgroundPage() {
     var chats by remember { mutableStateOf<List<CharacterEntity>>(emptyList()) }
     var picking by remember { mutableStateOf<CharacterEntity?>(null) }
     var typing by remember { mutableStateOf(false) }
+    var typingCooldown by remember { mutableStateOf(false) }
+    val relationStore = remember { RelationStore.get(app) }
+    val relations by relationStore.value.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { chats = app.db.characterDao().list().filter { !it.isGroup } }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
@@ -53,6 +60,9 @@ internal fun BackgroundPage() {
                     val custom = INTERVALS.none { it.first == config.seconds }
                     val label = if (custom) "自定义 · ${minutesText(config.seconds)}分钟" else "自定义"
                     GroupedRow(label, custom) { typing = true }
+                }
+                GroupedList {
+                    GroupedRow(text = "拉黑冷静期 · ${hoursText(relations.cooldownHours)}小时", onClick = { typingCooldown = true })
                 }
                 if (chats.isNotEmpty()) {
                     GroupedList {
@@ -80,6 +90,22 @@ internal fun BackgroundPage() {
                 }
             },
             onDismiss = { typing = false },
+        )
+    }
+
+    if (typingCooldown) {
+        AppleInputDialog(
+            title = "冷静几小时",
+            initial = hoursText(relations.cooldownHours),
+            confirmText = "确定",
+            onConfirm = { text ->
+                val hours = text.trim().toDoubleOrNull()
+                if (hours != null && hours > 0) {
+                    relationStore.setCooldown(hours)
+                    typingCooldown = false
+                }
+            },
+            onDismiss = { typingCooldown = false },
         )
     }
 
