@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.baiyu.phone.data.settings.DesktopState
+import com.baiyu.phone.ui.components.FrameOverlay
 import java.io.File
 import kotlin.math.PI
 import kotlin.math.abs
@@ -62,6 +64,7 @@ class DesktopCtx(
     val editing: Boolean,
     val label: Color,
     val shadow: Boolean,
+    val profileFrame: String,
     val onText: (key: String, current: String) -> Unit,
     val onImage: (key: String) -> Unit,
     val onMoved: (key: String, x: Float, y: Float) -> Unit
@@ -212,10 +215,13 @@ fun ProfileCard(c: DesktopCtx) {
             DesktopImage("profile.banner", c, RoundedCornerShape(0.dp), Modifier.matchParentSize())
         }
         Row(Modifier.padding(horizontal = 14.dp)) {
-            DesktopImage(
-                "profile.avatar", c, CircleShape,
-                Modifier.offset(y = (-26).dp).size(64.dp).border(3.dp, MaterialTheme.colorScheme.surface, CircleShape)
-            )
+            Box(Modifier.offset(y = (-26).dp).size(64.dp), contentAlignment = Alignment.Center) {
+                DesktopImage(
+                    "profile.avatar", c, CircleShape,
+                    Modifier.fillMaxSize().border(3.dp, MaterialTheme.colorScheme.surface, CircleShape)
+                )
+                FrameOverlay(c.profileFrame, 64.dp)
+            }
             Column(Modifier.padding(start = 12.dp, top = 6.dp)) {
                 DesktopText("profile.name", "你的昵称", c, size = 17, weight = FontWeight.SemiBold, color = GlassText, maxLines = 1)
                 DesktopText("profile.id", "@your_id", c, size = 12, color = GlassSub, maxLines = 1)

@@ -45,6 +45,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.baiyu.phone.BaiyuApp
+import com.baiyu.phone.data.settings.LookStore
+import com.baiyu.phone.ui.look.FramePickerDialog
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.AppleInputDialog
@@ -82,6 +84,11 @@ fun DesktopScreen(
     var imageKey by remember { mutableStateOf<String?>(null) }
     var pending by remember { mutableStateOf<String?>(null) }
     var resetAsk by remember { mutableStateOf(false) }
+    var avatarMenu by remember { mutableStateOf(false) }
+    var framePicking by remember { mutableStateOf(false) }
+    val lookStore = LookStore.get(app)
+    val looks by lookStore.value.collectAsStateWithLifecycle()
+    val profileFrame = looks.picks[LookStore.DESKTOP_FRAME].orEmpty()
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         val key = imageKey
@@ -102,11 +109,16 @@ fun DesktopScreen(
         editing = editing,
         label = label,
         shadow = hasWallpaper && !ds.noShadow,
+        profileFrame = profileFrame,
         onText = { key, cur -> if (!editing) textEdit = key to cur },
         onImage = { key ->
             if (!editing) {
-                imageKey = key
-                picker.launch("image/*")
+                if (key == "profile.avatar") {
+                    avatarMenu = true
+                } else {
+                    imageKey = key
+                    picker.launch("image/*")
+                }
             }
         },
         onMoved = { key, x, y -> app.desktop.setOffset(key, x, y) }
@@ -213,6 +225,36 @@ fun DesktopScreen(
         }
     }
 
+    if (avatarMenu) {
+        AppleDialog(
+            title = "头像",
+            actions = listOf(
+                AppleAction("更换头像") {
+                    avatarMenu = false
+                    imageKey = "profile.avatar"
+                    picker.launch("image/*")
+                },
+                AppleAction("头像框") {
+                    avatarMenu = false
+                    framePicking = true
+                },
+                AppleAction("取消", AppleAction.Style.Bold) { avatarMenu = false }
+            ),
+            onDismiss = { avatarMenu = false }
+        )
+    }
+    if (framePicking) {
+        FramePickerDialog(
+            avatar = ds.images["profile.avatar"].orEmpty(),
+            name = ds.texts["profile.name"] ?: "我",
+            current = profileFrame,
+            onDone = {
+                lookStore.pick(LookStore.DESKTOP_FRAME, it)
+                framePicking = false
+            },
+            onCancel = { framePicking = false }
+        )
+    }
     textEdit?.let { (key, cur) ->
         AppleInputDialog(
             title = "编辑文字",

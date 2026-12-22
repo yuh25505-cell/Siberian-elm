@@ -31,19 +31,24 @@ private fun loader(ctx: Context): ImageLoader = gifLoader ?: ImageLoader.Builder
 /** 带头像框的头像。框比头像略大并稍微上移，比例同网页版。 */
 @Composable
 fun FramedAvatar(path: String, name: String, size: Dp, frame: String, modifier: Modifier = Modifier) {
-    val ctx = LocalContext.current
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
         Avatar(path, name, size)
-        if (frame.isNotBlank()) {
-            AsyncImage(
-                model = if (frame.startsWith("http")) frame else File(frame),
-                contentDescription = null,
-                imageLoader = loader(ctx),
-                contentScale = ContentScale.FillBounds,
-                modifier = Modifier
-                    .offset(y = -(size * 0.069f))
-                    .requiredSize(size * 1.1f, size * 1.15f)
-            )
-        }
+        FrameOverlay(frame, size)
     }
+}
+
+/** 只画头像框，盖在别的头像上面用；frame 为空时什么都不画。 */
+@Composable
+fun FrameOverlay(frame: String, size: Dp) {
+    if (frame.isBlank()) return
+    val ctx = LocalContext.current
+    AsyncImage(
+        model = if (frame.startsWith("http")) frame else File(frame),
+        contentDescription = null,
+        imageLoader = loader(ctx),
+        contentScale = ContentScale.FillBounds,
+        modifier = Modifier
+            .offset(y = -(size * 0.069f))
+            .requiredSize(size * 1.1f, size * 1.15f)
+    )
 }
