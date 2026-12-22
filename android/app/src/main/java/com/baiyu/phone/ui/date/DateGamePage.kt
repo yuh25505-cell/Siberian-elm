@@ -42,6 +42,7 @@ import java.util.Date
 import java.util.Locale
 
 private val sentenceRegex = Regex("[^。！？\\s][^。！？]*[。！？]?")
+private const val CHOICE = "【你的选择】: "
 
 /** 约会进行页：像视觉小说——上面是数值，下面是对白框，点一下翻下一句，最后一句出现选项。 */
 @Composable
@@ -59,6 +60,7 @@ internal fun DateGamePage(sceneName: String, ch: CharacterEntity, onExit: () -> 
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var lastAction by remember { mutableStateOf<String?>(null) }
+    var lastRedo by remember { mutableStateOf(false) }
     var role by remember { mutableStateOf<DateRole?>(null) }
     var ending by remember { mutableStateOf(false) }
     var custom by remember { mutableStateOf(false) }
@@ -87,7 +89,7 @@ internal fun DateGamePage(sceneName: String, ch: CharacterEntity, onExit: () -> 
         summary = r
     }
 
-    fun turn(action: String?) {
+    fun turn(action: String?, redo: Boolean = false) {
         val cfg = app.apiSettings.config.value
         if (!cfg.ready) {
             error = "请先配置接口"
@@ -96,12 +98,20 @@ internal fun DateGamePage(sceneName: String, ch: CharacterEntity, onExit: () -> 
         busy = true
         error = null
         lastAction = action
+        lastRedo = redo
         scope.launch {
             try {
                 val r = role ?: loadRole().also { role = it }
-                val hist = history.toList() + if (action != null) listOf("【你的选择】: $action") else emptyList()
+                // 重新生成：退回到做这次选择之前；成功了才真的换掉旧剧情
+                var keep = history.size
+                if (redo) {
+                    if (keep > 0) keep--
+                    if (keep > 0 && history[keep - 1].startsWith(CHOICE)) keep--
+                }
+                val hist = history.take(keep) + if (action != null) listOf(CHOICE + action) else emptyList()
                 val t = runner.next(cfg, r, sceneName, values, hist, action)
-                if (action != null) history.add("【你的选择】: $action")
+                while (history.size > keep) history.removeAt(history.lastIndex)
+                if (action != null) history.add(CHOICE + action)
                 values = t.values
                 if (t.over && t.values.completion >= 100) {
                     finish(t.story)
@@ -119,6 +129,11 @@ internal fun DateGamePage(sceneName: String, ch: CharacterEntity, onExit: () -> 
                 busy = false
             }
         }
+    }
+
+    fun reroll() {
+        val action = history.lastOrNull { it.startsWith(CHOICE) }?.removePrefix(CHOICE)
+        turn(action, redo = true)
     }
 
     suspend fun post(shown: String, hint: String, type: String) {
@@ -168,6 +183,17 @@ internal fun DateGamePage(sceneName: String, ch: CharacterEntity, onExit: () -> 
                     modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.35f))
                         .clickable { ending = true }.padding(horizontal = 14.dp, vertical = 6.dp),
                 )
+                if (!busy && error == null && sentences.isNotEmpty()) {
+                    Text(
+                        "重新生成",
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(50))
+                            .background(Color.Black.copy(alpha = 0.35f))
+                            .clickable { reroll() }.padding(horizontal = 14.dp, vertical = 6.dp),
+                    )
+                }
                 Spacer(Modifier.weight(1f))
                 Column(horizontalAlignment = Alignment.End) {
                     Hearts("浪漫", values.romance, Color(0xFFFF8FAB))
@@ -211,7 +237,7 @@ internal fun DateGamePage(sceneName: String, ch: CharacterEntity, onExit: () -> 
             }
             Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (error != null && !busy) {
-                    DatePill("重试") { turn(lastAction) }
+                    DatePill("重试") { turn(lastAction, lastRedo) }
                 }
                 if (!busy && error == null && sentences.isNotEmpty() && idx >= last) {
                     choices.forEach { c -> DatePill(c) { turn(c) } }
