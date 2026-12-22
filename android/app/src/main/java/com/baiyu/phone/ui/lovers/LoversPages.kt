@@ -180,7 +180,13 @@ fun LetterEditor(name: String, onCancel: () -> Unit, onSend: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
     var text by rememberSaveable { mutableStateOf("") }
     var leaving by remember { mutableStateOf(false) }
-    val cancel = { if (text.isBlank()) onCancel() else leaving = true }
+    fun cancel() {
+        if (text.isBlank()) {
+            onCancel()
+        } else {
+            leaving = true
+        }
+    }
     BackHandler { cancel() }
     Column(Modifier.fillMaxSize().background(colors.surface).statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal = 22.dp)) {
         Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalArrangement = Arrangement.SpaceBetween) {

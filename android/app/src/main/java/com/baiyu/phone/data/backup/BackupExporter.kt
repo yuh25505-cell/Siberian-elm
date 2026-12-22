@@ -6,6 +6,7 @@ import android.provider.DocumentsContract
 import com.baiyu.phone.data.AppDatabase
 import com.baiyu.phone.data.date.DateStore
 import com.baiyu.phone.data.favorite.FavoriteStore
+import com.baiyu.phone.data.lovers.LoversStore
 import com.baiyu.phone.data.memory.MemoryStore
 import com.baiyu.phone.data.kk.KkStore
 import com.baiyu.phone.data.forum.ForumStore
@@ -96,6 +97,7 @@ class BackupExporter(
             .put("space", SpaceStore.get(ctx).export(refs))
             .put("favorites", FavoriteStore.get(ctx).export())
             .put("memories", MemoryStore.get(ctx).export())
+            .put("lovers", LoversStore.get(ctx).export(db.characterDao().list().map { it.id }.toSet()))
         return JSONObject()
             .put("app", BackupFormat.APP)
             .put("format", BackupFormat.VERSION)

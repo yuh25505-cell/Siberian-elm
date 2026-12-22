@@ -70,6 +70,7 @@ fun DesktopScreen(
     onOpenTaobao: () -> Unit,
     onOpenDate: () -> Unit,
     onOpenKk: () -> Unit,
+    onOpenLovers: () -> Unit,
     onOpenGameHall: () -> Unit,
     onOpenPhone: () -> Unit
 ) {
@@ -164,7 +165,7 @@ fun DesktopScreen(
                         .padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
                     if (page == 0) FirstPage(c, guard(onOpenChats), guard(onOpenWorldBooks), guard(onOpenWeibo), guard(onOpenPhone))
-                    else SecondPage(c, guard(onOpenTukey), guard(onOpenForum), guard(onOpenTaobao), guard(onOpenDate), guard(onOpenKk), guard(onOpenGameHall), soon)
+                    else SecondPage(c, guard(onOpenTukey), guard(onOpenForum), guard(onOpenTaobao), guard(onOpenDate), guard(onOpenKk), guard(onOpenLovers), guard(onOpenGameHall), soon)
                 }
             }
 
@@ -298,6 +299,7 @@ private fun SecondPage(
     onOpenTaobao: () -> Unit,
     onOpenDate: () -> Unit,
     onOpenKk: () -> Unit,
+    onOpenLovers: () -> Unit,
     onOpenGameHall: () -> Unit,
     soon: (String) -> () -> Unit
 ) {
@@ -306,7 +308,7 @@ private fun SecondPage(
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Movable("app.forum", c) { AppIcon("forum", "圈子", "🟢", Color(0xFF2E9E5B), c, onOpenForum) }
-                Movable("app.love", c) { AppIcon("love", "情侣空间", "💞", Color(0xFFFF6482), c, soon("情侣空间")) }
+                Movable("app.love", c) { AppIcon("love", "情侣空间", "💞", Color(0xFFFF6482), c, onOpenLovers) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Movable("app.x", c) { AppIcon("x", "X社交", "✖️", Color(0xFF111111), c, soon("X社交")) }
