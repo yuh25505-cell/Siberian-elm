@@ -70,7 +70,8 @@ fun DesktopScreen(
     onOpenTaobao: () -> Unit,
     onOpenDate: () -> Unit,
     onOpenKk: () -> Unit,
-    onOpenGameHall: () -> Unit
+    onOpenGameHall: () -> Unit,
+    onOpenPhone: () -> Unit
 ) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val ds by app.desktop.value.collectAsStateWithLifecycle()
@@ -162,7 +163,7 @@ fun DesktopScreen(
                         .verticalScroll(rememberScrollState(), enabled = !editing)
                         .padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
-                    if (page == 0) FirstPage(c, guard(onOpenChats), guard(onOpenWorldBooks), guard(onOpenWeibo), soon)
+                    if (page == 0) FirstPage(c, guard(onOpenChats), guard(onOpenWorldBooks), guard(onOpenWeibo), guard(onOpenPhone))
                     else SecondPage(c, guard(onOpenTukey), guard(onOpenForum), guard(onOpenTaobao), guard(onOpenDate), guard(onOpenKk), guard(onOpenGameHall), soon)
                 }
             }
@@ -268,7 +269,7 @@ private fun FirstPage(
     onOpenChats: () -> Unit,
     onOpenWorldBooks: () -> Unit,
     onOpenWeibo: () -> Unit,
-    soon: (String) -> () -> Unit
+    onOpenPhone: () -> Unit
 ) {
     Movable("profile", c) { ProfileCard(c) }
     Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -282,7 +283,7 @@ private fun FirstPage(
                 Movable("app.book", c) { AppIcon("book", "世界书", "📖", Color(0xFFFF9500), c, onOpenWorldBooks) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Movable("app.phone", c) { AppIcon("phone", "查手机", "📱", Color(0xFF34C759), c, soon("查手机")) }
+                Movable("app.phone", c) { AppIcon("phone", "查手机", "📱", Color(0xFF34C759), c, onOpenPhone) }
                 Movable("app.weibo", c) { AppIcon("weibo", "微博", "🌐", Color(0xFFE6162D), c, onOpenWeibo) }
             }
         }

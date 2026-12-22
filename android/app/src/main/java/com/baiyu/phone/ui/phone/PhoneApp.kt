@@ -6,11 +6,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.baiyu.phone.BaiyuApp
-import com.baiyu.phone.ui.kk.KkSelectPage
 import com.baiyu.phone.ui.kk.KkViewModel
 
 /** 桌面“查手机”的独立入口：先选角色，再进他的手机。不需要先生成房子。 */
@@ -24,9 +22,9 @@ fun PhoneApp(onClose: () -> Unit) {
 
     Box(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
-            .pointerInput(Unit) {}.statusBarsPadding().navigationBarsPadding(),
+            .statusBarsPadding().navigationBarsPadding(),
     ) {
-        if (vm.who == null) KkSelectPage(characters.filter { !it.isGroup }) { vm.who = it }
+        if (vm.who == null) PhoneSelectPage(characters.filter { !it.isGroup }) { vm.who = it }
         else PhoneScreen(vm)
     }
 }

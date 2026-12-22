@@ -19,9 +19,8 @@ import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.AppleProgressDialog
-import com.baiyu.phone.ui.phone.PhoneScreen
 
-/** kk查岗：选角色 → 房子 → 房间翻找 / 电脑 / 监控 / 衣帽间 / 手机。页面在这里切换。 */
+/** kk查岗：选角色 → 房子 → 房间翻找 / 电脑 / 监控 / 衣帽间。页面在这里切换。 */
 @Composable
 fun KkScreen() {
     val vm: KkViewModel = viewModel()
@@ -35,7 +34,7 @@ fun KkScreen() {
         when {
             vm.page == "computer" && vm.window.isNotEmpty() -> vm.window = ""
             vm.page == "computer" -> vm.page = "area"
-            vm.page == "area" || vm.page == "monitor" || vm.page == "wardrobe" || vm.page == "phone" -> vm.page = "house"
+            vm.page == "area" || vm.page == "monitor" || vm.page == "wardrobe" -> vm.page = "house"
             else -> vm.page = "select"
         }
     }
@@ -48,12 +47,10 @@ fun KkScreen() {
                 Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)) {
                     KkPill("📹 监控") { vm.page = "monitor" }
                     KkPill("👗 衣帽间") { vm.page = "wardrobe" }
-                    KkPill("📱 手机") { vm.page = "phone" }
                 }
             }
             vm.page == "monitor" && house != null -> KkMonitorPage(vm, house)
             vm.page == "wardrobe" && house != null -> KkWardrobePage(vm)
-            vm.page == "phone" && house != null -> PhoneScreen(vm)
             vm.page == "area" && house != null -> Column(Modifier.fillMaxSize()) {
                 KkImage(house.areas.firstOrNull { it.name == vm.areaName }?.imagePrompt.orEmpty(), banner)
                 Box(Modifier.weight(1f)) { KkAreaPage(vm, house) }
