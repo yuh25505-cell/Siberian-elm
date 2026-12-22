@@ -49,8 +49,11 @@ class LudoViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as BaiyuApp
     private val client = ChatClient()
     private var job: Job? = null
+    private var rerollJob: Job? = null
     private var answer: CompletableDeferred<String>? = null
     private var cells by mutableStateOf(emptyMap<Int, LudoQuestion>())
+    /** 记录里哪几行是角色说的话：行号 → 原话。 */
+    private val speeches = mutableStateMapOf<Int, String>()
 
     var screen by mutableStateOf("hall")
     /** 开局用的题库编号，空字符串是自带的默认题库。 */
@@ -67,6 +70,9 @@ class LudoViewModel(application: Application) : AndroidViewModel(application) {
         private set
     var winner by mutableStateOf<String?>(null)
         private set
+    /** 正在换说法的是第几行，null 表示没有。 */
+    var rerolling by mutableStateOf<Int?>(null)
+        private set
     /** 正在等我输入时的提示，null 表示不用输入。 */
     var asking by mutableStateOf<String?>(null)
         private set
@@ -75,12 +81,16 @@ class LudoViewModel(application: Application) : AndroidViewModel(application) {
 
     fun hasQuestion(index: Int) = index in cells
 
+    fun canReroll(index: Int) = index in speeches
+
     fun start(c: CharacterEntity?) {
         if (c == null) {
             message = "请选择一位玩伴"
             return
         }
         job?.cancel()
+        stopReroll()
+        speeches.clear()
         who = c
         mine = -1
         his = -1
@@ -103,6 +113,27 @@ class LudoViewModel(application: Application) : AndroidViewModel(application) {
 
     fun submit(text: String) {
         answer?.complete(text)
+    }
+
+    /** 让角色把某一句换个说法，失败时保留原话。 */
+    fun reroll(index: Int) {
+        val old = speeches[index] ?: return
+        val c = who ?: return
+        if (rerolling != null) return
+        rerolling = index
+        rerollJob = viewModelScope.launch {
+            val speech = ask("你之前说了：“$old”。请换一种说法，但表达类似的情绪或意思。")
+            if (speech.isNotBlank()) {
+                log[index] = "${c.name}：$speech"
+                speeches[index] = speech
+            }
+            rerolling = null
+        }
+    }
+
+    private fun stopReroll() {
+        rerollJob?.cancel()
+        rerolling = null
     }
 
     private fun play(userFirst: Boolean) {
@@ -189,7 +220,18 @@ class LudoViewModel(application: Application) : AndroidViewModel(application) {
         if (me) mine = value else his = value
     }
 
+    /** 角色说一句话并记进记录里。 */
     private suspend fun say(event: String): String {
+        val c = who ?: return ""
+        val speech = ask(event)
+        if (speech.isNotBlank()) {
+            log.add("${c.name}：$speech")
+            speeches[log.lastIndex] = speech
+        }
+        return speech
+    }
+
+    private suspend fun ask(event: String): String {
         val c = who ?: return ""
         val cfg = app.apiSettings.config.value
         if (!cfg.ready) return ""
@@ -199,9 +241,7 @@ class LudoViewModel(application: Application) : AndroidViewModel(application) {
             "# 输出格式\n你的回复【必须且只能】是一个严格的JSON对象: {\"speech\": \"你的回应...\"}"
         return try {
             val raw = client.complete(cfg, prompt, listOf("user" to "请开始你的行动。"))
-            val speech = JSONObject(raw.substring(raw.indexOf('{'), raw.lastIndexOf('}') + 1)).optString("speech")
-            if (speech.isNotBlank()) log.add("${c.name}：$speech")
-            speech
+            JSONObject(raw.substring(raw.indexOf('{'), raw.lastIndexOf('}') + 1)).optString("speech")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -212,6 +252,7 @@ class LudoViewModel(application: Application) : AndroidViewModel(application) {
 
     fun quit() {
         job?.cancel()
+        stopReroll()
         busy = false
         asking = null
         screen = "hall"

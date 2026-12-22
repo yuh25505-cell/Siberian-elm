@@ -1,6 +1,8 @@
 package com.baiyu.phone.ui.game
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -41,6 +43,8 @@ internal fun LudoBankScreen(onClose: () -> Unit) {
     /** 正在编辑第几题，-1 是新题，null 是没在编辑。 */
     var editing by remember { mutableStateOf<Int?>(null) }
     var deleting by remember { mutableStateOf(false) }
+    /** 导入导出的结果提示。 */
+    var result by remember { mutableStateOf<String?>(null) }
     val open = banks.firstOrNull { it.id == openId }
 
     fun update(list: List<LudoBank>) {
@@ -49,6 +53,27 @@ internal fun LudoBankScreen(onClose: () -> Unit) {
     }
 
     fun replace(bank: LudoBank) = update(banks.map { if (it.id == bank.id) bank else it })
+
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            result = runCatching { LudoBankFile.read(context, uri, banks) }.fold(
+                onSuccess = {
+                    update(banks + it)
+                    "已导入“${it.name}”，共 ${it.questions.size} 题"
+                },
+                onFailure = { "导入失败，这不是题库文件" },
+            )
+        }
+    }
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        val bank = banks.firstOrNull { it.id == openId }
+        if (uri != null && bank != null) {
+            result = runCatching { LudoBankFile.write(context, uri, bank) }.fold(
+                onSuccess = { "导出成功" },
+                onFailure = { "导出失败" },
+            )
+        }
+    }
 
     val index = editing
     if (naming) {
@@ -87,7 +112,11 @@ internal fun LudoBankScreen(onClose: () -> Unit) {
         Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 Action(if (open == null) "完成" else "‹ 题库") { if (open != null) openId = null else onClose() }
-                Action("＋") { if (open == null) naming = true else editing = -1 }
+                Row {
+                    // 有的手机认不出 json 类型，所以这里不限制文件类型
+                    if (open == null) Action("导入") { importer.launch(arrayOf("*/*")) }
+                    Action("＋") { if (open == null) naming = true else editing = -1 }
+                }
             }
             Text(
                 open?.name ?: "题库",
@@ -110,6 +139,7 @@ internal fun LudoBankScreen(onClose: () -> Unit) {
             if (open != null) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     Action("重命名") { naming = true }
+                    Action("导出") { exporter.launch(LudoBankFile.fileName(open)) }
                     Action("删除题库") { deleting = true }
                 }
             }
@@ -128,6 +158,14 @@ internal fun LudoBankScreen(onClose: () -> Unit) {
                 },
             ),
             onDismiss = { deleting = false },
+        )
+    }
+
+    result?.let { text ->
+        AppleDialog(
+            title = text,
+            actions = listOf(AppleAction("好") { result = null }),
+            onDismiss = { result = null },
         )
     }
 }

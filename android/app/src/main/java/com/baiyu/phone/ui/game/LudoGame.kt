@@ -7,7 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -124,14 +124,23 @@ private fun LudoPlay(vm: LudoViewModel) {
             Text("🔴 ${who.name}${if (vm.his < 0) " · 待起飞" else ""}", color = Pink, fontWeight = FontWeight.SemiBold)
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(vm.log) { line ->
-                Text(
-                    line,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 15.sp,
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+            itemsIndexed(vm.log) { index, line ->
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
                         .background(MaterialTheme.colorScheme.surface).padding(12.dp),
-                )
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(line, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    if (vm.canReroll(index)) {
+                        Text(
+                            if (vm.rerolling == index) "…" else "↻",
+                            color = Pink,
+                            fontSize = 20.sp,
+                            modifier = Modifier.clickable(enabled = vm.rerolling == null) { vm.reroll(index) }
+                                .padding(start = 12.dp),
+                        )
+                    }
+                }
             }
         }
         val asking = vm.asking
