@@ -57,7 +57,7 @@ class ReplyRunner(
                 books,
                 stickers = stickers.map { it.name }.distinct(),
                 summaries = summaries
-            ) + TransferPrompt.BLOCK
+            ) + TransferPrompt.BLOCK + ChatExtras.prompt(cid, character.name)
         }
 
         val id = newId()
@@ -67,7 +67,8 @@ class ReplyRunner(
         try {
             val raw = client.complete(cfg, system, history)
             val parsed = ReplyParser.parse(raw, character.name)
-            val preview = write(cid, id, t0, parsed, rows, character, stickers)
+            val noted = if (character.offlineEnabled) 0 else ChatExtras.apply(raw, character.name)
+            val preview = write(cid, id, t0, parsed, rows, character, stickers, noted)
             touch(cid, preview)
             return preview
         } catch (e: CancellationException) {
@@ -212,7 +213,8 @@ class ReplyRunner(
         parsed: ParsedReply,
         rows: List<MessageEntity>,
         character: CharacterEntity,
-        stickers: List<StickerEntity>
+        stickers: List<StickerEntity>,
+        noted: Int
     ): String {
         val dao = db.messageDao()
         val offline = character.offlineEnabled
@@ -222,9 +224,13 @@ class ReplyRunner(
             .map { if (offline && it.type == MessageType.TEXT) it.copy(type = MessageType.OFFLINE) else it }
         val preview: String
         if (bubbles.isEmpty()) {
-            if (parsed.actions.isNotEmpty() || parsed.callRequest != null) {
+            if (parsed.actions.isNotEmpty() || parsed.callRequest != null || noted > 0) {
                 dao.delete(pendingId)
-                preview = if (parsed.callRequest != null) "发起了视频通话" else "已处理你的转账"
+                preview = when {
+                    parsed.callRequest != null -> "发起了视频通话"
+                    parsed.actions.isNotEmpty() -> "已处理你的转账"
+                    else -> "记下了一件事"
+                }
             } else {
                 preview = "回复失败：AI没有返回可显示的内容"
                 dao.finish(pendingId, MessageType.TEXT, preview, "", MessageStatus.ERROR)

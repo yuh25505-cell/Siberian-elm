@@ -20,6 +20,7 @@ import com.baiyu.phone.data.tukey.TukeyStore
 import com.baiyu.phone.data.weibo.WeiboStore
 import com.baiyu.phone.domain.BackupRunner
 import com.baiyu.phone.domain.CardImporter
+import com.baiyu.phone.domain.ChatExtras
 import com.baiyu.phone.domain.SummaryRunner
 import com.baiyu.phone.domain.call.CallController
 import com.baiyu.phone.domain.call.CallRunner
@@ -60,6 +61,7 @@ class BaiyuApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        ChatExtras.init(this)
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_WORKING, "正在回复", NotificationManager.IMPORTANCE_LOW)
