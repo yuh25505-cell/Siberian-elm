@@ -6,7 +6,7 @@ import com.baiyu.phone.net.ChatClient
 import org.json.JSONObject
 import java.io.IOException
 
-/** 恋人空间的AI请求：回情书、回答问题、评论说说、写日记、番茄钟鼓励。 */
+/** 恋人空间的AI请求：回情书、回答问题、评论说说和照片、写日记、番茄钟鼓励。 */
 class LoversRunner(private val client: ChatClient) {
 
     suspend fun replyLetter(cfg: ApiConfig, c: CharacterEntity, letter: String): String =
@@ -17,6 +17,9 @@ class LoversRunner(private val client: ChatClient) {
 
     suspend fun comment(cfg: ApiConfig, c: CharacterEntity, moment: String): String =
         ask(cfg, c, "用户刚刚在情侣空间发了一条说说：“$moment”。请你根据人设写一条简短评论。只输出评论内容。")
+
+    suspend fun photo(cfg: ApiConfig, c: CharacterEntity, description: String, comment: String): String =
+        ask(cfg, c, "用户评论了情侣空间的一张照片。照片描述：“$description”。用户的评论：“$comment”。请你根据人设针对照片和评论回应。只输出回应内容。")
 
     suspend fun focus(cfg: ApiConfig, c: CharacterEntity, task: String, scene: String): String =
         ask(cfg, c, "用户正在和你一起进行番茄钟专注，任务是“$task”，$scene。请你根据人设说一句简短的鼓励。只输出这句话。")

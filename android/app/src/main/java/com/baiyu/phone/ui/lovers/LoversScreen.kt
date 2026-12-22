@@ -14,9 +14,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -113,10 +111,10 @@ private fun LoveSpacePage(c: CharacterEntity, store: LoversStore) {
     val scope = rememberCoroutineScope()
     val runner = remember { LoversRunner(ChatClient()) }
     val colors = MaterialTheme.colorScheme
-    val dark = colors.background.luminance() < 0.5f
 
     var tab by rememberSaveable { mutableStateOf(0) }
     var focusing by rememberSaveable { mutableStateOf(false) }
+    var albuming by rememberSaveable { mutableStateOf(false) }
     var readingId by rememberSaveable { mutableStateOf<String?>(null) }
     var writingTo by rememberSaveable { mutableStateOf<String?>(null) }
     var posting by rememberSaveable { mutableStateOf(false) }
@@ -185,6 +183,9 @@ private fun LoveSpacePage(c: CharacterEntity, store: LoversStore) {
     if (focusing) {
         BackHandler { focusing = false }
         PomodoroPage(c, store)
+    } else if (albuming) {
+        BackHandler { albuming = false }
+        AlbumPage(c, store)
     } else if (writingTo != null) {
         LetterEditor(c.name, onCancel = { writingTo = null }) { text ->
             val letter = Letter(newId(), true, text, System.currentTimeMillis(), writingTo.orEmpty())
@@ -238,27 +239,9 @@ private fun LoveSpacePage(c: CharacterEntity, store: LoversStore) {
             }
         )
     } else {
-        val top = if (dark) listOf(Color(0xFF4A1F33), colors.background) else listOf(Color(0xFFFFD3DF), colors.background)
         Box(Modifier.fillMaxSize().background(colors.background)) {
             Column(Modifier.fillMaxSize()) {
-                Column(
-                    Modifier.fillMaxWidth().background(Brush.verticalGradient(top)).statusBarsPadding().padding(vertical = 18.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    LoveAvatars(c)
-                    Text(
-                        loveDays(space.start)?.let { "$it 天" } ?: "记录第一天",
-                        fontSize = if (space.start.isBlank()) 22.sp else 44.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.onBackground,
-                        modifier = Modifier.clickable { dating = true }.padding(top = 10.dp)
-                    )
-                    Text(
-                        "🍅 番茄钟", color = LovePink, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(50)).background(colors.surface)
-                            .clickable { focusing = true }.padding(horizontal = 16.dp, vertical = 7.dp)
-                    )
-                }
+                LoveHeader(c, store, onDate = { dating = true }, onFocus = { focusing = true }, onAlbum = { albuming = true })
                 LoveTabs(tab) { tab = it }
                 when (tab) {
                     0 -> MomentList(

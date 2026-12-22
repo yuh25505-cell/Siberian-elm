@@ -1,10 +1,12 @@
 package com.baiyu.phone.data.lovers
 
 import android.content.Context
+import com.baiyu.phone.data.backup.FileRefs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 
 data class Letter(val id: String, val mine: Boolean, val text: String, val time: Long, val replyTo: String = "")
 
@@ -20,6 +22,9 @@ data class Diary(val mood: String, val text: String, val theirMood: String = "",
 /** 一次番茄钟专注。lines 是对方中途说过的话。 */
 data class Focus(val id: String, val task: String, val time: Long, val seconds: Long, val done: Boolean, val lines: List<String> = emptyList())
 
+/** 相册里的一张。path 空表示文字图；text 是描述。 */
+data class Photo(val id: String, val path: String, val text: String, val time: Long, val comments: List<Comment> = emptyList())
+
 /** 一个角色的恋人空间。start 是在一起的第一天（yyyy-MM-dd），空表示还没记。diaries 的键是 yyyy-MM-dd。 */
 data class LoveSpace(
     val start: String = "",
@@ -27,14 +32,16 @@ data class LoveSpace(
     val questions: List<Question> = emptyList(),
     val moments: List<Moment> = emptyList(),
     val diaries: Map<String, Diary> = emptyMap(),
-    val focuses: List<Focus> = emptyList()
+    val focuses: List<Focus> = emptyList(),
+    val photos: List<Photo> = emptyList(),
+    val background: String = ""
 )
 
-/** 按角色编号存；有这个编号就算已开通。 */
+/** 按角色编号存；有这个编号就算已开通。不再用到的图片文件会自动删掉。 */
 class LoversStore private constructor(ctx: Context) {
     private val prefs = ctx.getSharedPreferences("lovers", Context.MODE_PRIVATE)
     private val state = MutableStateFlow(
-        parse(runCatching { JSONObject(prefs.getString("data", "{}").orEmpty()) }.getOrDefault(JSONObject()))
+        parse(runCatching { JSONObject(prefs.getString("data", "{}").orEmpty()) }.getOrDefault(JSONObject())) { it }
     )
     val spaces = state.asStateFlow()
 
@@ -48,14 +55,20 @@ class LoversStore private constructor(ctx: Context) {
         save(state.value + (cid to change(old)))
     }
 
-    fun export(ids: Set<String>): JSONObject = toJson(state.value.filterKeys { it in ids })
+    fun export(ids: Set<String>, refs: FileRefs): JSONObject =
+        toJson(state.value.filterKeys { it in ids }) { if (it.startsWith("/")) refs.ref(it) else it }
 
     /** 导入备份：整份覆盖，备份里没有就清空。 */
-    fun restore(data: JSONObject?) = save(parse(data ?: JSONObject()))
+    fun restore(data: JSONObject?, file: (String) -> String) = save(parse(data ?: JSONObject(), file))
+
+    private fun files(v: Map<String, LoveSpace>): Set<String> =
+        v.values.flatMap { s -> s.photos.map { it.path } + s.background }.filter { it.startsWith("/") }.toSet()
 
     private fun save(v: Map<String, LoveSpace>) {
+        val unused = files(state.value) - files(v)
         state.value = v
-        prefs.edit().putString("data", toJson(v).toString()).apply()
+        prefs.edit().putString("data", toJson(v) { it }.toString()).apply()
+        unused.forEach { File(it).delete() }
     }
 
     private fun <T> array(list: List<T>, f: (T) -> JSONObject) =
@@ -64,7 +77,15 @@ class LoversStore private constructor(ctx: Context) {
     private fun <T> list(a: JSONArray?, f: (JSONObject) -> T): List<T> =
         if (a == null) emptyList() else (0 until a.length()).map { f(a.getJSONObject(it)) }
 
-    private fun toJson(v: Map<String, LoveSpace>): JSONObject {
+    private fun comments(list: List<Comment>) = array(list) {
+        JSONObject().put("id", it.id).put("mine", it.mine).put("text", it.text)
+    }
+
+    private fun readComments(a: JSONArray?) = list(a) { c ->
+        Comment(c.optString("id"), c.optBoolean("mine"), c.optString("text"))
+    }
+
+    private fun toJson(v: Map<String, LoveSpace>, path: (String) -> String): JSONObject {
         val root = JSONObject()
         v.forEach { (cid, s) ->
             val diaries = JSONObject()
@@ -87,21 +108,24 @@ class LoversStore private constructor(ctx: Context) {
                     })
                     .put("moments", array(s.moments) { m ->
                         JSONObject().put("id", m.id).put("mine", m.mine).put("text", m.text).put("time", m.time)
-                            .put("comments", array(m.comments) {
-                                JSONObject().put("id", it.id).put("mine", it.mine).put("text", it.text)
-                            })
+                            .put("comments", comments(m.comments))
                     })
                     .put("diaries", diaries)
                     .put("focuses", array(s.focuses) { f ->
                         JSONObject().put("id", f.id).put("task", f.task).put("time", f.time)
                             .put("seconds", f.seconds).put("done", f.done).put("lines", JSONArray(f.lines))
                     })
+                    .put("photos", array(s.photos) { p ->
+                        JSONObject().put("id", p.id).put("path", path(p.path)).put("text", p.text).put("time", p.time)
+                            .put("comments", comments(p.comments))
+                    })
+                    .put("background", path(s.background))
             )
         }
         return root
     }
 
-    private fun parse(root: JSONObject): Map<String, LoveSpace> {
+    private fun parse(root: JSONObject, file: (String) -> String): Map<String, LoveSpace> {
         val out = LinkedHashMap<String, LoveSpace>()
         root.keys().forEach { cid ->
             val o = root.optJSONObject(cid) ?: return@forEach
@@ -123,9 +147,7 @@ class LoversStore private constructor(ctx: Context) {
                 list(o.optJSONArray("moments")) { x ->
                     Moment(
                         x.optString("id"), x.optBoolean("mine"), x.optString("text"), x.optLong("time"),
-                        list(x.optJSONArray("comments")) { c ->
-                            Comment(c.optString("id"), c.optBoolean("mine"), c.optString("text"))
-                        }
+                        readComments(x.optJSONArray("comments"))
                     )
                 },
                 diaries,
@@ -135,7 +157,14 @@ class LoversStore private constructor(ctx: Context) {
                         x.optString("id"), x.optString("task"), x.optLong("time"), x.optLong("seconds"), x.optBoolean("done"),
                         if (lines == null) emptyList() else (0 until lines.length()).map { lines.optString(it) }
                     )
-                }
+                },
+                list(o.optJSONArray("photos")) { x ->
+                    Photo(
+                        x.optString("id"), file(x.optString("path")), x.optString("text"), x.optLong("time"),
+                        readComments(x.optJSONArray("comments"))
+                    )
+                },
+                file(o.optString("background"))
             )
         }
         return out

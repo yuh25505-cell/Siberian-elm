@@ -97,7 +97,7 @@ class BackupExporter(
             .put("space", SpaceStore.get(ctx).export(refs))
             .put("favorites", FavoriteStore.get(ctx).export())
             .put("memories", MemoryStore.get(ctx).export())
-            .put("lovers", LoversStore.get(ctx).export(db.characterDao().list().map { it.id }.toSet()))
+            .put("lovers", LoversStore.get(ctx).export(db.characterDao().list().map { it.id }.toSet(), refs))
         return JSONObject()
             .put("app", BackupFormat.APP)
             .put("format", BackupFormat.VERSION)

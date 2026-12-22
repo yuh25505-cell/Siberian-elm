@@ -156,7 +156,7 @@ class BackupImporter(
         SpaceStore.get(ctx).restore(settings?.optJSONObject("space"), file)
         FavoriteStore.get(ctx).restore(settings?.optJSONArray("favorites"))
         MemoryStore.get(ctx).restore(settings?.optJSONArray("memories"))
-        LoversStore.get(ctx).restore(settings?.optJSONObject("lovers"))
+        LoversStore.get(ctx).restore(settings?.optJSONObject("lovers"), file)
     }
 
     private suspend fun readMessages(src: File, file: (String) -> String) {

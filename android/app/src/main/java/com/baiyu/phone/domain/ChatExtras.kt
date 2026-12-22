@@ -64,6 +64,12 @@ object ChatExtras {
                     val end = if (it.done) "完成了" else "中途结束"
                     append("- ${time.format(Date(it.time))} 一起专注「${it.task.take(50)}」${it.seconds / 60}分钟，$end\n")
                 }
+                space.photos.sortedByDescending { it.time }.take(3).forEach { p ->
+                    append("- 相册照片: ${p.text.take(150)}\n")
+                    p.comments.takeLast(2).forEach {
+                        append("  - ${if (it.mine) "用户" else "你"}评论: ${it.text.take(100)}\n")
+                    }
+                }
             }
 
             append("\n**回忆与约定指令** (只在合适的时候用，放进 chatResponse 数组)\n")
