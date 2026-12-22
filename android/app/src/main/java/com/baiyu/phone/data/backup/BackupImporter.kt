@@ -6,6 +6,7 @@ import androidx.room.withTransaction
 import com.baiyu.phone.data.AppDatabase
 import com.baiyu.phone.data.date.DateStore
 import com.baiyu.phone.data.favorite.FavoriteStore
+import com.baiyu.phone.data.memory.MemoryStore
 import com.baiyu.phone.data.kk.KkStore
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.files.AvatarStore
@@ -153,6 +154,7 @@ class BackupImporter(
         LookStore.get(ctx).restore(settings?.optJSONObject("looks"), file)
         SpaceStore.get(ctx).restore(settings?.optJSONObject("space"), file)
         FavoriteStore.get(ctx).restore(settings?.optJSONArray("favorites"))
+        MemoryStore.get(ctx).restore(settings?.optJSONArray("memories"))
     }
 
     private suspend fun readMessages(src: File, file: (String) -> String) {
