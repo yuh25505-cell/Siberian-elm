@@ -1,5 +1,6 @@
 package com.baiyu.phone.ui.settings
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,6 +11,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -31,6 +35,12 @@ fun SettingsScreen(
 ) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val mode by app.themeSettings.mode.collectAsStateWithLifecycle()
+    var background by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = background) { background = false }
+    if (background) {
+        BackgroundPage()
+        return
+    }
 
     Column(
         Modifier
@@ -46,6 +56,8 @@ fun SettingsScreen(
                 GroupedRow(text = "世界书", onClick = onOpenWorldBooks)
                 RowDivider()
                 GroupedRow(text = "通话记录", onClick = onOpenCallRecords)
+                RowDivider()
+                GroupedRow(text = "后台活动", onClick = { background = true })
             }
             GroupedList {
                 GroupedRow(text = "我的表情") { onOpenStickers(StickerKind.USER) }

@@ -12,6 +12,7 @@ import com.baiyu.phone.data.kk.KkStore
 import com.baiyu.phone.data.forum.ForumStore
 import com.baiyu.phone.data.game.LudoBankStore
 import com.baiyu.phone.data.settings.ApiSettingsStore
+import com.baiyu.phone.data.settings.BackgroundStore
 import com.baiyu.phone.data.settings.DesktopStore
 import com.baiyu.phone.data.settings.FontStore
 import com.baiyu.phone.data.settings.LookStore
@@ -98,6 +99,7 @@ class BackupExporter(
             .put("favorites", FavoriteStore.get(ctx).export())
             .put("memories", MemoryStore.get(ctx).export())
             .put("lovers", LoversStore.get(ctx).export(db.characterDao().list().map { it.id }.toSet(), refs))
+            .put("background", BackgroundStore.get(ctx).export())
         return JSONObject()
             .put("app", BackupFormat.APP)
             .put("format", BackupFormat.VERSION)

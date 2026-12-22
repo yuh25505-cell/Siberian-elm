@@ -15,6 +15,7 @@ import com.baiyu.phone.data.forum.ForumStore
 import com.baiyu.phone.data.game.LudoBankStore
 import com.baiyu.phone.data.settings.ApiConfig
 import com.baiyu.phone.data.settings.ApiSettingsStore
+import com.baiyu.phone.data.settings.BackgroundStore
 import com.baiyu.phone.data.settings.DesktopStore
 import com.baiyu.phone.data.settings.FontStore
 import com.baiyu.phone.data.settings.LookStore
@@ -157,6 +158,7 @@ class BackupImporter(
         FavoriteStore.get(ctx).restore(settings?.optJSONArray("favorites"))
         MemoryStore.get(ctx).restore(settings?.optJSONArray("memories"))
         LoversStore.get(ctx).restore(settings?.optJSONObject("lovers"), file)
+        BackgroundStore.get(ctx).restore(settings?.optJSONObject("background"))
     }
 
     private suspend fun readMessages(src: File, file: (String) -> String) {

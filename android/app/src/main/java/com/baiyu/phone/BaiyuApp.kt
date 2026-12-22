@@ -25,6 +25,7 @@ import com.baiyu.phone.domain.SummaryRunner
 import com.baiyu.phone.domain.call.CallController
 import com.baiyu.phone.domain.call.CallRunner
 import com.baiyu.phone.domain.weibo.WeiboCommentRunner
+import com.baiyu.phone.service.BackgroundTicker
 import com.baiyu.phone.service.ReplyService
 import com.baiyu.phone.net.ChatClient
 import kotlinx.coroutines.CoroutineScope
@@ -73,6 +74,7 @@ class BaiyuApp : Application() {
             repository.dropInterrupted()
             stickers.cleanOrphans()
         }
+        BackgroundTicker(this).start()
     }
 
     companion object {
