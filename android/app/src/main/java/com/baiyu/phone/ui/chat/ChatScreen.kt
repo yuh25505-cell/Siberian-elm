@@ -40,6 +40,9 @@ import com.baiyu.phone.common.AppState
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.entity.MessageStatus
 import com.baiyu.phone.data.lovers.LoversStore
+import com.baiyu.phone.data.settings.Relation
+import com.baiyu.phone.data.settings.RelationStore
+import com.baiyu.phone.domain.RelationFlow
 import com.baiyu.phone.domain.group.GroupMeta
 import com.baiyu.phone.domain.reply.BubblePreview
 import com.baiyu.phone.domain.reply.Poll
@@ -79,6 +82,11 @@ fun ChatScreen(
     val stickerCategories by vm.stickerCategories.collectAsStateWithLifecycle()
     val summaryDue by vm.summaryDue.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
+    val relations by RelationStore.get(app).value.collectAsStateWithLifecycle()
+    val relation = relations.of(cid)
+    val friend = isGroup || relation.status == Relation.FRIEND
+    val relationError by RelationFlow.error.collectAsStateWithLifecycle()
+    var applyInput by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
     val userMuted = isGroup && meta.isMuted(GroupMeta.USER)
     val canEditNotice = meta.isOwner(GroupMeta.USER) || meta.isAdmin(GroupMeta.USER)
@@ -196,7 +204,7 @@ fun ChatScreen(
                     Row {
                         TextButton(onClick = {
                             when {
-                                busy -> Unit
+                                busy || !friend -> Unit
                                 !vm.apiReady() -> needApi = true
                                 else -> vm.reroll { notice = "提示" to "请在AI回复后使用此功能。" }
                             }
@@ -267,20 +275,52 @@ fun ChatScreen(
                 }
             }
         }
-        InputBar(
-            busy = busy,
-            replyLabel = replyTo?.let {
-                "回复 ${vm.senderName(it)}: ${BubblePreview.snippet(it.type, it.content)}"
-            },
-            stickerOpen = showStickers,
-            onCancelReply = vm::cancelQuote,
-            onPlus = { showStickers = false; attachMenu = true },
-            onToggleStickers = { showStickers = !showStickers },
-            onFocus = { showStickers = false },
-            onSend = { text -> guard { vm.send(text) } },
-            onWait = { if (vm.apiReady()) vm.requestReply() else needApi = true },
-            onStop = vm::stop,
-            panel = stickerPanel
+        if (!friend) {
+            RelationPanel(
+                relation = relation,
+                name = vm.characterName(),
+                onUnblock = { RelationFlow.unblock(app, cid) },
+                onForceApply = { if (vm.apiReady()) RelationFlow.aiApply(app, cid) else needApi = true },
+                onApply = { if (vm.apiReady()) applyInput = true else needApi = true },
+                onAccept = { RelationFlow.accept(app, cid) },
+                onReject = { RelationFlow.reject(app, cid) }
+            )
+        } else {
+            InputBar(
+                busy = busy,
+                replyLabel = replyTo?.let {
+                    "回复 ${vm.senderName(it)}: ${BubblePreview.snippet(it.type, it.content)}"
+                },
+                stickerOpen = showStickers,
+                onCancelReply = vm::cancelQuote,
+                onPlus = { showStickers = false; attachMenu = true },
+                onToggleStickers = { showStickers = !showStickers },
+                onFocus = { showStickers = false },
+                onSend = { text -> guard { vm.send(text) } },
+                onWait = { if (vm.apiReady()) vm.requestReply() else needApi = true },
+                onStop = vm::stop,
+                panel = stickerPanel
+            )
+        }
+    }
+
+    if (applyInput) {
+        AppleInputDialog(
+            title = "好友申请理由",
+            initial = "我们和好吧！",
+            confirmText = "发送",
+            multiline = true,
+            onConfirm = { applyInput = false; RelationFlow.apply(app, cid, it.trim()) },
+            onDismiss = { applyInput = false }
+        )
+    }
+
+    relationError?.takeIf { it.first == cid }?.let { (_, reason) ->
+        AppleDialog(
+            title = "好友申请失败",
+            message = reason,
+            onDismiss = RelationFlow::clearError,
+            actions = listOf(AppleAction("好", AppleAction.Style.Bold) { RelationFlow.clearError() })
         )
     }
 

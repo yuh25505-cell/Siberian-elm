@@ -32,6 +32,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.baiyu.phone.BaiyuApp
+import com.baiyu.phone.data.settings.Relation
+import com.baiyu.phone.data.settings.RelationStore
+import com.baiyu.phone.domain.RelationFlow
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleChoiceDialog
 import com.baiyu.phone.ui.components.AppleDialog
@@ -62,6 +65,8 @@ fun CharacterEditScreen(
     var pickingMode by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var showLook by remember { mutableStateOf(false) }
+    var confirmBlock by remember { mutableStateOf(false) }
+    val relations by RelationStore.get(app).value.collectAsStateWithLifecycle()
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) vm.pickAvatar(uri)
     }
@@ -151,6 +156,10 @@ fun CharacterEditScreen(
                     GroupedValueRow("专属表情", "") { onOpenStickers(id) }
                 }
                 GroupedList {
+                    if (relations.of(id).status == Relation.FRIEND) {
+                        GroupedActionRow("拉黑", destructive = true) { confirmBlock = true }
+                        RowDivider()
+                    }
                     GroupedActionRow("删除角色", destructive = true) { confirmDelete = true }
                 }
             }
@@ -185,6 +194,22 @@ fun CharacterEditScreen(
                 pickingMode = false
             },
             onDismiss = { pickingMode = false }
+        )
+    }
+
+    if (confirmBlock) {
+        AppleDialog(
+            title = "确认拉黑",
+            message = "确定要拉黑“${vm.name}”吗？拉黑后无法发消息，直到解除拉黑或通过对方的好友申请。",
+            onDismiss = { confirmBlock = false },
+            actions = listOf(
+                AppleAction("取消") { confirmBlock = false },
+                AppleAction("拉黑", AppleAction.Style.Destructive) {
+                    confirmBlock = false
+                    RelationFlow.block(app, id)
+                    onClose()
+                }
+            )
         )
     }
 

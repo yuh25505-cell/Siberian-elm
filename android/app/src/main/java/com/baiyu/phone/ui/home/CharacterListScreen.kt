@@ -42,6 +42,8 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.baiyu.phone.BaiyuApp
+import com.baiyu.phone.data.settings.Relation
+import com.baiyu.phone.data.settings.RelationStore
 import com.baiyu.phone.common.formatListTime
 import com.baiyu.phone.data.entity.CharacterEntity
 import com.baiyu.phone.data.space.SpaceStore
@@ -67,6 +69,8 @@ fun CharacterListScreen(
     val vm: CharacterListViewModel = viewModel { CharacterListViewModel(app.characters, app.cardImporter) }
     val list by vm.characters.collectAsStateWithLifecycle()
     val spaceUnread = SpaceStore.get(app).value.collectAsStateWithLifecycle().value.unread
+
+    val relations by RelationStore.get(app).value.collectAsStateWithLifecycle()
 
     var creating by remember { mutableStateOf(false) }
     var menuFor by remember { mutableStateOf<CharacterEntity?>(null) }
@@ -155,10 +159,19 @@ fun CharacterListScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                val relation = relations.of(c.id)
                                 Text(
-                                    c.lastPreview,
+                                    when (relation.status) {
+                                        Relation.PENDING_USER -> "[好友申请] ${relation.reason}"
+                                        Relation.BLOCKED_BY_AI -> "[你已被对方拉黑]"
+                                        else -> c.lastPreview
+                                    },
                                     fontSize = 15.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = when (relation.status) {
+                                        Relation.PENDING_USER -> Color(0xFFFF9500)
+                                        Relation.BLOCKED_BY_AI -> MaterialTheme.colorScheme.error
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
