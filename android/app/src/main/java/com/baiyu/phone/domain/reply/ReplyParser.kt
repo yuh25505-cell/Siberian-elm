@@ -178,6 +178,8 @@ object ReplyParser {
             )
             "lovers_space_invitation" ->
                 if (group) null else Bubble(MessageType.LOVERS_INVITE, "$name 向你发出了一个情侣空间邀请", "pending")
+            "update_status" -> item.optString("status_text").trim().takeIf { !group && it.isNotEmpty() }
+                ?.let { Bubble(MessageType.STATUS, "[$name的状态已更新为: $it]", it.take(30)) }
             "red_packet" -> if (group) toRedPacket(item, name) else null
             "poll" -> if (group) toPoll(item, name) else null
             "transfer" -> {

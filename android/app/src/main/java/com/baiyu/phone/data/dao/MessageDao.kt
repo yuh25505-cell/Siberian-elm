@@ -116,6 +116,13 @@ interface MessageDao {
     )
     suspend fun pendingInvite(cid: String, role: String): MessageEntity?
 
+    /** 角色现在的状态（最近一次更新的）。 */
+    @Query(
+        "SELECT extra FROM message WHERE characterId = :cid AND type = 'status_update' " +
+            "ORDER BY createdAt DESC LIMIT 1"
+    )
+    fun latestStatus(cid: String): Flow<String?>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun save(m: MessageEntity)
 

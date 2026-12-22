@@ -13,6 +13,9 @@ object MessageType {
     /** 情侣空间邀请卡片。extra 是状态：pending / accepted / rejected。 */
     const val LOVERS_INVITE = "lovers_space_invitation"
 
+    /** 角色更新状态。content 是聊天里显示的那句话，extra 是状态文字。 */
+    const val STATUS = "status_update"
+
     /** 系统提示（比如“你创建了群聊…”“某某领取了红包”），显示在聊天中间；补充内容里有字的话是给AI看的提示。 */
     const val SYSTEM = "system_notice"
 

@@ -52,6 +52,7 @@ object HistoryFormatter {
             MessageType.RED_PACKET -> redPacket(m, ts)
             MessageType.POLL -> poll(m, ts)
             MessageType.HINT -> "user" to m.content
+            MessageType.STATUS -> m.role to (ts + m.content)
             MessageType.LOVERS_INVITE -> m.role to (ts + invite(m))
             else -> null
         }

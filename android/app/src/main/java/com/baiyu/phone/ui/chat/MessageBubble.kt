@@ -94,7 +94,7 @@ fun MessageBubble(
         }
         Box(Modifier.weight(1f)) {
             when (m.type) {
-                MessageType.RECALLED, MessageType.PAT, MessageType.NARRATIVE, MessageType.SYSTEM ->
+                MessageType.RECALLED, MessageType.PAT, MessageType.NARRATIVE, MessageType.SYSTEM, MessageType.STATUS ->
                     CenterNotice(m.content, tap, onLongPress)
                 MessageType.LOVERS_INVITE -> InviteCard(m, { if (selecting) onTap() else onInviteTap() }, onLongPress)
                 MessageType.OFFLINE -> OfflineCard(m.content, tap, onLongPress)
