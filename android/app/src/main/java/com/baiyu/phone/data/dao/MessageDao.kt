@@ -109,6 +109,13 @@ interface MessageDao {
     )
     suspend fun latestPendingUserTransfer(cid: String): MessageEntity?
 
+    /** 某一方最近一条还没回应的情侣空间邀请。 */
+    @Query(
+        "SELECT * FROM message WHERE characterId = :cid AND type = 'lovers_space_invitation' " +
+            "AND extra = 'pending' AND role = :role ORDER BY createdAt DESC LIMIT 1"
+    )
+    suspend fun pendingInvite(cid: String, role: String): MessageEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun save(m: MessageEntity)
 

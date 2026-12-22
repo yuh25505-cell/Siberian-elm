@@ -3,6 +3,7 @@ package com.baiyu.phone.ui.chat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.paging.cachedIn
+import com.baiyu.phone.data.lovers.LoversStore
 import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.data.entity.CharacterEntity
 import com.baiyu.phone.data.entity.MessageEntity
@@ -159,6 +160,21 @@ class ChatViewModel(private val app: BaiyuApp, private val cid: String) : ViewMo
 
     fun sendVoice(text: String) {
         viewModelScope.launch { repo.addUserItem(cid, MessageType.VOICE, text) }
+    }
+
+    /** 邀请对方开启情侣空间。 */
+    fun inviteLovers() {
+        viewModelScope.launch {
+            repo.addUserItem(cid, MessageType.LOVERS_INVITE, "我向你发出了一个情侣空间邀请", "pending")
+        }
+    }
+
+    /** 回应对方的情侣空间邀请。 */
+    fun respondInvite(m: MessageEntity, accept: Boolean) {
+        viewModelScope.launch {
+            app.db.messageDao().setExtra(m.id, if (accept) "accepted" else "rejected")
+            if (accept) LoversStore.get(app).open(cid)
+        }
     }
 
     /** 我的钱包余额。 */

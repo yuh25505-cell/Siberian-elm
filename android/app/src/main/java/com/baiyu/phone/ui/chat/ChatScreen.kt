@@ -37,6 +37,7 @@ import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.common.AppState
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.entity.MessageStatus
+import com.baiyu.phone.data.lovers.LoversStore
 import com.baiyu.phone.domain.group.GroupMeta
 import com.baiyu.phone.domain.reply.BubblePreview
 import com.baiyu.phone.domain.reply.Poll
@@ -84,6 +85,8 @@ fun ChatScreen(
     var showNotice by remember { mutableStateOf(false) }
     var showStickers by remember { mutableStateOf(false) }
     var attachMenu by remember { mutableStateOf(false) }
+    var inviteMsg by remember { mutableStateOf<MessageEntity?>(null) }
+    val loveSpaces by LoversStore.get(app).spaces.collectAsStateWithLifecycle()
     var photoInput by remember { mutableStateOf(false) }
     var voiceInput by remember { mutableStateOf(false) }
     var patInput by remember { mutableStateOf(false) }
@@ -236,6 +239,7 @@ fun ChatScreen(
                             }
                         },
                         speaker = speaker,
+                        onInviteTap = { if (m.role == "assistant" && m.extra == "pending") inviteMsg = m },
                         myName = myName,
                         onPacketTap = { tapPacket(m) },
                         onAvatarTap = { if (speaker != null && speaker.id.isNotBlank()) patMember = speaker.id to speaker.name },
@@ -289,6 +293,18 @@ fun ChatScreen(
         )
     }
 
+    inviteMsg?.let { m ->
+        AppleDialog(
+            title = "开启情侣空间？",
+            onDismiss = { inviteMsg = null },
+            actions = listOf(
+                AppleAction("接受", AppleAction.Style.Bold) { vm.respondInvite(m, true); inviteMsg = null },
+                AppleAction("拒绝", AppleAction.Style.Destructive) { vm.respondInvite(m, false); inviteMsg = null },
+                AppleAction("取消") { inviteMsg = null }
+            )
+        )
+    }
+
     if (attachMenu) {
         AttachMenu(
             onPhoto = { attachMenu = false; photoInput = true },
@@ -296,6 +312,7 @@ fun ChatScreen(
             onTransfer = { attachMenu = false; transferInput = true },
             onPat = { attachMenu = false; patInput = true },
             onDismiss = { attachMenu = false },
+            onInvite = if (isGroup || cid in loveSpaces) null else ({ attachMenu = false; vm.inviteLovers() }),
             isGroup = isGroup,
             onRedPacket = { attachMenu = false; redPacketInput = true },
             onPoll = { attachMenu = false; pollInput = true },

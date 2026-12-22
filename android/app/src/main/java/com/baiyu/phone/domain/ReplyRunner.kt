@@ -67,8 +67,8 @@ class ReplyRunner(
         try {
             val raw = client.complete(cfg, system, history)
             val parsed = ReplyParser.parse(raw, character.name)
-            val noted = if (character.offlineEnabled) 0 else ChatExtras.apply(raw, character.name)
-            val preview = write(cid, id, t0, parsed, rows, character, stickers, noted)
+            val noted = if (character.offlineEnabled) ChatExtras.Noted() else ChatExtras.apply(raw, cid, character.name)
+            val preview = write(cid, id, t0, lovers(cid, parsed, noted), rows, character, stickers, noted.count)
             touch(cid, preview)
             return preview
         } catch (e: CancellationException) {
@@ -80,6 +80,24 @@ class ReplyRunner(
             touch(cid, shown)
             return shown
         }
+    }
+
+    /** 处理情侣空间邀请：对方回应我的邀请；已开通或已经邀请过的，不再出现重复邀请。 */
+    private suspend fun lovers(cid: String, parsed: ParsedReply, noted: ChatExtras.Noted): ParsedReply {
+        var bubbles = parsed.bubbles
+        val accept = noted.accept
+        if (accept != null) {
+            db.messageDao().pendingInvite(cid, "user")?.let {
+                db.messageDao().setExtra(it.id, if (accept) "accepted" else "rejected")
+                if (accept) ChatExtras.openSpace(cid)
+                val words = noted.reply.ifBlank { if (accept) "我同意啦" else "这次先不了" }
+                bubbles = listOf(Bubble(MessageType.TEXT, words)) + bubbles
+            }
+        }
+        if (ChatExtras.hasSpace(cid) || db.messageDao().pendingInvite(cid, "assistant") != null) {
+            bubbles = bubbles.filterNot { it.type == MessageType.LOVERS_INVITE }
+        }
+        return parsed.copy(bubbles = bubbles)
     }
 
     /**
@@ -229,7 +247,7 @@ class ReplyRunner(
                 preview = when {
                     parsed.callRequest != null -> "发起了视频通话"
                     parsed.actions.isNotEmpty() -> "已处理你的转账"
-                    else -> "记下了一件事"
+                    else -> "有新动态"
                 }
             } else {
                 preview = "回复失败：AI没有返回可显示的内容"
