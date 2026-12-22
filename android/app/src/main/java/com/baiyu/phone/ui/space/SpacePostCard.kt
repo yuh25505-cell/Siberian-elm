@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.baiyu.phone.common.formatListTime
 import com.baiyu.phone.common.newId
+import com.baiyu.phone.data.favorite.FavoriteStore
 import com.baiyu.phone.data.space.ME
 import com.baiyu.phone.data.space.PostType
 import com.baiyu.phone.data.space.SpaceComment
@@ -48,13 +49,16 @@ fun SpacePostCard(
     onReact: () -> Unit,
     onEdit: () -> Unit
 ) {
-    val store = SpaceStore.get(LocalContext.current)
+    val context = LocalContext.current
+    val store = SpaceStore.get(context)
     val colors = MaterialTheme.colorScheme
     var menu by remember { mutableStateOf(false) }
     var revealed by remember { mutableStateOf(false) }
     var replyTo by remember { mutableStateOf<String?>(null) }
     var picked by remember { mutableStateOf<SpaceComment?>(null) }
     val liked = ME in post.likes
+    val keepText = listOf(post.text, if (post.type == PostType.TEXT_IMAGE) post.desc else "")
+        .filter { it.isNotBlank() }.joinToString("\n")
 
     Column(
         Modifier
@@ -162,6 +166,10 @@ fun SpacePostCard(
             onDismiss = { menu = false },
             actions = listOfNotNull(
                 if (busy) null else AppleAction("让好友来看看") { menu = false; onReact() },
+                if (keepText.isBlank()) null else AppleAction("收藏") {
+                    menu = false
+                    FavoriteStore.get(context).add("来自动态", name, keepText)
+                },
                 AppleAction("编辑") { menu = false; onEdit() },
                 AppleAction("删除", AppleAction.Style.Destructive) {
                     menu = false
