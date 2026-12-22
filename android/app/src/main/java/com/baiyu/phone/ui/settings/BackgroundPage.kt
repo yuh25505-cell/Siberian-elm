@@ -14,6 +14,7 @@ import com.baiyu.phone.data.entity.CharacterEntity
 import com.baiyu.phone.data.settings.BackgroundStore
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
+import com.baiyu.phone.ui.components.AppleInputDialog
 import com.baiyu.phone.ui.components.GroupedList
 import com.baiyu.phone.ui.components.GroupedRow
 import com.baiyu.phone.ui.components.RowDivider
@@ -21,6 +22,9 @@ import com.baiyu.phone.ui.components.ScreenTopBar
 
 private val INTERVALS = listOf(60 to "1分钟", 300 to "5分钟", 900 to "15分钟", 1800 to "30分钟", 3600 to "1小时")
 private val LEVELS = listOf("" to "关闭", "low" to "低频", "medium" to "中频", "high" to "高频")
+
+private fun minutesText(seconds: Int) =
+    if (seconds % 60 == 0) "${seconds / 60}" else "%.1f".format(seconds / 60.0)
 
 /** 后台活动：总开关、检测间隔、每个角色的频率。 */
 @Composable
@@ -30,6 +34,7 @@ internal fun BackgroundPage() {
     val config by store.config.collectAsStateWithLifecycle()
     var chats by remember { mutableStateOf<List<CharacterEntity>>(emptyList()) }
     var picking by remember { mutableStateOf<CharacterEntity?>(null) }
+    var typing by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { chats = app.db.characterDao().list().filter { !it.isGroup } }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
@@ -44,6 +49,10 @@ internal fun BackgroundPage() {
                         if (i > 0) RowDivider()
                         GroupedRow(label, config.seconds == seconds) { store.save(config.copy(seconds = seconds)) }
                     }
+                    RowDivider()
+                    val custom = INTERVALS.none { it.first == config.seconds }
+                    val label = if (custom) "自定义 · ${minutesText(config.seconds)}分钟" else "自定义"
+                    GroupedRow(label, custom) { typing = true }
                 }
                 if (chats.isNotEmpty()) {
                     GroupedList {
@@ -56,6 +65,22 @@ internal fun BackgroundPage() {
                 }
             }
         }
+    }
+
+    if (typing) {
+        AppleInputDialog(
+            title = "几分钟一次",
+            initial = minutesText(config.seconds),
+            confirmText = "确定",
+            onConfirm = { text ->
+                val minutes = text.trim().toDoubleOrNull()
+                if (minutes != null && minutes > 0) {
+                    store.save(config.copy(seconds = (minutes * 60).toInt().coerceIn(30, 86400)))
+                    typing = false
+                }
+            },
+            onDismiss = { typing = false },
+        )
     }
 
     picking?.let { c ->
