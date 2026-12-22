@@ -10,7 +10,14 @@ import java.io.File
 
 data class Letter(val id: String, val mine: Boolean, val text: String, val time: Long, val replyTo: String = "")
 
-data class Question(val id: String, val text: String, val answer: String, val time: Long)
+/** mine 为 true 是我问对方，false 是对方问我。 */
+data class Question(val id: String, val text: String, val answer: String, val time: Long, val mine: Boolean = true)
+
+/** 对方分享的歌曲、电影、书籍、游戏。kind 是 song / movie / book / game；歌曲的 summary 是歌手。 */
+data class Share(val id: String, val kind: String, val title: String, val summary: String, val thoughts: String, val time: Long)
+
+/** 每日足迹里的一条。time 是 HH:mm。 */
+data class Act(val time: String, val text: String, val duration: String, val icon: String)
 
 data class Comment(val id: String, val mine: Boolean, val text: String)
 
@@ -34,7 +41,9 @@ data class LoveSpace(
     val diaries: Map<String, Diary> = emptyMap(),
     val focuses: List<Focus> = emptyList(),
     val photos: List<Photo> = emptyList(),
-    val background: String = ""
+    val background: String = "",
+    val shares: List<Share> = emptyList(),
+    val days: Map<String, List<Act>> = emptyMap()
 )
 
 /** 按角色编号存；有这个编号就算已开通。不再用到的图片文件会自动删掉。 */
@@ -96,6 +105,12 @@ class LoversStore private constructor(ctx: Context) {
                         .put("theirMood", d.theirMood).put("theirText", d.theirText)
                 )
             }
+            val days = JSONObject()
+            s.days.forEach { (day, acts) ->
+                days.put(day, array(acts) {
+                    JSONObject().put("time", it.time).put("text", it.text).put("duration", it.duration).put("icon", it.icon)
+                })
+            }
             root.put(
                 cid,
                 JSONObject().put("start", s.start)
@@ -104,7 +119,7 @@ class LoversStore private constructor(ctx: Context) {
                             .put("time", it.time).put("replyTo", it.replyTo)
                     })
                     .put("questions", array(s.questions) {
-                        JSONObject().put("id", it.id).put("text", it.text).put("answer", it.answer).put("time", it.time)
+                        JSONObject().put("id", it.id).put("text", it.text).put("answer", it.answer).put("time", it.time).put("mine", it.mine)
                     })
                     .put("moments", array(s.moments) { m ->
                         JSONObject().put("id", m.id).put("mine", m.mine).put("text", m.text).put("time", m.time)
@@ -120,6 +135,11 @@ class LoversStore private constructor(ctx: Context) {
                             .put("comments", comments(p.comments))
                     })
                     .put("background", path(s.background))
+                    .put("shares", array(s.shares) {
+                        JSONObject().put("id", it.id).put("kind", it.kind).put("title", it.title)
+                            .put("summary", it.summary).put("thoughts", it.thoughts).put("time", it.time)
+                    })
+                    .put("days", days)
             )
         }
         return root
@@ -136,13 +156,21 @@ class LoversStore private constructor(ctx: Context) {
                     diaries[day] = Diary(x.optString("mood"), x.optString("text"), x.optString("theirMood"), x.optString("theirText"))
                 }
             }
+            val days = HashMap<String, List<Act>>()
+            o.optJSONObject("days")?.let { all ->
+                all.keys().forEach { day ->
+                    days[day] = list(all.optJSONArray(day)) { x ->
+                        Act(x.optString("time"), x.optString("text"), x.optString("duration"), x.optString("icon"))
+                    }
+                }
+            }
             out[cid] = LoveSpace(
                 o.optString("start"),
                 list(o.optJSONArray("letters")) { x ->
                     Letter(x.optString("id"), x.optBoolean("mine"), x.optString("text"), x.optLong("time"), x.optString("replyTo"))
                 },
                 list(o.optJSONArray("questions")) { x ->
-                    Question(x.optString("id"), x.optString("text"), x.optString("answer"), x.optLong("time"))
+                    Question(x.optString("id"), x.optString("text"), x.optString("answer"), x.optLong("time"), x.optBoolean("mine", true))
                 },
                 list(o.optJSONArray("moments")) { x ->
                     Moment(
@@ -164,7 +192,14 @@ class LoversStore private constructor(ctx: Context) {
                         readComments(x.optJSONArray("comments"))
                     )
                 },
-                file(o.optString("background"))
+                file(o.optString("background")),
+                list(o.optJSONArray("shares")) { x ->
+                    Share(
+                        x.optString("id"), x.optString("kind"), x.optString("title"), x.optString("summary"),
+                        x.optString("thoughts"), x.optLong("time")
+                    )
+                },
+                days
             )
         }
         return out

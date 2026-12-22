@@ -52,6 +52,7 @@ object HistoryFormatter {
             MessageType.RED_PACKET -> redPacket(m, ts)
             MessageType.POLL -> poll(m, ts)
             MessageType.HINT -> "user" to m.content
+            MessageType.LOVERS_INVITE -> m.role to (ts + invite(m))
             else -> null
         }
     }
@@ -115,6 +116,15 @@ object HistoryFormatter {
                 else -> "$ts[你向用户发起了转账：${amount}元，备注：$note。等待用户回应。]"
             }
         }
+    }
+
+    private fun invite(m: MessageEntity): String {
+        val state = when (m.extra) {
+            "accepted" -> "已接受"
+            "rejected" -> "已拒绝"
+            else -> "还没回应"
+        }
+        return if (m.role == "user") "[系统提示：用户向你发出了情侣空间邀请（$state）]" else "[你向用户发出了情侣空间邀请（$state）]"
     }
 
     private fun textWithQuote(m: MessageEntity): String {

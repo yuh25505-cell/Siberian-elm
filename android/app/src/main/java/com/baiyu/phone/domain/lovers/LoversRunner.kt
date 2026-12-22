@@ -1,8 +1,10 @@
 package com.baiyu.phone.domain.lovers
 
 import com.baiyu.phone.data.entity.CharacterEntity
+import com.baiyu.phone.data.lovers.Act
 import com.baiyu.phone.data.settings.ApiConfig
 import com.baiyu.phone.net.ChatClient
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 
@@ -37,6 +39,26 @@ class LoversRunner(private val client: ChatClient) {
         val body = o?.optString("diary")?.trim().orEmpty()
         if (body.isEmpty()) throw IOException("AI返回的格式不对")
         return o?.optString("emoji").orEmpty().ifBlank { "😊" } to body
+    }
+
+    /** 生成对方今天的手机生活记录。 */
+    suspend fun footprint(cfg: ApiConfig, c: CharacterEntity): List<Act> {
+        val raw = ask(
+            cfg, c,
+            "请按你的人设生成你今天一整天(0点到23点，起床时间按人设定)的手机使用和生活记录，按时间顺序，内容多样。" +
+                "只输出JSON数组，每项：{\"time\":\"HH:mm\",\"description\":\"活动描述\",\"duration\":\"持续时长，可空\",\"icon\":\"一个emoji\"}"
+        )
+        val s = raw.indexOf('[')
+        val e = raw.lastIndexOf(']')
+        val a = if (s >= 0 && e > s) runCatching { JSONArray(raw.substring(s, e + 1)) }.getOrNull() else null
+        val list = (0 until (a?.length() ?: 0)).mapNotNull { i ->
+            val o = a?.optJSONObject(i) ?: return@mapNotNull null
+            val time = o.optString("time").trim().padStart(5, '0')
+            val text = o.optString("description").trim()
+            if (text.isEmpty()) null else Act(time, text, o.optString("duration").trim(), o.optString("icon").trim().ifBlank { "📱" })
+        }.sortedBy { it.time }
+        if (list.isEmpty()) throw IOException("AI返回的格式不对")
+        return list
     }
 
     private suspend fun ask(cfg: ApiConfig, c: CharacterEntity, task: String): String {
