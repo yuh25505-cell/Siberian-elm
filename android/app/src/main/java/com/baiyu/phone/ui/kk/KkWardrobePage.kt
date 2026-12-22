@@ -20,10 +20,15 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.baiyu.phone.BaiyuApp
+import com.baiyu.phone.common.newId
+import com.baiyu.phone.data.entity.MessageEntity
+import com.baiyu.phone.data.entity.MessageStatus
+import com.baiyu.phone.data.entity.MessageType
 import com.baiyu.phone.net.ChatClient
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -34,6 +39,24 @@ import java.util.Locale
 private val kinds = listOf("头饰", "上装", "下装", "鞋子", "首饰", "特殊")
 
 private fun JSONArray?.objects() = if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
+
+/** 试穿后同步心声：沿用上一条心声，只把服装换成这套。 */
+private suspend fun syncInnerVoice(app: BaiyuApp, characterId: String, outfit: String) {
+    val dao = app.db.messageDao()
+    val old = dao.latestInnerVoice(characterId).first()
+    val voice = runCatching { JSONObject(old.orEmpty()) }.getOrDefault(JSONObject()).put("clothing", "穿着$outfit")
+    dao.save(
+        MessageEntity(
+            id = newId(),
+            characterId = characterId,
+            role = "assistant",
+            content = voice.toString(),
+            status = MessageStatus.DONE,
+            createdAt = System.currentTimeMillis(),
+            type = MessageType.INNER_VOICE,
+        ),
+    )
+}
 
 /** 衣帽间：挑衣服、让角色试穿、添置、穿搭记录。 */
 @Composable
@@ -96,9 +119,10 @@ internal fun KkWardrobePage(vm: KkViewModel) {
             "用户在你的衣柜里挑选了一套衣服，并要求你穿上。你是角色“${c.name}”，人设：${c.aiPersona}\n衣服：\n$list\n请以第一人称做出穿上后的反应，包含动作或神态描写，30-60字，只返回纯文本。",
         ) { text ->
             note = text
-            val entry = JSONObject().put("time", System.currentTimeMillis())
-                .put("outfit", picked.joinToString("、") { it.optString("name") }).put("reaction", text)
+            val outfit = picked.joinToString("、") { it.optString("name") }
+            val entry = JSONObject().put("time", System.currentTimeMillis()).put("outfit", outfit).put("reaction", text)
             save(items, listOf(entry) + history)
+            vm.viewModelScope.launch { syncInnerVoice(app, c.id, outfit) }
         }
     }
 
