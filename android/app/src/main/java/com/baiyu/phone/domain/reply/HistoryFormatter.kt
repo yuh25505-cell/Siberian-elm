@@ -58,6 +58,7 @@ object HistoryFormatter {
             MessageType.POLL -> poll(m, ts)
             MessageType.HINT -> "user" to m.content
             MessageType.STATUS -> m.role to (ts + m.content)
+            MessageType.KK_ITEM -> m.role to (ts + m.content)
             MessageType.LOVERS_INVITE -> m.role to (ts + invite(m))
             else -> null
         }

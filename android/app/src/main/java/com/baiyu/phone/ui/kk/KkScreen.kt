@@ -22,7 +22,7 @@ import com.baiyu.phone.ui.components.AppleProgressDialog
 
 /** kk查岗：选角色 → 房子 → 房间翻找 / 电脑 / 监控 / 衣帽间。页面在这里切换。 */
 @Composable
-fun KkScreen() {
+fun KkScreen(onOpenChat: (String) -> Unit) {
     val vm: KkViewModel = viewModel()
     val app = LocalContext.current.applicationContext as BaiyuApp
     val houses by vm.store.value.collectAsStateWithLifecycle()
@@ -50,7 +50,7 @@ fun KkScreen() {
                 }
             }
             vm.page == "monitor" && house != null -> KkMonitorPage(vm, house)
-            vm.page == "wardrobe" && house != null -> KkWardrobePage(vm)
+            vm.page == "wardrobe" && house != null -> KkWardrobePage(vm, onOpenChat)
             vm.page == "area" && house != null -> Column(Modifier.fillMaxSize()) {
                 KkImage(house.areas.firstOrNull { it.name == vm.areaName }?.imagePrompt.orEmpty(), banner)
                 Box(Modifier.weight(1f)) { KkAreaPage(vm, house) }

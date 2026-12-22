@@ -13,6 +13,9 @@ object MessageType {
     /** 情侣空间邀请卡片。extra 是状态：pending / accepted / rejected。 */
     const val LOVERS_INVITE = "lovers_space_invitation"
 
+    /** 查岗线索卡片。content 是给AI看的整句话，extra 里是房间、物品、发现的内容。 */
+    const val KK_ITEM = "kk_item_share"
+
     /** 角色更新状态。content 是聊天里显示的那句话，extra 是状态文字。 */
     const val STATUS = "status_update"
 

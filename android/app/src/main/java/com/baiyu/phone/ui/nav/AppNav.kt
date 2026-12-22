@@ -116,7 +116,7 @@ fun AppNav(openChat: String?, onOpenChatHandled: () -> Unit) {
         composable(Route.STUDIO) { StudioScreen() }
         composable(Route.TAOBAO) { TaobaoScreen() }
         composable(Route.DATE) { DateScreen() }
-        composable(Route.KK) { KkScreen() }
+        composable(Route.KK) { KkScreen(onOpenChat = { nav.navigate(Route.chat(it)) }) }
         composable(Route.LOVERS) { LoversScreen() }
         composable(Route.PHONE) { PhoneApp(onClose = { nav.popBackStack() }) }
         composable(Route.GAME_HALL) { GameHallScreen() }

@@ -18,6 +18,7 @@ import com.baiyu.phone.net.ChatClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 
 /** 翻到的一样东西，弹窗里给用户看，可以分享给角色。 */
 data class KkFind(val title: String, val content: String, val area: String, val item: String)
@@ -100,12 +101,17 @@ class KkViewModel(application: Application) : AndroidViewModel(application) {
         store.put(c.id, h.copy(computer = pc.copy(games = pc.games.filterIndexed { i, _ -> i != index })))
     }
 
-    /** 把线索发到聊天里，不自动让对方回复（和网页版一样）。 */
+    /** 把线索卡片发到聊天里，不自动让对方回复（和网页版一样）。 */
     fun share(f: KkFind) {
         val c = who ?: return
         find = null
         viewModelScope.launch {
-            app.repository.addUserMessage(c.id, "[在你的家里找到了] 在${f.area}的${f.item}里发现了：${f.content}")
+            app.repository.addUserItem(
+                c.id,
+                MessageType.KK_ITEM,
+                "[在你的家里找到了] 在${f.area}的${f.item}里发现了：${f.content}",
+                JSONObject().put("area", f.area).put("item", f.item).put("content", f.content).toString(),
+            )
             toast = "线索已发送到聊天"
             delay(1800)
             toast = null

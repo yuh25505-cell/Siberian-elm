@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import androidx.room.withTransaction
 import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.common.newId
 import com.baiyu.phone.data.entity.MessageEntity
@@ -40,6 +41,9 @@ private val kinds = listOf("头饰", "上装", "下装", "鞋子", "首饰", "�
 
 private fun JSONArray?.objects() = if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
 
+/** 刚试穿完的结果：衣服名字、带描述的清单、角色的反应。 */
+private data class TryResult(val outfit: String, val detail: String, val reaction: String)
+
 /** 试穿后同步心声：沿用上一条心声，只把服装换成这套。 */
 private suspend fun syncInnerVoice(app: BaiyuApp, characterId: String, outfit: String) {
     val dao = app.db.messageDao()
@@ -58,9 +62,23 @@ private suspend fun syncInnerVoice(app: BaiyuApp, characterId: String, outfit: S
     )
 }
 
+/** 去聊天里讨论（照网页版）：放一条换装提示、角色刚才的反应、一条只给AI看的提示。 */
+private suspend fun sendToChat(app: BaiyuApp, characterId: String, name: String, r: TryResult) {
+    val now = System.currentTimeMillis()
+    val dao = app.db.messageDao()
+    fun row(role: String, type: String, content: String, at: Long) =
+        MessageEntity(newId(), characterId, role, content, MessageStatus.DONE, at, type)
+    app.db.withTransaction {
+        dao.save(row("user", MessageType.PAT, "[你为 $name 换上了：${r.outfit}]", now))
+        dao.save(row("assistant", MessageType.TEXT, r.reaction, now + 1))
+        dao.save(row("user", MessageType.HINT, "[系统提示：用户刚刚在衣帽间为你换上了【${r.detail}】。你的当前服装已更新。请基于这个新造型和用户继续对话。]", now + 2))
+        app.db.characterDao().touch(characterId, r.reaction.take(60), now + 2)
+    }
+}
+
 /** 衣帽间：挑衣服、让角色试穿、添置、穿搭记录。 */
 @Composable
-internal fun KkWardrobePage(vm: KkViewModel) {
+internal fun KkWardrobePage(vm: KkViewModel, onOpenChat: (String) -> Unit) {
     val c = vm.who ?: return
     val app = LocalContext.current.applicationContext as BaiyuApp
     val all by vm.store.monitors.collectAsStateWithLifecycle()
@@ -72,6 +90,7 @@ internal fun KkWardrobePage(vm: KkViewModel) {
     val worn = remember(c.id) { mutableStateMapOf<String, JSONObject>() }
     var busy by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
+    var result by remember { mutableStateOf<TryResult?>(null) }
     var showHistory by remember { mutableStateOf(false) }
     var resetAsk by remember { mutableStateOf(false) }
 
@@ -118,8 +137,9 @@ internal fun KkWardrobePage(vm: KkViewModel) {
         ask(
             "用户在你的衣柜里挑选了一套衣服，并要求你穿上。你是角色“${c.name}”，人设：${c.aiPersona}\n衣服：\n$list\n请以第一人称做出穿上后的反应，包含动作或神态描写，30-60字，只返回纯文本。",
         ) { text ->
-            note = text
             val outfit = picked.joinToString("、") { it.optString("name") }
+            val detail = picked.joinToString("、") { "${it.optString("name")}(${it.optString("description")})" }
+            result = TryResult(outfit, detail, text)
             val entry = JSONObject().put("time", System.currentTimeMillis()).put("outfit", outfit).put("reaction", text)
             save(items, listOf(entry) + history)
             vm.viewModelScope.launch { syncInnerVoice(app, c.id, outfit) }
@@ -170,6 +190,23 @@ internal fun KkWardrobePage(vm: KkViewModel) {
     }
 
     note?.let { AppleDialog(title = it, actions = listOf(AppleAction("好", AppleAction.Style.Bold) { note = null }), onDismiss = { note = null }) }
+    result?.let { r ->
+        AppleDialog(
+            title = "换装完成",
+            message = "${c.name} 换上了【${r.outfit}】\n\n“${r.reaction}”",
+            actions = listOf(
+                AppleAction("就在这看") { result = null },
+                AppleAction("去讨论", AppleAction.Style.Bold) {
+                    result = null
+                    vm.viewModelScope.launch {
+                        sendToChat(app, c.id, c.name, r)
+                        onOpenChat(c.id)
+                    }
+                },
+            ),
+            onDismiss = { result = null },
+        )
+    }
     if (resetAsk) {
         AppleDialog(
             title = "重新生成衣柜？",

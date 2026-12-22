@@ -98,6 +98,14 @@ fun MessageBubble(
                     CenterNotice(m.content, tap, onLongPress)
                 MessageType.LOVERS_INVITE -> InviteCard(m, { if (selecting) onTap() else onInviteTap() }, onLongPress)
                 MessageType.OFFLINE -> OfflineCard(m.content, tap, onLongPress)
+                MessageType.KK_ITEM -> Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    KkShareCard(m, tap, onLongPress)
+                    Spacer(Modifier.width(8.dp))
+                    BubbleAvatar(m, speaker, myName)
+                }
                 MessageType.TRANSFER -> Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = if (m.role == "user") Arrangement.End else Arrangement.Start
