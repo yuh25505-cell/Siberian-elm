@@ -4,8 +4,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -15,27 +16,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.data.entity.MessageType
+import com.baiyu.phone.domain.phone.PhoneData
+import com.baiyu.phone.domain.phone.PhoneSection
+import com.baiyu.phone.domain.phone.objects
 import com.baiyu.phone.net.ChatClient
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.AppleProgressDialog
-import com.baiyu.phone.ui.kk.KkHeader
-import com.baiyu.phone.ui.kk.KkPill
 import com.baiyu.phone.ui.kk.KkViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import org.json.JSONArray
 import org.json.JSONObject
 
-private fun JSONArray?.objects() = if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
-
-/** 角色手机：手机桌面 → 聊天列表 → 聊天内容。 */
+/** 角色手机：手机主屏幕 → 各个应用 → 聊天内容。 */
 @Composable
 fun PhoneScreen(vm: KkViewModel) {
     val c = vm.who ?: return
@@ -43,15 +43,20 @@ fun PhoneScreen(vm: KkViewModel) {
     val all by vm.store.monitors.collectAsStateWithLifecycle()
     // 和查岗共用存放处，键名前加 phone_，这样会一起进备份
     val key = "phone_${c.id}"
-    val chats = all[key]?.optJSONArray("chats").objects()
-    var inChats by remember { mutableStateOf(false) }
-    var open by remember { mutableStateOf<JSONObject?>(null) }
+    val data = all[key] ?: JSONObject()
+    var section by remember { mutableStateOf<PhoneSection?>(null) }
+    var chat by remember { mutableStateOf<Int?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var removing by remember { mutableStateOf<Int?>(null) }
+    var clearing by remember { mutableStateOf(false) }
+    var photo by remember { mutableStateOf<Int?>(null) }
 
-    BackHandler(enabled = inChats) { if (open != null) open = null else inChats = false }
+    BackHandler(enabled = section != null) { if (chat != null) chat = null else section = null }
 
-    fun generate() {
+    fun latest() = vm.store.monitors.value[key] ?: JSONObject()
+
+    fun generate(s: PhoneSection) {
         if (busy) return
         val cfg = app.apiSettings.config.value
         if (!cfg.ready) {
@@ -65,13 +70,14 @@ fun PhoneScreen(vm: KkViewModel) {
                 val recent = app.db.messageDao().recentDone(c.id, c.maxMemory.coerceAtLeast(1)).reversed()
                     .filter { it.type != MessageType.INNER_VOICE && it.type != MessageType.SUMMARY }
                     .joinToString("\n") { "${if (it.role == "user") myName else c.name}: ${it.content}" }
-                val prompt = "你是角色“${c.name}”。人设：${c.aiPersona}\n你和用户最近的聊天：\n$recent\n" +
-                    "请生成你手机里和其他人（朋友、家人、同事等，不包括用户）的聊天记录，4-6个会话，每个6-12条。" +
-                    "只返回JSON：{\"chats\":[{\"name\":\"对方名字\",\"messages\":[{\"me\":true,\"text\":\"\"}]}]}，me 为 true 表示是你发的。"
+                val ids = c.linkedWorldBookIds.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                val world = if (ids.isEmpty()) "" else app.db.worldBookDao().getByIds(ids)
+                    .joinToString("\n") { "[${it.name}]: ${it.content}" }
+                val prompt = PhoneData.prompt(s, c.name, c.aiPersona, myName, world, recent, latest())
                 val raw = ChatClient().complete(cfg.copy(temperature = 0.9f), "", listOf("user" to prompt))
-                val o = JSONObject(raw.substring(raw.indexOf('{'), raw.lastIndexOf('}') + 1))
-                if (o.optJSONArray("chats").objects().isEmpty()) error = "AI返回的数据格式不正确。"
-                else vm.store.putMonitor(key, o)
+                val new = JSONObject(raw.substring(raw.indexOf('{'), raw.lastIndexOf('}') + 1))
+                val merged = PhoneData.merge(latest(), new, s)
+                if (merged == null) error = "AI返回的数据格式不正确。" else vm.store.putMonitor(key, merged)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -83,49 +89,76 @@ fun PhoneScreen(vm: KkViewModel) {
     }
 
     val ink = MaterialTheme.colorScheme.onBackground
-    val current = open
+    val s = section
+    val openChat = chat?.let { data.optJSONArray("chats")?.optJSONObject(it) }
     Column(Modifier.fillMaxSize()) {
-        when {
-            !inChats -> {
-                KkHeader("${c.name}的手机") {}
-                Column(Modifier.padding(28.dp).clickable { inChats = true }, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFF34C759)), contentAlignment = Alignment.Center) {
-                        Text("💬", fontSize = 30.sp)
-                    }
-                    Text("聊天", color = ink, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
-                }
-            }
-            current == null -> {
-                KkHeader("聊天") { KkPill(if (chats.isEmpty()) "生成" else "刷新") { generate() } }
-                LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp)) {
-                    items(chats) { chat ->
-                        Column(Modifier.fillMaxWidth().clickable { open = chat }.padding(vertical = 14.dp)) {
-                            Text(chat.optString("name"), color = ink, fontSize = 17.sp)
-                            Text(chat.optJSONArray("messages").objects().lastOrNull()?.optString("text").orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, maxLines = 1)
+        if (s == null) {
+            Text("${c.name}的手机", color = ink, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(24.dp))
+            LazyVerticalGrid(GridCells.Fixed(3), contentPadding = PaddingValues(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                items(PhoneSection.entries.toList()) { a ->
+                    Column(Modifier.clickable { section = a }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.size(66.dp).clip(RoundedCornerShape(17.dp)).background(Color(a.color)), contentAlignment = Alignment.Center) {
+                            Text(a.icon, fontSize = 30.sp)
                         }
+                        Text(a.title, color = ink, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
                     }
                 }
             }
-            else -> {
-                KkHeader(current.optString("name")) {}
-                LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(current.optJSONArray("messages").objects()) { m ->
-                        val me = m.optBoolean("me")
-                        Box(Modifier.fillMaxWidth(), contentAlignment = if (me) Alignment.CenterEnd else Alignment.CenterStart) {
-                            Text(
-                                m.optString("text"),
-                                color = if (me) Color.White else MaterialTheme.colorScheme.onSurface,
-                                fontSize = 16.sp,
-                                modifier = Modifier.widthIn(max = 280.dp).clip(RoundedCornerShape(18.dp))
-                                    .background(if (me) Color(0xFF007AFF) else MaterialTheme.colorScheme.surface)
-                                    .padding(horizontal = 14.dp, vertical = 9.dp),
-                            )
-                        }
-                    }
+        } else {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButtonLike("‹", 32) { if (chat != null) chat = null else section = null }
+                Text(openChat?.optString("name") ?: s.title, color = ink, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(start = 4.dp))
+                if (openChat == null) {
+                    val has = data.has(s.key)
+                    if (has) TextButtonLike("清空", 16, Color(0xFFFF3B30)) { clearing = true }
+                    TextButtonLike(if (has) "刷新" else "生成", 16) { generate(s) }
                 }
             }
+            if (openChat != null) PhoneChat(openChat) { removing = it }
+            else PhoneList(s, data, onOpen = { i ->
+                if (s == PhoneSection.CHATS) chat = i
+                if (s == PhoneSection.ALBUM) photo = i
+            }) { removing = it }
         }
+    }
+
+    removing?.let { i ->
+        AppleDialog(
+            title = "删除这一条？",
+            actions = listOf(
+                AppleAction("取消") { removing = null },
+                AppleAction("删除", AppleAction.Style.Destructive) {
+                    section?.let { vm.store.putMonitor(key, PhoneData.remove(latest(), it, i, chat)) }
+                    removing = null
+                },
+            ),
+            onDismiss = { removing = null },
+        )
+    }
+    if (clearing) AppleDialog(
+        title = "清空${section?.title.orEmpty()}？",
+        actions = listOf(
+            AppleAction("取消") { clearing = false },
+            AppleAction("清空", AppleAction.Style.Destructive) {
+                section?.let { vm.store.putMonitor(key, PhoneData.clear(latest(), it)) }
+                clearing = false
+            },
+        ),
+        onDismiss = { clearing = false },
+    )
+    photo?.let { i ->
+        AppleDialog(
+            title = "照片",
+            message = data.optJSONArray("photoAlbum").objects().getOrNull(i)?.optString("hiddenContent").orEmpty(),
+            actions = listOf(AppleAction("好", AppleAction.Style.Bold) { photo = null }),
+            onDismiss = { photo = null },
+        )
     }
     if (busy) AppleProgressDialog("正在读取手机...")
     error?.let { AppleDialog(title = it, actions = listOf(AppleAction("好", AppleAction.Style.Bold) { error = null }), onDismiss = { error = null }) }
+}
+
+@Composable
+private fun TextButtonLike(text: String, size: Int, color: Color = Color(0xFF007AFF), onClick: () -> Unit) {
+    Text(text, color = color, fontSize = size.sp, modifier = Modifier.clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 8.dp))
 }
