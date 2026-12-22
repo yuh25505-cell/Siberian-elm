@@ -9,17 +9,23 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.entity.MessageStatus
 import com.baiyu.phone.data.entity.MessageType
+import com.baiyu.phone.data.favorite.FavoriteStore
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
-/** 长按消息弹出的菜单，选项和网页版一致：编辑消息、复制文本、撤回、引用、进入多选。 */
+/** 长按消息弹出的菜单：编辑消息、复制文本、撤回、引用、收藏、进入多选。 */
 @Composable
 fun MessageMenu(
     m: MessageEntity,
@@ -30,6 +36,7 @@ fun MessageMenu(
     onQuote: () -> Unit,
     onSelect: () -> Unit
 ) {
+    val app = LocalContext.current.applicationContext as BaiyuApp
     val normal = m.status == MessageStatus.DONE &&
         m.type in setOf(MessageType.TEXT, MessageType.VOICE, MessageType.IMAGE, MessageType.STICKER)
     val actions = buildList {
@@ -38,6 +45,9 @@ fun MessageMenu(
             add(AppleAction("复制文本", onClick = onCopy))
             add(AppleAction("撤回", onClick = onRecall))
             add(AppleAction("引用", onClick = onQuote))
+            if (m.type == MessageType.TEXT || m.type == MessageType.VOICE) {
+                add(AppleAction("收藏") { favorite(app, m); onDismiss() })
+            }
         } else if (m.status == MessageStatus.ERROR) {
             add(AppleAction("复制文本", onClick = onCopy))
         }
@@ -45,6 +55,16 @@ fun MessageMenu(
         add(AppleAction("取消", AppleAction.Style.Bold, onDismiss))
     }
     AppleDialog(title = "消息", actions = actions, onDismiss = onDismiss)
+}
+
+private fun favorite(app: BaiyuApp, m: MessageEntity) {
+    CoroutineScope(Dispatchers.IO).launch {
+        val author = if (m.role == "user") "我" else {
+            val id = m.sender.ifEmpty { m.characterId }
+            app.db.characterDao().list().firstOrNull { it.id == id }?.name.orEmpty()
+        }
+        FavoriteStore.get(app).add("来自聊天", author, m.content)
+    }
 }
 
 /** 多选模式的顶部条：取消 / 已选几条 / 删除。 */
