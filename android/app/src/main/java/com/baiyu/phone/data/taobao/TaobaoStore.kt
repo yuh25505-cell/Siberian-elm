@@ -25,6 +25,16 @@ data class Food(val id: String, val name: String, val price: Double, val image: 
 /** 外卖订单：recipientId 是送给哪个角色。 */
 data class FoodOrder(val id: String, val name: String, val price: Double, val recipientId: String, val timestamp: Long)
 
+/** 娃娃机默认的娃娃图，和网页版一样。 */
+val DEFAULT_DOLLS = listOf(
+    "https://i.postimg.cc/3rCsgRTN/tkwwj2.png",
+    "https://i.postimg.cc/yxB2MqFB/tkwwj.png",
+    "https://i.postimg.cc/3xnr91QF/tkwwj12.png",
+    "https://i.postimg.cc/8ztkw4gH/tkwwj11.png",
+    "https://i.postimg.cc/dV4Qn6c9/tkwwj10.png",
+    "https://i.postimg.cc/9MvHk9DZ/wwj6.png",
+)
+
 data class TaobaoState(
     val products: List<Product> = emptyList(),
     val cart: List<CartItem> = emptyList(),
@@ -34,6 +44,8 @@ data class TaobaoState(
     val reviews: Map<String, List<Review>> = emptyMap(),
     val foods: List<Food> = emptyList(),
     val foodOrders: List<FoodOrder> = emptyList(),
+    /** 娃娃机图库；空的就用默认图。 */
+    val dolls: List<String> = emptyList(),
 )
 
 /** 桃宝的全部数据。备份时跟设置一起进出。全应用只用一份，用 get 取。 */
@@ -122,7 +134,21 @@ class TaobaoStore private constructor(ctx: Context) {
         save(cur.copy(cart = emptyList(), orders = orders.reversed() + cur.orders, transactions = listOf(record) + cur.transactions))
     }
 
+    /** 记一笔钱包明细（余额另外改）。 */
+    fun addRecord(amount: Double, description: String) {
+        val record = Transaction(UUID.randomUUID().toString(), amount, description, System.currentTimeMillis())
+        save(state.value.copy(transactions = listOf(record) + state.value.transactions))
+    }
+
     fun deleteTransaction(id: String) = save(state.value.copy(transactions = state.value.transactions.filter { it.id != id }))
+
+    fun addDolls(list: List<String>) = save(state.value.copy(dolls = state.value.dolls.ifEmpty { DEFAULT_DOLLS } + list))
+
+    fun removeDoll(index: Int) = save(
+        state.value.copy(dolls = state.value.dolls.ifEmpty { DEFAULT_DOLLS }.filterIndexed { i, _ -> i != index })
+    )
+
+    fun resetDolls() = save(state.value.copy(dolls = emptyList()))
 
     fun export(): JSONObject = encode(state.value)
 
@@ -165,6 +191,7 @@ class TaobaoStore private constructor(ctx: Context) {
         return JSONObject().put("products", JSONArray(products)).put("cart", JSONArray(cart))
             .put("orders", JSONArray(orders)).put("transactions", JSONArray(transactions)).put("reviews", reviews)
             .put("foods", JSONArray(foods)).put("foodOrders", JSONArray(foodOrders))
+            .put("dolls", JSONArray(s.dolls))
     }
 
     private fun decode(o: JSONObject) = TaobaoState(
@@ -191,6 +218,7 @@ class TaobaoStore private constructor(ctx: Context) {
                 it.optString("recipientId"), it.optLong("timestamp"),
             )
         },
+        strings(o.optJSONArray("dolls")),
     )
 
     private fun decodeReviews(o: JSONObject?): Map<String, List<Review>> {
@@ -201,6 +229,8 @@ class TaobaoStore private constructor(ctx: Context) {
     }
 
     private fun objects(a: JSONArray?) = if (a == null) emptyList() else List(a.length()) { a.getJSONObject(it) }
+
+    private fun strings(a: JSONArray?) = if (a == null) emptyList() else List(a.length()) { a.getString(it) }
 
     companion object {
         @Volatile

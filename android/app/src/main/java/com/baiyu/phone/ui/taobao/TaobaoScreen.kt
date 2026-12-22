@@ -22,7 +22,7 @@ import com.baiyu.phone.data.taobao.Transaction
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
 
-/** 桃宝：底部四个栏目；详情、编辑、物流是盖在上面的整页，左右滑返回。 */
+/** 桃宝：底部四个栏目；详情、编辑、物流、娃娃机是盖在上面的整页，左右滑返回。 */
 @Composable
 fun TaobaoScreen() {
     val app = LocalContext.current.applicationContext as BaiyuApp
@@ -33,6 +33,7 @@ fun TaobaoScreen() {
     var tab by rememberSaveable { mutableStateOf(0) }
     var detailId by rememberSaveable { mutableStateOf<String?>(null) }
     var editing by rememberSaveable { mutableStateOf(false) }
+    var claw by rememberSaveable { mutableStateOf(false) }
     var editId by rememberSaveable { mutableStateOf<String?>(null) }
     var orderId by rememberSaveable { mutableStateOf<String?>(null) }
     var actions by remember { mutableStateOf<Product?>(null) }
@@ -52,7 +53,9 @@ fun TaobaoScreen() {
     }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
-        if (editing) {
+        if (claw) {
+            ClawMachinePage { claw = false }
+        } else if (editing) {
             EditorPage(
                 state.products.firstOrNull { it.id == editId },
                 onSave = {
@@ -93,7 +96,10 @@ fun TaobaoScreen() {
                         },
                     )
                     2 -> OrdersPage(state.orders) { orderId = it.id }
-                    else -> MinePage(balance, state.transactions) { deletingRecord = it }
+                    else -> {
+                        MinePage(balance, state.transactions) { deletingRecord = it }
+                        OrangeButton("充值", Modifier.align(Alignment.TopEnd).padding(top = 7.dp, end = 16.dp)) { claw = true }
+                    }
                 }
             }
             val count = state.cart.sumOf { it.quantity }

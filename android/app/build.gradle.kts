@@ -16,7 +16,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = buildNumber
-        versionName = "1.72.$buildNumber"
+        versionName = "1.73.$buildNumber"
     }
 
     signingConfigs {
