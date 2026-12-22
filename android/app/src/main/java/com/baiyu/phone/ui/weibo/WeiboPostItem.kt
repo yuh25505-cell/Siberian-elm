@@ -17,7 +17,6 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.baiyu.phone.data.weibo.WeiboComment
 import com.baiyu.phone.data.weibo.WeiboPost
-import com.baiyu.phone.ui.components.Avatar
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -50,7 +49,7 @@ internal fun WeiboPostItem(
     val sub = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Avatar(post.authorAvatar, post.authorNickname, 42.dp)
+            WeiboAuthorAvatar(post.authorId, post.authorNickname, post.authorAvatar)
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
                 Text(post.authorNickname, color = main, fontWeight = FontWeight.SemiBold)
                 Text(

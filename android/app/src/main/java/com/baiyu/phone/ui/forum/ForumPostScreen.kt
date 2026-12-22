@@ -49,6 +49,7 @@ internal fun ForumPostScreen(post: ForumPost, onBack: () -> Unit) {
     var input by rememberSaveable { mutableStateOf("") }
     var replyTo by rememberSaveable { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var sharing by remember { mutableStateOf(false) }
     BackHandler { onBack() }
     val series = if (post.seriesId.isBlank()) null else state.series.firstOrNull { it.id == post.seriesId }
 
@@ -79,6 +80,7 @@ internal fun ForumPostScreen(post: ForumPost, onBack: () -> Unit) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("‹", color = Green, fontSize = 32.sp, modifier = Modifier.clickable { onBack() })
             Spacer(Modifier.weight(1f))
+            Text("转发", color = Green, modifier = Modifier.clickable { sharing = true }.padding(end = 18.dp))
             Text(if (commenting) "围观中…" else "叫人围观", color = Green, modifier = Modifier.clickable { generate() })
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(18.dp)) {
@@ -156,6 +158,7 @@ internal fun ForumPostScreen(post: ForumPost, onBack: () -> Unit) {
         }
     }
 
+    if (sharing) ForumShareDialog(post) { sharing = false }
     error?.let {
         AppleDialog(
             title = it,

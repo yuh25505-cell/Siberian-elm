@@ -19,7 +19,6 @@ import com.baiyu.phone.domain.weibo.updateFeedPost
 import com.baiyu.phone.net.ChatClient
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
-import com.baiyu.phone.ui.components.Avatar
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,7 +47,7 @@ internal fun WeiboFeedItem(
 
     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Avatar(avatars[post.author].orEmpty(), post.author, 42.dp)
+            WeiboAuthorAvatar(null, post.author, avatars[post.author].orEmpty())
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
                 Text(post.author, color = main, fontWeight = FontWeight.SemiBold)
                 Text(stamp, color = sub, fontSize = 12.sp)
