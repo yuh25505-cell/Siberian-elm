@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,6 +57,10 @@ fun imageModel(path: String): Any = if (path.startsWith("http")) path else File(
 
 @Composable
 fun SpaceDialog(onClose: () -> Unit) {
+    val app = LocalContext.current.applicationContext as BaiyuApp
+    val store = SpaceStore.get(app)
+    val unread = store.value.collectAsStateWithLifecycle().value.unread
+    LaunchedEffect(unread) { if (unread) store.update { it.copy(unread = false) } }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             SpaceScreen(onClose)

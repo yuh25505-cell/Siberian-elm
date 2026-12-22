@@ -90,6 +90,9 @@ class ChatViewModel(private val app: BaiyuApp, private val cid: String) : ViewMo
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
 
     /** 全部心声，新的在前。 */
+    val status = app.db.messageDao().latestStatus(cid)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
     val innerVoices = repo.innerVoices(cid)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 

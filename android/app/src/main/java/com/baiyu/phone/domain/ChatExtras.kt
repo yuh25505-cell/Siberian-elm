@@ -3,7 +3,9 @@ package com.baiyu.phone.domain
 import android.content.Context
 import com.baiyu.phone.data.lovers.LoversStore
 import com.baiyu.phone.data.memory.MemoryStore
+import com.baiyu.phone.data.space.SpaceStore
 import com.baiyu.phone.domain.lovers.LoversActions
+import com.baiyu.phone.domain.space.SpaceActions
 import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -92,6 +94,9 @@ object ChatExtras {
                 append(LoversActions.PROMPT)
             }
 
+            append("\n- **更新状态**: `{\"type\": \"update_status\", \"status_text\": \"正在做的事\"}`\n")
+            append(SpaceActions.prompt(SpaceStore.get(ctx).value.value, cid, name))
+
             append("\n**回忆与约定指令** (只在合适的时候用，放进 chatResponse 数组)\n")
             append("- **记录回忆**: `{\"type\": \"create_memory\", \"description\": \"用你的话记录下这个特殊瞬间。\"}`\n")
             append("- **创建约定/倒计时**: `{\"type\": \"create_countdown\", \"title\": \"约定的标题\", \"date\": \"YYYY-MM-DDTHH:mm:ss\"}`\n")
@@ -134,6 +139,7 @@ object ChatExtras {
             }
         }
         count += LoversActions.apply(LoversStore.get(ctx), cid, items)
+        count += SpaceActions.apply(SpaceStore.get(ctx), cid, name, items)
         val answer = items.firstOrNull { it.optString("type") == "lovers_space_response" }
         return Noted(
             count,

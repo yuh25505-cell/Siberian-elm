@@ -35,7 +35,8 @@ data class Space(
     val avatar: String = "",
     val cover: String = "",
     val posts: List<SpacePost> = emptyList(),
-    val albums: List<Album> = emptyList()
+    val albums: List<Album> = emptyList(),
+    val unread: Boolean = false
 ) {
     /** 用到的本地图片文件。 */
     fun files(): Set<String> =
@@ -63,7 +64,7 @@ object SpaceJson {
             albums.put(JSONObject().put("id", a.id).put("name", a.name).put("photos", JSONArray(a.photos.map(ref))))
         }
         return JSONObject().put("nickname", s.nickname).put("avatar", ref(s.avatar)).put("cover", ref(s.cover))
-            .put("posts", posts).put("albums", albums)
+            .put("posts", posts).put("albums", albums).put("unread", s.unread)
     }
 
     fun read(o: JSONObject?, file: (String) -> String): Space {
@@ -88,6 +89,7 @@ object SpaceJson {
                     }
                 )
             },
+            unread = o.optBoolean("unread"),
             albums = objects(o.optJSONArray("albums")).map { a ->
                 Album(
                     a.optString("id"),

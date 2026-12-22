@@ -64,6 +64,7 @@ fun ChatScreen(
     val items = vm.messages.collectAsLazyPagingItems()
     val title by vm.title.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
+    val status by vm.status.collectAsStateWithLifecycle()
     val isGroup by vm.isGroup.collectAsStateWithLifecycle()
     val members by vm.members.collectAsStateWithLifecycle()
     val memberNames by vm.memberNames.collectAsStateWithLifecycle()
@@ -183,7 +184,7 @@ fun ChatScreen(
             )
         } else {
             ScreenTopBar(
-                title = title,
+                title = status?.takeIf { !isGroup && !busy && it.isNotBlank() }?.let { "$title · $it" } ?: title,
                 trailing = {
                     Row {
                         TextButton(onClick = {
