@@ -36,6 +36,8 @@ import kotlinx.coroutines.launch
 
 private data class TarotCard(val name: String, val upright: String, val reversed: String)
 
+private const val TAG = "[塔罗占卜]"
+
 private val SPREADS = listOf(
     "单张牌 - 快速指引" to listOf("核心指引"),
     "三张牌 - 过去/现在/未来" to listOf("过去", "现在", "未来"),
@@ -45,7 +47,7 @@ private val SPREADS = listOf(
 
 private val CARD = Regex("name:\\s*\"(.*?)\",\\s*upright:\\s*\"(.*?)\",\\s*reversed:\\s*\"(.*?)\"")
 
-/** 塔罗占卜：写问题、选牌阵、抽牌，把结果发到当前聊天请对方解读。 */
+/** 塔罗占卜：写问题、选牌阵、抽牌，把结果发到当前聊天请对方解读；历史从当前聊天记录里找。 */
 @Composable
 internal fun TarotDialog(onClose: () -> Unit) {
     val app = LocalContext.current.applicationContext as BaiyuApp
@@ -61,6 +63,17 @@ internal fun TarotDialog(onClose: () -> Unit) {
     var allowReversed by remember { mutableStateOf(true) }
     var drawn by remember { mutableStateOf(emptyList<Pair<TarotCard, Boolean>>()) }
     var sending by remember { mutableStateOf(false) }
+    var showHistory by remember { mutableStateOf(false) }
+    var history by remember { mutableStateOf(emptyList<String>()) }
+
+    LaunchedEffect(showHistory) {
+        val cid = AppState.openChatId
+        if (showHistory && cid != null) {
+            history = app.db.messageDao().recentDone(cid, 2000)
+                .filter { it.role == "user" && it.content.startsWith(TAG) }
+                .map { it.content.removePrefix(TAG).removeSuffix("请帮我解读一下。").trim() }
+        }
+    }
 
     fun lines() = drawn.mapIndexed { i, (card, rev) ->
         "牌位 ${i + 1}【${SPREADS[spread].second[i]}】：${card.name} (${if (rev) "逆位" else "正位"})\n含义：${if (rev) card.reversed else card.upright}"
@@ -69,29 +82,53 @@ internal fun TarotDialog(onClose: () -> Unit) {
     fun send() {
         val cid = AppState.openChatId ?: return
         sending = true
-        val text = "[塔罗占卜]\n牌阵：${SPREADS[spread].first}\n问题：${question.trim()}\n\n" +
+        val text = "$TAG\n牌阵：${SPREADS[spread].first}\n问题：${question.trim()}\n\n" +
             lines().joinToString("\n\n") + "\n\n请帮我解读一下。"
         scope.launch {
             val now = System.currentTimeMillis()
             app.db.messageDao().save(MessageEntity(newId(), cid, "user", text, MessageStatus.DONE, now, MessageType.TEXT, ""))
-            app.db.characterDao().touch(cid, "[塔罗占卜]", now)
+            app.db.characterDao().touch(cid, TAG, now)
             if (app.apiSettings.config.value.ready) ReplyService.start(app, cid)
             onClose()
         }
     }
 
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    @Composable
+    fun card(text: String) = Text(
+        text,
+        color = MaterialTheme.colorScheme.onSurface,
+        fontSize = 16.sp,
+        lineHeight = 24.sp,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surface).padding(16.dp)
+    )
+
+    Dialog(
+        onDismissRequest = { if (showHistory) showHistory = false else onClose() },
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize()) {
                 ScreenTopBar(
-                    title = "塔罗占卜",
-                    leading = { TextButton(onClick = onClose) { Text("取消", fontSize = 17.sp) } },
+                    title = if (showHistory) "占卜历史" else "塔罗占卜",
+                    leading = {
+                        TextButton(onClick = { if (showHistory) showHistory = false else onClose() }) {
+                            Text(if (showHistory) "返回" else "取消", fontSize = 17.sp)
+                        }
+                    },
                     trailing = {
-                        if (drawn.isNotEmpty()) TextButton(onClick = { drawn = emptyList() }) { Text("重抽", fontSize = 17.sp) }
+                        if (!showHistory) {
+                            TextButton(onClick = { if (drawn.isEmpty()) showHistory = true else drawn = emptyList() }) {
+                                Text(if (drawn.isEmpty()) "历史" else "重抽", fontSize = 17.sp)
+                            }
+                        }
                     }
                 )
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                    if (drawn.isEmpty()) {
+                    if (showHistory) {
+                        history.forEach { card(it) }
+                    } else if (drawn.isEmpty()) {
                         Box(
                             Modifier.fillMaxWidth().padding(16.dp).clip(RoundedCornerShape(12.dp))
                                 .background(MaterialTheme.colorScheme.surface).padding(16.dp)
@@ -115,34 +152,26 @@ internal fun TarotDialog(onClose: () -> Unit) {
                             GroupedRow("包含逆位", allowReversed) { allowReversed = !allowReversed }
                         }
                     } else {
-                        lines().forEach { line ->
-                            Text(
-                                line,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                fontSize = 16.sp,
-                                lineHeight = 24.sp,
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(MaterialTheme.colorScheme.surface).padding(16.dp)
-                            )
-                        }
+                        lines().forEach { card(it) }
                     }
                 }
-                val enabled = !sending && question.isNotBlank() && deck.size >= SPREADS[spread].second.size
-                Box(
-                    Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else 0.4f))
-                        .clickable(enabled = enabled) {
-                            if (drawn.isEmpty()) {
-                                drawn = deck.shuffled().take(SPREADS[spread].second.size)
-                                    .map { it to (allowReversed && Math.random() < 0.5) }
-                            } else send()
-                        }
-                        .padding(vertical = 14.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(if (drawn.isEmpty()) "抽牌" else "发送解读", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                if (!showHistory) {
+                    val enabled = !sending && question.isNotBlank() && deck.size >= SPREADS[spread].second.size
+                    Box(
+                        Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else 0.4f))
+                            .clickable(enabled = enabled) {
+                                if (drawn.isEmpty()) {
+                                    drawn = deck.shuffled().take(SPREADS[spread].second.size)
+                                        .map { it to (allowReversed && Math.random() < 0.5) }
+                                } else send()
+                            }
+                            .padding(vertical = 14.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(if (drawn.isEmpty()) "抽牌" else "发送解读", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
         }
