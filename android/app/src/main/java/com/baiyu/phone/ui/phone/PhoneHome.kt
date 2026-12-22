@@ -1,16 +1,15 @@
 package com.baiyu.phone.ui.phone
 
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,11 +29,8 @@ import coil.compose.AsyncImage
 import com.baiyu.phone.domain.phone.PhoneSection
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
 
 /** 角色手机的主屏幕。长按某个图标可以换图。onIcon 传空字符串表示恢复默认。 */
 @OptIn(ExperimentalFoundationApi::class)
@@ -42,37 +38,40 @@ import java.io.ByteArrayOutputStream
 fun PhoneHome(name: String, data: JSONObject, onOpen: (PhoneSection) -> Unit, onIcon: (String, String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val frame = LocalPhoneFrame.current
     var menu by remember { mutableStateOf<PhoneSection?>(null) }
     var target by remember { mutableStateOf<String?>(null) }
     val save by rememberUpdatedState(onIcon)
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         val k = target
         if (uri != null && k != null) scope.launch {
-            val text = withContext(Dispatchers.IO) {
-                runCatching {
-                    val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, size) }
-                    var sample = 1
-                    while (maxOf(size.outWidth, size.outHeight) / sample > 384) sample *= 2
-                    val options = BitmapFactory.Options().apply { inSampleSize = sample }
-                    val bitmap = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
-                    val out = ByteArrayOutputStream()
-                    bitmap!!.compress(Bitmap.CompressFormat.PNG, 100, out)
-                    Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
-                }.getOrNull()
-            }
+            val text = readPhoneImage(context, uri, 384)
             if (text != null) save(k, text)
         }
     }
+    DisposableEffect(frame) {
+        frame?.atHome = true
+        onDispose { frame?.atHome = false }
+    }
     val icons = data.optJSONObject("icons")
+    val widgets = data.optJSONObject("widgets")
     val ink = MaterialTheme.colorScheme.onBackground
 
     Column {
-        Text("${name}的手机", color = ink, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(24.dp))
-        LazyVerticalGrid(GridCells.Fixed(3), contentPadding = PaddingValues(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+        Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 24.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("${name}的手机", color = ink, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text("外观", color = MaterialTheme.colorScheme.primary, fontSize = 17.sp, modifier = Modifier.clickable { frame?.openLook?.invoke() }.padding(12.dp))
+        }
+        LazyVerticalGrid(
+            GridCells.Fixed(3),
+            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp),
+        ) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Widget(widgets?.optString("widget1").orEmpty(), Alignment.CenterStart) { frame?.openLook?.invoke() }
+            }
             items(PhoneSection.entries.toList()) { a ->
-                val custom = icons?.optString(a.key).orEmpty()
-                val bytes = remember(custom) { if (custom.isEmpty()) null else Base64.decode(custom, Base64.NO_WRAP) }
+                val bytes = rememberPhoneImage(icons?.optString(a.key).orEmpty())
                 Column(
                     Modifier.combinedClickable(onLongClick = { menu = a }, onClick = { onOpen(a) }),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -82,6 +81,9 @@ fun PhoneHome(name: String, data: JSONObject, onOpen: (PhoneSection) -> Unit, on
                     else Box(shape.background(Color(a.color)), contentAlignment = Alignment.Center) { Text(a.icon, fontSize = 30.sp) }
                     Text(a.title, color = ink, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
                 }
+            }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Widget(widgets?.optString("widget2").orEmpty(), Alignment.CenterEnd) { frame?.openLook?.invoke() }
             }
         }
     }
@@ -103,5 +105,16 @@ fun PhoneHome(name: String, data: JSONObject, onOpen: (PhoneSection) -> Unit, on
             ),
             onDismiss = { menu = null },
         )
+    }
+}
+
+/** 桌面上的方形图片小组件。 */
+@Composable
+private fun Widget(image: String, side: Alignment, onClick: () -> Unit) {
+    val bytes = rememberPhoneImage(image)
+    Box(Modifier.fillMaxWidth(), contentAlignment = side) {
+        val shape = Modifier.size(110.dp).clip(RoundedCornerShape(22.dp)).clickable(onClick = onClick)
+        if (bytes != null) AsyncImage(bytes, null, shape, contentScale = ContentScale.Crop)
+        else Box(shape.background(MaterialTheme.colorScheme.surfaceVariant))
     }
 }
