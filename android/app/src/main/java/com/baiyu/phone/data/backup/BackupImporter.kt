@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.room.withTransaction
 import com.baiyu.phone.data.AppDatabase
 import com.baiyu.phone.data.date.DateStore
+import com.baiyu.phone.data.kk.KkStore
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.files.AvatarStore
 import com.baiyu.phone.data.forum.ForumStore
@@ -144,6 +145,7 @@ class BackupImporter(
         StudioStore.get(ctx).restore(settings?.optJSONObject("studio"))
         TaobaoStore.get(ctx).restore(settings?.optJSONObject("taobao"))
         DateStore.get(ctx).restore(settings?.optJSONObject("date"))
+        KkStore.get(ctx).restore(settings?.optJSONObject("kk"))
         LudoBankStore.get(ctx).restore(settings?.optJSONObject("ludoBanks"))
     }
 
