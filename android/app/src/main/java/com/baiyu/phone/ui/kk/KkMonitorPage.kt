@@ -21,6 +21,8 @@ import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.data.entity.MessageType
 import com.baiyu.phone.data.kk.KkHouse
 import com.baiyu.phone.net.ChatClient
+import com.baiyu.phone.ui.components.AppleAction
+import com.baiyu.phone.ui.components.AppleDialog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -89,20 +91,30 @@ internal fun KkMonitorPage(vm: KkViewModel, house: KkHouse) {
             items(house.areas.filter { feeds?.has(it.name) == true }) { a ->
                 val feed = feeds!!.getJSONObject(a.name)
                 val old = feed.optString("description")
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF151517)).padding(14.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (feed.optBoolean("isCharacterPresent")) "🟢" else "🔴", fontSize = 10.sp)
-                        Text(a.name, color = Color.White, fontSize = 16.sp, modifier = Modifier.padding(start = 8.dp))
-                    }
-                    Text(if (busy == a.name) "正在刷新信号..." else old, color = Color(0xFFD1D1D6), fontSize = 14.sp, lineHeight = 21.sp, modifier = Modifier.padding(vertical = 10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        KkPill("重刷") {
-                            run(a.name, { it + "你是监控系统AI。忽略之前的状态，重新生成角色在【${a.name}】里的全新状态。第三人称客观描述，只返回纯文本。" }) { update(a.name, it) }
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF151517))) {
+                    // 房间图做监控画面的背景，图没出来时露出深色底
+                    KkImage(a.imagePrompt, Modifier.matchParentSize())
+                    Column(Modifier.fillMaxWidth()) {
+                        Row(
+                            Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.45f)).padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(if (feed.optBoolean("isCharacterPresent")) "🟢" else "🔴", fontSize = 10.sp)
+                            Text(a.name, color = Color.White, fontSize = 16.sp, modifier = Modifier.padding(start = 8.dp))
                         }
-                        KkPill("继续") {
-                            run(a.name, { it + "你是监控系统AI。【${a.name}】上一秒的画面：“$old”。顺着时间线连贯描述下一秒。第三人称客观描述，只返回纯文本。" }) { update(a.name, it) }
+                        Spacer(Modifier.height(96.dp))
+                        Column(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.65f)).padding(14.dp)) {
+                            Text(if (busy == a.name) "正在刷新信号..." else old, color = Color.White, fontSize = 14.sp, lineHeight = 21.sp, modifier = Modifier.padding(bottom = 10.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                KkPill("重刷") {
+                                    run(a.name, { it + "你是监控系统AI。忽略之前的状态，重新生成角色在【${a.name}】里的全新状态。第三人称客观描述，只返回纯文本。" }) { update(a.name, it) }
+                                }
+                                KkPill("继续") {
+                                    run(a.name, { it + "你是监控系统AI。【${a.name}】上一秒的画面：“$old”。顺着时间线连贯描述下一秒。第三人称客观描述，只返回纯文本。" }) { update(a.name, it) }
+                                }
+                                KkPill("喊话") { speakTo = a.name }
+                            }
                         }
-                        KkPill("喊话") { speakTo = a.name }
                     }
                 }
             }
@@ -140,6 +152,10 @@ internal fun KkMonitorPage(vm: KkViewModel, house: KkHouse) {
         }
     }
     error?.let {
-        AlertDialog(onDismissRequest = { error = null }, confirmButton = { TextButton({ error = null }) { Text("好") } }, text = { Text(it) })
+        AppleDialog(
+            title = it,
+            actions = listOf(AppleAction("好") { error = null }),
+            onDismiss = { error = null },
+        )
     }
 }
