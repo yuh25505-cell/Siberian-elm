@@ -54,7 +54,8 @@ class LoversRunner(private val client: ChatClient) {
         val raw = ask(
             cfg, c,
             "请按你的人设生成你今天一整天(0点到23点，起床时间按人设定)的手机使用和生活记录，按时间顺序，内容多样。" +
-                "只输出JSON数组，每项：{\"time\":\"HH:mm\",\"description\":\"活动描述\",\"duration\":\"持续时长，可空\",\"icon\":\"一个emoji\"}"
+                "只输出JSON数组，每项：{\"time\":\"HH:mm\",\"description\":\"活动描述\",\"duration\":\"持续时长，可空\",\"icon\":\"一个emoji\"}。" +
+                "看电影、吃饭、购物这类活动可以随机附带小剧场字段 \"card\":{\"title\":\"票根或小票的标题\",\"lines\":[\"一行内容\",\"品名 x1|￥28.00\"]}，不需要每条都有。"
         )
         val s = raw.indexOf('[')
         val e = raw.lastIndexOf(']')
@@ -63,10 +64,19 @@ class LoversRunner(private val client: ChatClient) {
             val o = a?.optJSONObject(i) ?: return@mapNotNull null
             val time = o.optString("time").trim().padStart(5, '0')
             val text = o.optString("description").trim()
-            if (text.isEmpty()) null else Act(time, text, o.optString("duration").trim(), o.optString("icon").trim().ifBlank { "📱" })
+            if (text.isEmpty()) null else Act(time, text, o.optString("duration").trim(), o.optString("icon").trim().ifBlank { "📱" }, skit(o.optJSONObject("card")))
         }.sortedBy { it.time }
         if (list.isEmpty()) throw IOException("AI返回的格式不对")
         return list
+    }
+
+    /** 小剧场存成多行文字：第一行标题，后面是内容。 */
+    private fun skit(o: JSONObject?): String {
+        val title = o?.optString("title")?.trim().orEmpty()
+        val lines = o?.optJSONArray("lines")
+        if (title.isEmpty() || lines == null) return ""
+        return (listOf(title) + (0 until lines.length()).map { lines.optString(it).trim() }.filter { it.isNotEmpty() })
+            .joinToString("\n")
     }
 
     private suspend fun ask(cfg: ApiConfig, c: CharacterEntity, task: String): String {

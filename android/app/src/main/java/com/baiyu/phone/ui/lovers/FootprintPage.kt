@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -108,6 +109,7 @@ fun FootprintPage(c: CharacterEntity, store: LoversStore) {
                     Column(Modifier.weight(1f).padding(start = 12.dp, top = 8.dp, bottom = 18.dp)) {
                         Text(a.text, color = colors.onBackground)
                         if (a.duration.isNotBlank()) Text(a.duration, fontSize = 12.sp, color = colors.onSurfaceVariant)
+                        if (a.skit.isNotBlank()) SkitCard(a.skit)
                     }
                 }
             }
@@ -117,5 +119,27 @@ fun FootprintPage(c: CharacterEntity, store: LoversStore) {
     if (busy) AppleProgressDialog("正在生成…")
     message?.let {
         AppleDialog(title = it, onDismiss = { message = null }, actions = listOf(AppleAction("好", AppleAction.Style.Bold) { message = null }))
+    }
+}
+
+/** 小剧场卡片（电影票、小票等）：第一行是标题；带“|”的行左右分开。 */
+@Composable
+private fun SkitCard(skit: String) {
+    val colors = MaterialTheme.colorScheme
+    val lines = skit.split("\n")
+    Column(Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.surface)) {
+        Text(
+            lines.first(), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().background(LovePink).padding(horizontal = 12.dp, vertical = 8.dp),
+        )
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            lines.drop(1).forEach { line ->
+                val cut = line.lastIndexOf('|')
+                Row(Modifier.fillMaxWidth()) {
+                    Text(if (cut < 0) line else line.take(cut), color = colors.onSurface, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                    if (cut >= 0) Text(line.substring(cut + 1), color = colors.onSurface, fontSize = 14.sp, modifier = Modifier.padding(start = 12.dp))
+                }
+            }
+        }
     }
 }

@@ -16,8 +16,8 @@ data class Question(val id: String, val text: String, val answer: String, val ti
 /** 对方分享的歌曲、电影、书籍、游戏。kind 是 song / movie / book / game；歌曲的 summary 是歌手。 */
 data class Share(val id: String, val kind: String, val title: String, val summary: String, val thoughts: String, val time: Long)
 
-/** 每日足迹里的一条。time 是 HH:mm。 */
-data class Act(val time: String, val text: String, val duration: String, val icon: String)
+/** 每日足迹里的一条。time 是 HH:mm；skit 是小剧场卡片（第一行标题），空表示没有。 */
+data class Act(val time: String, val text: String, val duration: String, val icon: String, val skit: String = "")
 
 data class Comment(val id: String, val mine: Boolean, val text: String)
 
@@ -109,6 +109,7 @@ class LoversStore private constructor(ctx: Context) {
             s.days.forEach { (day, acts) ->
                 days.put(day, array(acts) {
                     JSONObject().put("time", it.time).put("text", it.text).put("duration", it.duration).put("icon", it.icon)
+                        .put("skit", it.skit)
                 })
             }
             root.put(
@@ -160,7 +161,7 @@ class LoversStore private constructor(ctx: Context) {
             o.optJSONObject("days")?.let { all ->
                 all.keys().forEach { day ->
                     days[day] = list(all.optJSONArray(day)) { x ->
-                        Act(x.optString("time"), x.optString("text"), x.optString("duration"), x.optString("icon"))
+                        Act(x.optString("time"), x.optString("text"), x.optString("duration"), x.optString("icon"), x.optString("skit"))
                     }
                 }
             }
