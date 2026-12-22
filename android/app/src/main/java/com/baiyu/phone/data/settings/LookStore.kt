@@ -37,7 +37,7 @@ class LookStore private constructor(ctx: Context) {
     fun export(refs: FileRefs, ids: Set<String>): JSONObject {
         val picks = JSONObject()
         state.value.picks.forEach { (k, v) ->
-            if (k.split(":").getOrNull(1) in ids) picks.put(k, refs.ref(v))
+            if (k == "weibo:user" || k.split(":").getOrNull(1) in ids) picks.put(k, refs.ref(v))
         }
         val frames = JSONArray()
         state.value.frames.forEach { frames.put(refs.ref(it)) }
