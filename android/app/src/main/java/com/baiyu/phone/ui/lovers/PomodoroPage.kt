@@ -1,6 +1,11 @@
 package com.baiyu.phone.ui.lovers
 
+import android.content.Context
+import android.media.MediaPlayer
+import android.net.Uri
 import android.os.SystemClock
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -35,8 +40,10 @@ import com.baiyu.phone.data.lovers.Focus
 import com.baiyu.phone.data.lovers.LoversStore
 import com.baiyu.phone.domain.lovers.LoversRunner
 import com.baiyu.phone.net.ChatClient
+import com.baiyu.phone.service.PomodoroAlarm
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
+import com.baiyu.phone.ui.components.AppleInputDialog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -45,21 +52,76 @@ import java.util.Date
 import java.util.Locale
 
 /** 正在进行的专注。放在页面外面，离开页面再回来还在计时。 */
-private class Running(val cid: String, val task: String, val minutes: Int, val countdown: Boolean, val every: Int) {
+private class Running(
+    private val app: Context,
+    val cid: String,
+    val task: String,
+    val minutes: Int,
+    val countdown: Boolean,
+    val every: Int
+) {
     val startedAt = System.currentTimeMillis()
     var paused by mutableStateOf(false)
         private set
     private var banked = 0L
     private var since = SystemClock.elapsedRealtime()
     val lines = mutableStateListOf<String>()
+    val breaks = mutableStateListOf<String>()
     var greeted = false
     var spoken = 0L
+    var music by mutableStateOf(false)
+        private set
+    private var player: MediaPlayer? = null
+    private var ready = false
+
+    init {
+        remind()
+    }
+
+    private fun remind() {
+        val left = minutes * 60_000L - seconds() * 1000
+        if (countdown && left > 0) PomodoroAlarm.schedule(app, left, task)
+    }
+
+    fun play(uri: Uri) {
+        stopMusic()
+        val p = MediaPlayer()
+        try {
+            p.setDataSource(app, uri)
+            p.isLooping = true
+            p.setVolume(0.5f, 0.5f)
+            p.setOnPreparedListener {
+                ready = true
+                if (!paused) it.start()
+            }
+            p.setOnErrorListener { _, _, _ -> stopMusic(); true }
+            p.prepareAsync()
+            player = p
+            PomodoroAlarm.onRing = { stopMusic() }
+            music = true
+        } catch (_: Exception) {
+            p.release()
+        }
+    }
+
+    fun cancelReminder() = PomodoroAlarm.cancel(app)
+
+    fun stopMusic() {
+        player?.release()
+        player = null
+        ready = false
+        music = false
+    }
 
     fun seconds(): Long = (banked + if (paused) 0L else SystemClock.elapsedRealtime() - since) / 1000
 
     fun toggle() {
         if (paused) since = SystemClock.elapsedRealtime() else banked += SystemClock.elapsedRealtime() - since
         paused = !paused
+        if (paused) PomodoroAlarm.cancel(app) else remind()
+        if (ready) {
+            if (paused) player?.pause() else player?.start()
+        }
     }
 }
 
@@ -72,7 +134,10 @@ private object Pomodoro {
         val total = r.minutes * 60L
         val done = !r.countdown || r.seconds() >= total
         val secs = if (r.countdown) minOf(r.seconds(), total) else r.seconds()
-        val record = Focus(newId(), r.task, r.startedAt, secs, done, r.lines.toList())
+        r.stopMusic()
+        // 到点结束的保留提醒，让它照常弹出
+        if (!done) r.cancelReminder()
+        val record = Focus(newId(), r.task, r.startedAt, secs, done, r.lines.toList(), r.breaks.toList())
         store.update(r.cid) { it.copy(focuses = listOf(record) + it.focuses) }
     }
 }
@@ -100,6 +165,13 @@ fun PomodoroPage(c: CharacterEntity, store: LoversStore) {
     var finished by remember { mutableStateOf(false) }
     var viewing by remember { mutableStateOf<Focus?>(null) }
     var deleting by remember { mutableStateOf<Focus?>(null) }
+    var choosingMusic by remember { mutableStateOf(false) }
+    var linking by remember { mutableStateOf(false) }
+    var said by remember { mutableStateOf("") }
+    var replying by remember { mutableStateOf(false) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        uri?.let { Pomodoro.running?.play(it) }
+    }
 
     val run = Pomodoro.running?.takeIf { it.cid == c.id }
 
@@ -113,6 +185,26 @@ fun PomodoroPage(c: CharacterEntity, store: LoversStore) {
                 throw e
             } catch (e: Exception) {
                 r.lines.add("没有回应：${e.message}")
+            }
+        }
+    }
+
+    fun chat(r: Running) {
+        val text = said.trim()
+        val cfg = app.apiSettings.config.value
+        if (text.isEmpty() || replying || !cfg.ready) return
+        said = ""
+        r.breaks.add("我：$text")
+        replying = true
+        scope.launch {
+            try {
+                r.breaks.add("${c.name}：" + runner.rest(cfg, c, r.task, r.breaks.toList()))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                r.breaks.add("没有回应：${e.message}")
+            } finally {
+                replying = false
             }
         }
     }
@@ -143,11 +235,14 @@ fun PomodoroPage(c: CharacterEntity, store: LoversStore) {
 
     if (run != null) {
         Column(
-            Modifier.fillMaxSize().background(colors.background).statusBarsPadding().navigationBarsPadding().padding(24.dp),
+            Modifier.fillMaxSize().background(colors.background).statusBarsPadding().navigationBarsPadding().imePadding().padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(run.task, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = colors.onBackground, textAlign = TextAlign.Center)
-            Box(Modifier.padding(top = 32.dp).size(260.dp), contentAlignment = Alignment.Center) {
+            val shownClock = clock(if (run.countdown) (run.minutes * 60L - seconds).coerceAtLeast(0) else seconds)
+            if (run.paused) {
+                Text(shownClock, fontSize = 40.sp, fontWeight = FontWeight.Light, color = colors.onBackground, modifier = Modifier.padding(top = 12.dp))
+            } else Box(Modifier.padding(top = 32.dp).size(260.dp), contentAlignment = Alignment.Center) {
                 val part = if (run.countdown) 1f - seconds / (run.minutes * 60f) else (seconds % 60) / 60f
                 val track = colors.surface
                 Canvas(Modifier.fillMaxSize()) {
@@ -156,19 +251,39 @@ fun PomodoroPage(c: CharacterEntity, store: LoversStore) {
                     drawArc(LovePink, -90f, 360f * part.coerceIn(0f, 1f), false, style = line)
                 }
                 Text(
-                    clock(if (run.countdown) (run.minutes * 60L - seconds).coerceAtLeast(0) else seconds),
+                    shownClock,
                     fontSize = 56.sp, fontWeight = FontWeight.Light, color = colors.onBackground
                 )
             }
             LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(vertical = 20.dp), reverseLayout = true, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(run.lines.toList().asReversed()) {
+                items((if (run.paused) run.breaks else run.lines).toList().asReversed()) {
                     Text(
                         it, color = colors.onSurface,
                         modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(colors.surface).padding(horizontal = 14.dp, vertical = 10.dp)
                     )
                 }
             }
+            if (run.paused) Row(
+                Modifier.fillMaxWidth().padding(bottom = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                BasicTextField(
+                    value = said, onValueChange = { said = it }, singleLine = true,
+                    textStyle = TextStyle(color = colors.onSurface, fontSize = 16.sp),
+                    cursorBrush = SolidColor(LovePink),
+                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).background(colors.surface).padding(horizontal = 16.dp, vertical = 11.dp),
+                    decorationBox = { field ->
+                        Box {
+                            if (said.isEmpty()) Text("休息聊天", color = colors.onSurfaceVariant, fontSize = 16.sp)
+                            field()
+                        }
+                    }
+                )
+                Pill(if (replying) "…" else "发送", true) { chat(run) }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Pill("♫", run.music) { choosingMusic = true }
                 Pill(if (run.paused) "继续" else "暂停", false) { run.toggle() }
                 Pill("结束", true) { stopping = true }
             }
@@ -210,7 +325,7 @@ fun PomodoroPage(c: CharacterEntity, store: LoversStore) {
                         if (task.isNotBlank()) {
                             Pomodoro.finish(store)
                             seconds = 0
-                            Pomodoro.running = Running(c.id, task.trim(), minutes, countdown, every)
+                            Pomodoro.running = Running(app, c.id, task.trim(), minutes, countdown, every)
                         }
                     }
                 }
@@ -231,6 +346,24 @@ fun PomodoroPage(c: CharacterEntity, store: LoversStore) {
         }
     }
 
+    if (choosingMusic) AppleDialog(
+        title = "背景音乐",
+        onDismiss = { choosingMusic = false },
+        actions = listOf(
+            AppleAction("从手机选择") { choosingMusic = false; picker.launch("audio/*") },
+            AppleAction("使用网络链接") { choosingMusic = false; linking = true },
+            AppleAction("关闭音乐", AppleAction.Style.Destructive) { choosingMusic = false; run?.stopMusic() },
+            AppleAction("取消", AppleAction.Style.Bold) { choosingMusic = false }
+        )
+    )
+    if (linking) AppleInputDialog(
+        title = "音乐链接", initial = "", confirmText = "播放",
+        onConfirm = { v ->
+            linking = false
+            if (v.trim().startsWith("http")) run?.play(Uri.parse(v.trim()))
+        },
+        onDismiss = { linking = false }
+    )
     if (stopping) AppleDialog(
         title = "结束本次专注？",
         onDismiss = { stopping = false },
@@ -247,7 +380,8 @@ fun PomodoroPage(c: CharacterEntity, store: LoversStore) {
     viewing?.let { f ->
         AppleDialog(
             title = f.task,
-            message = f.lines.joinToString("\n\n").ifBlank { "没有对话" },
+            message = (f.lines + if (f.breaks.isEmpty()) emptyList() else listOf("—— 休息聊天 ——") + f.breaks)
+                .joinToString("\n\n").ifBlank { "没有对话" },
             onDismiss = { viewing = null },
             actions = listOf(AppleAction("关闭", AppleAction.Style.Bold) { viewing = null })
         )

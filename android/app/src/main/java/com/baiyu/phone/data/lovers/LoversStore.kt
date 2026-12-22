@@ -26,8 +26,8 @@ data class Moment(val id: String, val mine: Boolean, val text: String, val time:
 /** 某一天的心情日记，我的和对方的放在一起。 */
 data class Diary(val mood: String, val text: String, val theirMood: String = "", val theirText: String = "")
 
-/** 一次番茄钟专注。lines 是对方中途说过的话。 */
-data class Focus(val id: String, val task: String, val time: Long, val seconds: Long, val done: Boolean, val lines: List<String> = emptyList())
+/** 一次番茄钟专注。lines 是对方中途说过的话，breaks 是休息时的聊天。 */
+data class Focus(val id: String, val task: String, val time: Long, val seconds: Long, val done: Boolean, val lines: List<String> = emptyList(), val breaks: List<String> = emptyList())
 
 /** 相册里的一张。path 空表示文字图；text 是描述。 */
 data class Photo(val id: String, val path: String, val text: String, val time: Long, val comments: List<Comment> = emptyList())
@@ -128,7 +128,7 @@ class LoversStore private constructor(ctx: Context) {
                     .put("diaries", diaries)
                     .put("focuses", array(s.focuses) { f ->
                         JSONObject().put("id", f.id).put("task", f.task).put("time", f.time)
-                            .put("seconds", f.seconds).put("done", f.done).put("lines", JSONArray(f.lines))
+                            .put("seconds", f.seconds).put("done", f.done).put("lines", JSONArray(f.lines)).put("breaks", JSONArray(f.breaks))
                     })
                     .put("photos", array(s.photos) { p ->
                         JSONObject().put("id", p.id).put("path", path(p.path)).put("text", p.text).put("time", p.time)
@@ -181,9 +181,11 @@ class LoversStore private constructor(ctx: Context) {
                 diaries,
                 list(o.optJSONArray("focuses")) { x ->
                     val lines = x.optJSONArray("lines")
+                    val breaks = x.optJSONArray("breaks")
                     Focus(
                         x.optString("id"), x.optString("task"), x.optLong("time"), x.optLong("seconds"), x.optBoolean("done"),
-                        if (lines == null) emptyList() else (0 until lines.length()).map { lines.optString(it) }
+                        if (lines == null) emptyList() else (0 until lines.length()).map { lines.optString(it) },
+                        if (breaks == null) emptyList() else (0 until breaks.length()).map { breaks.optString(it) }
                     )
                 },
                 list(o.optJSONArray("photos")) { x ->

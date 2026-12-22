@@ -26,6 +26,14 @@ class LoversRunner(private val client: ChatClient) {
     suspend fun focus(cfg: ApiConfig, c: CharacterEntity, task: String, scene: String): String =
         ask(cfg, c, "用户正在和你一起进行番茄钟专注，任务是“$task”，$scene。请你根据人设说一句简短的鼓励。只输出这句话。")
 
+    /** 番茄钟暂停休息时的闲聊。history 是这次休息已经说过的话。 */
+    suspend fun rest(cfg: ApiConfig, c: CharacterEntity, task: String, history: List<String>): String =
+        ask(
+            cfg, c,
+            "你正在陪用户番茄钟专注，任务是“$task”，现在是休息时间。可以聊刚才的任务、关心累不累、随便闲聊或撒娇。\n" +
+                "休息聊天记录：\n${history.takeLast(20).joinToString("\n")}\n请接着说一两句。只输出你要说的话。"
+        )
+
     /** 返回 (心情表情, 日记正文)。 */
     suspend fun diary(cfg: ApiConfig, c: CharacterEntity, day: String, mood: String, text: String): Pair<String, String> {
         val raw = ask(
