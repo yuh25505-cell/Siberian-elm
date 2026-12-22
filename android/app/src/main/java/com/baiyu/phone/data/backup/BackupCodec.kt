@@ -114,26 +114,30 @@ object BackupCodec {
     fun stickerCategory(o: JSONObject) =
         StickerCategoryEntity(o.getString("id"), o.optString("name"), o.optLong("createdAt"))
 
-    /** 表情消息的“补充内容”里存的是图片路径，要跟着一起带走；别的种类的补充内容原样保存。 */
+    /** 表情和照片消息的“补充内容”里存的是图片路径，要跟着一起带走；别的种类的补充内容原样保存。 */
     fun message(m: MessageEntity, refs: FileRefs) = JSONObject()
         .put("id", m.id).put("characterId", m.characterId).put("role", m.role)
         .put("content", m.content).put("status", m.status).put("createdAt", m.createdAt)
         .put("type", m.type)
-        .put("extra", if (m.type == MessageType.STICKER) refs.ref(m.extra) else m.extra)
+        .put("extra", if (hasFile(m.type, m.role, m.extra)) refs.ref(m.extra) else m.extra)
         .put("sender", m.sender)
+
+    private fun hasFile(type: String, role: String, extra: String) =
+        type == MessageType.STICKER || (type == MessageType.IMAGE && role == "user" && extra.isNotEmpty())
 
     fun message(o: JSONObject, file: (String) -> String): MessageEntity {
         val type = o.optString("type", MessageType.TEXT)
         val extra = o.optString("extra")
+        val role = o.optString("role")
         return MessageEntity(
             id = o.getString("id"),
             characterId = o.getString("characterId"),
-            role = o.optString("role"),
+            role = role,
             content = o.optString("content"),
             status = o.optString("status", "done"),
             createdAt = o.optLong("createdAt"),
             type = type,
-            extra = if (type == MessageType.STICKER) file(extra) else extra,
+            extra = if (hasFile(type, role, extra)) file(extra) else extra,
             sender = o.optString("sender")
         )
     }

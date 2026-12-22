@@ -1,5 +1,6 @@
 package com.baiyu.phone.net
 
+import com.baiyu.phone.common.ImageMark
 import com.baiyu.phone.data.settings.ApiConfig
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
@@ -11,6 +12,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
@@ -29,20 +31,51 @@ class ChatClient {
     /** turns 里每项是 角色(user/assistant) 对 文字。 */
     suspend fun complete(cfg: ApiConfig, system: String, turns: List<Pair<String, String>>): String {
         val gemini = cfg.isGemini
-        val request = if (gemini) geminiRequest(cfg, system, turns) else compatRequest(cfg, system, turns)
+        val prompt = ImageMark.strip(system)
+        // 只带最近几张图，免得每次请求越来越大
+        val recent = turns.flatMap { ImageMark.paths(it.second) }.takeLast(MAX_IMAGES).toSet()
+        val request = if (gemini) {
+            geminiRequest(cfg, prompt, turns, recent)
+        } else {
+            compatRequest(cfg, prompt, turns, recent)
+        }
         val raw = send(request)
         val text = if (gemini) readGemini(raw) else readCompat(raw)
         if (text.isBlank()) throw IOException("接口没有返回内容")
         return text
     }
 
-    private fun compatRequest(cfg: ApiConfig, system: String, turns: List<Pair<String, String>>): Request {
+    /** 这段话里要带上的图片，转成 base64；文件没了就跳过。 */
+    private fun images(text: String, recent: Set<String>): List<String> =
+        ImageMark.paths(text).filter { it in recent && File(it).isFile }
+            .map { android.util.Base64.encodeToString(File(it).readBytes(), android.util.Base64.NO_WRAP) }
+
+    private fun compatRequest(
+        cfg: ApiConfig,
+        system: String,
+        turns: List<Pair<String, String>>,
+        recent: Set<String>
+    ): Request {
         val messages = JSONArray()
         if (system.isNotBlank()) {
             messages.put(JSONObject().put("role", "system").put("content", system))
         }
         turns.forEach { (role, text) ->
-            messages.put(JSONObject().put("role", role).put("content", text))
+            val pictures = images(text, recent)
+            val clean = ImageMark.strip(text)
+            val content: Any = if (pictures.isEmpty()) {
+                clean
+            } else {
+                JSONArray().put(JSONObject().put("type", "text").put("text", clean)).also { parts ->
+                    pictures.forEach { data ->
+                        parts.put(
+                            JSONObject().put("type", "image_url")
+                                .put("image_url", JSONObject().put("url", "data:image/jpeg;base64,$data"))
+                        )
+                    }
+                }
+            }
+            messages.put(JSONObject().put("role", role).put("content", content))
         }
         val body = JSONObject()
             .put("model", cfg.model)
@@ -56,7 +89,12 @@ class ChatClient {
             .build()
     }
 
-    private fun geminiRequest(cfg: ApiConfig, system: String, turns: List<Pair<String, String>>): Request {
+    private fun geminiRequest(
+        cfg: ApiConfig,
+        system: String,
+        turns: List<Pair<String, String>>,
+        recent: Set<String>
+    ): Request {
         val merged = mutableListOf<Pair<String, String>>()
         for ((role, text) in turns) {
             val r = if (role == "assistant") "model" else "user"
@@ -68,10 +106,16 @@ class ChatClient {
         }
         val contents = JSONArray()
         merged.forEach { (role, text) ->
-            contents.put(
-                JSONObject().put("role", role)
-                    .put("parts", JSONArray().put(JSONObject().put("text", text)))
-            )
+            val parts = JSONArray().put(JSONObject().put("text", ImageMark.strip(text)))
+            images(text, recent).forEach { data ->
+                parts.put(
+                    JSONObject().put(
+                        "inline_data",
+                        JSONObject().put("mime_type", "image/jpeg").put("data", data)
+                    )
+                )
+            }
+            contents.put(JSONObject().put("role", role).put("parts", parts))
         }
         val body = JSONObject()
             .put("contents", contents)
@@ -131,5 +175,6 @@ class ChatClient {
 
     private companion object {
         val JSON = "application/json".toMediaType()
+        const val MAX_IMAGES = 3
     }
 }

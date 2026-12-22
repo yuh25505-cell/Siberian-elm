@@ -1,5 +1,6 @@
 package com.baiyu.phone.domain.reply
 
+import com.baiyu.phone.common.ImageMark
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.entity.MessageType
 
@@ -43,7 +44,11 @@ object HistoryFormatter {
                 ts + if (fromUser) "[用户发送了一个表情: ${m.content}]" else "[表情包：${m.content}]"
                 )
             MessageType.IMAGE -> m.role to (
-                ts + if (fromUser) "[你收到了一张用户描述的照片，内容是：'${m.content}']" else "[图片：${m.content}]"
+                ts + when {
+                    fromUser && m.extra.startsWith("/") -> "[用户发来一张照片]" + ImageMark.wrap(m.extra)
+                    fromUser -> "[你收到了一张用户描述的照片，内容是：'${m.content}']"
+                    else -> "[图片：${m.content}]"
+                }
                 )
             MessageType.NARRATIVE -> m.role to (ts + "[旁白：${m.content}]")
             MessageType.RECALLED -> "user" to recalledNotice(m)

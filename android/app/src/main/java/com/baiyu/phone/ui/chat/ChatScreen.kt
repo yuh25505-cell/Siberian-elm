@@ -1,6 +1,8 @@
 package com.baiyu.phone.ui.chat
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -88,6 +90,7 @@ fun ChatScreen(
     var attachMenu by remember { mutableStateOf(false) }
     var inviteMsg by remember { mutableStateOf<MessageEntity?>(null) }
     val loveSpaces by LoversStore.get(app).spaces.collectAsStateWithLifecycle()
+    var photoChoice by remember { mutableStateOf(false) }
     var photoInput by remember { mutableStateOf(false) }
     var voiceInput by remember { mutableStateOf(false) }
     var patInput by remember { mutableStateOf(false) }
@@ -117,6 +120,10 @@ fun ChatScreen(
     /** 群里被禁言时，所有“发言”类的操作都不执行，提示一句。 */
     val guard: (() -> Unit) -> Unit = { action ->
         if (userMuted) notice = "提示" to "你已被禁言，无法发言！" else action()
+    }
+
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) guard { vm.sendImage(uri) { notice = "提示" to "这张照片读不出来。" } }
     }
 
     /** 点红包：已领完/我领过/专属不是给我的，只看详情；否则先领，再提示领到多少，最后看详情。 */
@@ -308,7 +315,7 @@ fun ChatScreen(
 
     if (attachMenu) {
         AttachMenu(
-            onPhoto = { attachMenu = false; photoInput = true },
+            onPhoto = { attachMenu = false; photoChoice = true },
             onVoice = { attachMenu = false; voiceInput = true },
             onTransfer = { attachMenu = false; transferInput = true },
             onPat = { attachMenu = false; patInput = true },
@@ -321,6 +328,18 @@ fun ChatScreen(
                 attachMenu = false
                 if (!vm.apiReady()) needApi = true else app.calls.start(cid)
             }
+        )
+    }
+
+    if (photoChoice) {
+        AppleDialog(
+            title = "发照片",
+            onDismiss = { photoChoice = false },
+            actions = listOf(
+                AppleAction("从相册选") { photoChoice = false; photoPicker.launch("image/*") },
+                AppleAction("文字描述") { photoChoice = false; photoInput = true },
+                AppleAction("取消", AppleAction.Style.Bold) { photoChoice = false }
+            )
         )
     }
 

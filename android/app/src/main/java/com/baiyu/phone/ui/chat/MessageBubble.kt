@@ -185,9 +185,11 @@ private fun SideBubble(
     val isUser = m.role == "user"
     val colors = MaterialTheme.colorScheme
     val stickerImage = m.type == MessageType.STICKER && m.extra.isNotBlank()
+    val realPhoto = m.type == MessageType.IMAGE && isUser && m.extra.startsWith("/")
+    val pictureOnly = stickerImage || realPhoto
     val showSpeaker = speaker != null && !isUser
     val background = when {
-        stickerImage -> Color.Transparent
+        pictureOnly -> Color.Transparent
         isUser -> colors.primary
         else -> colors.surface
     }
@@ -236,8 +238,8 @@ private fun SideBubble(
                     .background(background)
                     .combinedClickable(onClick = onTap, onLongClick = onLongPress)
                     .padding(
-                        horizontal = if (stickerImage) 0.dp else 14.dp,
-                        vertical = if (stickerImage) 0.dp else 10.dp
+                        horizontal = if (pictureOnly) 0.dp else 14.dp,
+                        vertical = if (pictureOnly) 0.dp else 10.dp
                     )
             ) {
                 when (m.type) {
@@ -247,12 +249,16 @@ private fun SideBubble(
                         open = open,
                         color = textColor
                     )
-                    MessageType.IMAGE -> Revealable(
-                        title = "🖼  图片",
-                        detail = m.content,
-                        open = open,
-                        color = textColor
-                    )
+                    MessageType.IMAGE -> if (realPhoto) {
+                        StickerImage(m.extra, 200.dp, Modifier.clip(RoundedCornerShape(16.dp)))
+                    } else {
+                        Revealable(
+                            title = "🖼  图片",
+                            detail = m.content,
+                            open = open,
+                            color = textColor
+                        )
+                    }
                     MessageType.STICKER -> if (stickerImage) {
                         StickerImage(m.extra, 120.dp, Modifier.clip(RoundedCornerShape(12.dp)))
                     } else {

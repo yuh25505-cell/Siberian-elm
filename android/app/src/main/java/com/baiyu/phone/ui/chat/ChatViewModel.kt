@@ -1,8 +1,10 @@
 package com.baiyu.phone.ui.chat
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.paging.cachedIn
+import com.baiyu.phone.data.files.ChatImage
 import com.baiyu.phone.data.lovers.LoversStore
 import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.data.entity.CharacterEntity
@@ -18,6 +20,7 @@ import com.baiyu.phone.domain.reply.QuoteCodec
 import com.baiyu.phone.domain.reply.RedPacket
 import com.baiyu.phone.domain.reply.RedPacketCodec
 import com.baiyu.phone.service.ReplyService
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -25,6 +28,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class ChatViewModel(private val app: BaiyuApp, private val cid: String) : ViewModel() {
 
@@ -159,6 +163,14 @@ class ChatViewModel(private val app: BaiyuApp, private val cid: String) : ViewMo
     /** 发照片：和网页版一样，用文字描述照片内容。 */
     fun sendPhoto(description: String) {
         viewModelScope.launch { repo.addUserItem(cid, MessageType.IMAGE, description) }
+    }
+
+    /** 发相册里的真实照片；读不出来时调用 onFail。 */
+    fun sendImage(uri: Uri, onFail: () -> Unit) {
+        viewModelScope.launch {
+            val path = withContext(Dispatchers.IO) { ChatImage.save(app, uri) }
+            if (path == null) onFail() else repo.addUserItem(cid, MessageType.IMAGE, "照片", path)
+        }
     }
 
     fun sendVoice(text: String) {
