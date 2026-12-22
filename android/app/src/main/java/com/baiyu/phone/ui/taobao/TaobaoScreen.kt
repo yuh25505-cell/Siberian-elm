@@ -42,6 +42,7 @@ fun TaobaoScreen() {
     var paying by remember { mutableStateOf<Double?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var requesting by remember { mutableStateOf(false) }
+    var gifting by remember { mutableStateOf(false) }
 
     val detail = state.products.firstOrNull { it.id == detailId }
     val order = state.orders.firstOrNull { it.id == orderId }
@@ -98,7 +99,13 @@ fun TaobaoScreen() {
                             },
                         )
                         if (store.cartTotal() > 0) {
-                            OrangeButton("分享给Ta代付", Modifier.align(Alignment.TopEnd).padding(top = 7.dp, end = 16.dp)) { requesting = true }
+                            Row(
+                                Modifier.align(Alignment.TopEnd).padding(top = 7.dp, end = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                OrangeButton("为Ta购买", Modifier) { gifting = true }
+                                OrangeButton("分享给Ta代付", Modifier) { requesting = true }
+                            }
                         }
                     }
                     2 -> OrdersPage(state.orders) { orderId = it.id }
@@ -129,6 +136,7 @@ fun TaobaoScreen() {
     }
 
     if (requesting) PayRequestDialog { requesting = false }
+    if (gifting) BuyForDialog { gifting = false }
     actions?.let { p ->
         AppleDialog(
             title = p.name,
