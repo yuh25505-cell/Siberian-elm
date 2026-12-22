@@ -18,6 +18,7 @@ import com.baiyu.phone.data.settings.LookStore
 import com.baiyu.phone.data.settings.ThemeMode
 import com.baiyu.phone.data.settings.ThemeSettingsStore
 import com.baiyu.phone.data.settings.WalletStore
+import com.baiyu.phone.data.space.SpaceStore
 import com.baiyu.phone.data.studio.StudioStore
 import com.baiyu.phone.data.taobao.TaobaoStore
 import com.baiyu.phone.data.tukey.TukeyStore
@@ -149,6 +150,7 @@ class BackupImporter(
         KkStore.get(ctx).restore(settings?.optJSONObject("kk"))
         LudoBankStore.get(ctx).restore(settings?.optJSONObject("ludoBanks"))
         LookStore.get(ctx).restore(settings?.optJSONObject("looks"), file)
+        SpaceStore.get(ctx).restore(settings?.optJSONObject("space"), file)
     }
 
     private suspend fun readMessages(src: File, file: (String) -> String) {

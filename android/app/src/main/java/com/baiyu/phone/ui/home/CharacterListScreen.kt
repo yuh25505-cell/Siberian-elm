@@ -4,6 +4,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -32,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -44,6 +46,7 @@ import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.Avatar
 import com.baiyu.phone.ui.components.ScreenTopBar
+import com.baiyu.phone.ui.space.SpaceDialog
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -63,6 +66,7 @@ fun CharacterListScreen(
     var menuFor by remember { mutableStateOf<CharacterEntity?>(null) }
     var deleting by remember { mutableStateOf<CharacterEntity?>(null) }
     var importFailed by remember { mutableStateOf(false) }
+    var showSpace by remember { mutableStateOf(false) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -173,7 +177,28 @@ fun CharacterListScreen(
                 }
             }
         }
-        Column(Modifier.navigationBarsPadding()) {}
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Row(Modifier.fillMaxWidth().navigationBarsPadding()) {
+            Text(
+                "消息",
+                color = MaterialTheme.colorScheme.primary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f).padding(vertical = 14.dp)
+            )
+            Text(
+                "动态",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 15.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f).clickable { showSpace = true }.padding(vertical = 14.dp)
+            )
+        }
+    }
+
+    if (showSpace) {
+        SpaceDialog { showSpace = false }
     }
 
     if (creating) {
