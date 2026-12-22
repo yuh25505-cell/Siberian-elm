@@ -43,6 +43,7 @@ class ReplyRunner(
     suspend fun run(cid: String, cfg: ApiConfig): String? {
         val character = db.characterDao().get(cid) ?: return null
         if (character.isGroup) return runGroup(character, cfg)
+        if (!ChatExtras.isFriend(cid)) return null
         val bookIds = character.linkedWorldBookIds.split(',').filter { it.isNotBlank() }
         val books = if (bookIds.isEmpty()) emptyList() else db.worldBookDao().getByIds(bookIds)
         val summaries = db.messageDao().summaryList(cid).map { it.content }

@@ -7,6 +7,8 @@ import com.baiyu.phone.data.forum.ForumStore
 import com.baiyu.phone.data.kk.KkStore
 import com.baiyu.phone.data.lovers.LoversStore
 import com.baiyu.phone.data.memory.MemoryStore
+import com.baiyu.phone.data.settings.Relation
+import com.baiyu.phone.data.settings.RelationStore
 import com.baiyu.phone.data.space.SpaceStore
 import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.data.taobao.TaobaoStore
@@ -35,6 +37,8 @@ object ChatExtras {
     fun init(ctx: Context) {
         app = ctx.applicationContext
     }
+
+    fun isFriend(cid: String): Boolean = app?.let { RelationStore.get(it).isFriend(cid) } ?: true
 
     fun prompt(cid: String, name: String): String {
         val ctx = app ?: return ""
@@ -105,6 +109,8 @@ object ChatExtras {
             append("\n- **更新状态**: `{\"type\": \"update_status\", \"status_text\": \"正在做的事\"}`\n")
             append(SpaceActions.prompt(SpaceStore.get(ctx).value.value, cid, name))
 
+            append("\n- **最终手段**: 仅当对话让你感到严重不适、被冒犯或关系破裂时，才可使用 `{\"type\": \"block_user\"}` 拉黑用户。这是一个严肃操作。\n")
+
             append("\n**回忆与约定指令** (只在合适的时候用，放进 chatResponse 数组)\n")
             append("- **记录回忆**: `{\"type\": \"create_memory\", \"description\": \"用你的话记录下这个特殊瞬间。\"}`\n")
             append("- **创建约定/倒计时**: `{\"type\": \"create_countdown\", \"title\": \"约定的标题\", \"date\": \"YYYY-MM-DDTHH:mm:ss\"}`\n")
@@ -147,6 +153,10 @@ object ChatExtras {
         count += comment(ctx, items) { name }
         count += WeiboChatActions.apply((ctx as BaiyuApp).weibo, cid, name, avatar, items)
         count += pay(ctx, cid, items)
+        if (items.any { it.optString("type") == "block_user" }) {
+            RelationStore.get(ctx).set(cid, Relation.BLOCKED_BY_AI)
+            count++
+        }
         val answer = items.firstOrNull { it.optString("type") == "lovers_space_response" }
         return Noted(
             count,

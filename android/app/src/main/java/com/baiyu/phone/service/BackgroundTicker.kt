@@ -9,7 +9,10 @@ import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.entity.MessageStatus
 import com.baiyu.phone.data.entity.MessageType
 import com.baiyu.phone.data.settings.BackgroundStore
+import com.baiyu.phone.data.settings.Relation
+import com.baiyu.phone.data.settings.RelationStore
 import com.baiyu.phone.domain.ChatExtras
+import com.baiyu.phone.domain.RelationFlow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -39,7 +42,14 @@ class BackgroundTicker(private val app: BaiyuApp) : Application.ActivityLifecycl
         val config = store.config.value
         if (!config.enabled || visible <= 0 || !app.apiSettings.config.value.ready) return
         val dao = app.db.messageDao()
+        val relations = RelationStore.get(app)
         app.db.characterDao().list().filter { !it.isGroup }.forEach { c ->
+            val relation = relations.of(c.id)
+            if (relation.status == Relation.BLOCKED_BY_USER) {
+                val wait = (relations.value.value.cooldownHours * 3_600_000).toLong()
+                if (System.currentTimeMillis() - relation.since > wait) RelationFlow.aiApply(app, c.id)
+            }
+            if (relation.status != Relation.FRIEND) return@forEach
             val chance = when (config.levels[c.id]) {
                 "low" -> 0.3
                 "medium" -> 0.5
