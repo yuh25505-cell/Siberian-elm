@@ -50,6 +50,7 @@ private suspend fun sharePost(app: BaiyuApp, chat: CharacterEntity, post: ForumP
         "{$name\"type\": \"forum_comment\", \"postId\": \"${post.id}\", \"commentText\": \"评论内容\"}]\n" +
         "--- 帖子开始 ---\n标题: ${post.title}\n作者: ${post.author}\n内容: ${post.content}\n--- 帖子结束 ---"
     val card = JSONObject().put("head", "【小组帖子】${post.title}").put("content", short).put("foot", "来自小组的分享")
+        .put("postId", post.id)
     send(app, chat, "[转载的帖子]\n《${post.title}》\n作者: ${post.author}\n$short", card, hint)
 }
 
@@ -64,6 +65,7 @@ private suspend fun shareSeries(app: BaiyuApp, chat: CharacterEntity, series: Fo
     val card = JSONObject().put("book", true).put("head", series.title)
         .put("meta", "${series.pairing} · $status · 共${chapters.size}章")
         .put("content", summary).put("foot", "最新：第${latest.index}章 $title")
+        .put("postId", latest.postId)
     val hint = "[系统指令] 请阅读用户分享的连载信息，并基于摘要与最新章节给出你的看法/建议。连载状态：$status。\n" +
         "最新章节全文：\n${latest.content}"
     send(app, chat, content, card, hint)

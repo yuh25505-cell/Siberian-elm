@@ -102,7 +102,7 @@ fun MessageBubble(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
                 ) {
-                    KkShareCard(m, tap, onLongPress)
+                    KkShareCard(m, tap, onLongPress, openable = !selecting)
                     Spacer(Modifier.width(8.dp))
                     BubbleAvatar(m, speaker, myName)
                 }
