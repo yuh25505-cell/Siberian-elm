@@ -5,6 +5,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import com.baiyu.phone.data.AppDatabase
 import com.baiyu.phone.data.date.DateStore
+import com.baiyu.phone.data.kk.KkStore
 import com.baiyu.phone.data.forum.ForumStore
 import com.baiyu.phone.data.game.LudoBankStore
 import com.baiyu.phone.data.settings.ApiSettingsStore
@@ -85,6 +86,7 @@ class BackupExporter(
             .put("studio", StudioStore.get(ctx).export())
             .put("taobao", TaobaoStore.get(ctx).export())
             .put("date", DateStore.get(ctx).export())
+            .put("kk", KkStore.get(ctx).export())
             .put("ludoBanks", LudoBankStore.get(ctx).export())
         return JSONObject()
             .put("app", BackupFormat.APP)
