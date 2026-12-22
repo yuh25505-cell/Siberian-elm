@@ -1,19 +1,13 @@
 package com.baiyu.phone.ui.phone
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -99,16 +93,10 @@ fun PhoneScreen(vm: KkViewModel) {
     val openChat = chat?.let { data.optJSONArray("chats")?.optJSONObject(it) }
     Column(Modifier.fillMaxSize()) {
         if (s == null) {
-            Text("${c.name}的手机", color = ink, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(24.dp))
-            LazyVerticalGrid(GridCells.Fixed(3), contentPadding = PaddingValues(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                items(PhoneSection.entries.toList()) { a ->
-                    Column(Modifier.clickable { section = a }, horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.size(66.dp).clip(RoundedCornerShape(17.dp)).background(Color(a.color)), contentAlignment = Alignment.Center) {
-                            Text(a.icon, fontSize = 30.sp)
-                        }
-                        Text(a.title, color = ink, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
-                    }
-                }
+            PhoneHome(c.name, data, onOpen = { section = it }) { app_, image ->
+                val next = JSONObject(latest().toString())
+                val icons = next.optJSONObject("icons") ?: JSONObject()
+                vm.store.putMonitor(key, next.put("icons", icons.put(app_, image)))
             }
         } else {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
