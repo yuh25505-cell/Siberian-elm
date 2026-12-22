@@ -18,8 +18,13 @@ fun AttachMenu(
     onInvite: (() -> Unit)? = null
 ) {
     var tarot by remember { mutableStateOf(false) }
+    var search by remember { mutableStateOf(false) }
     if (tarot) {
         TarotDialog(onClose = onDismiss)
+        return
+    }
+    if (search) {
+        ChatSearchDialog(onClose = onDismiss)
         return
     }
     val actions = buildList {
@@ -34,6 +39,7 @@ fun AttachMenu(
             if (onInvite != null) add(AppleAction("情侣空间邀请", onClick = onInvite))
         }
         add(AppleAction("塔罗占卜") { tarot = true })
+        add(AppleAction("查找聊天记录") { search = true })
         add(AppleAction(if (isGroup) "群视频通话" else "视频通话", onClick = onCall))
         add(AppleAction("取消", AppleAction.Style.Bold, onDismiss))
     }
