@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -43,6 +44,17 @@ fun GameHallScreen() {
     var pending by remember { mutableStateOf<String?>(null) }
 
     when {
+        ludo.screen == "banks" -> LudoBankScreen { ludo.screen = "setup" }
+        ludo.screen == "setup" -> Box {
+            LudoScreen(ludo)
+            Text(
+                "题库",
+                color = Color(0xFFFF375F),
+                fontSize = 17.sp,
+                modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding()
+                    .clickable { ludo.screen = "banks" }.padding(16.dp),
+            )
+        }
         ludo.screen == "play" && ludo.winner != null && !ludo.busy -> LudoSummary(ludo)
         ludo.screen != "hall" -> LudoScreen(ludo)
         spy.screen != "hall" -> UndercoverScreen(spy)
