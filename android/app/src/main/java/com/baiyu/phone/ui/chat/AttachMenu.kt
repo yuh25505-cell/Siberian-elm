@@ -14,7 +14,8 @@ fun AttachMenu(
     isGroup: Boolean = false,
     onRedPacket: () -> Unit = {},
     onPoll: () -> Unit = {},
-    onCall: () -> Unit = {}
+    onCall: () -> Unit = {},
+    onInvite: (() -> Unit)? = null
 ) {
     val actions = buildList {
         add(AppleAction("照片", onClick = onPhoto))
@@ -25,6 +26,7 @@ fun AttachMenu(
         } else {
             add(AppleAction("转账", onClick = onTransfer))
             add(AppleAction("拍一拍", onClick = onPat))
+            if (onInvite != null) add(AppleAction("情侣空间邀请", onClick = onInvite))
         }
         add(AppleAction(if (isGroup) "群视频通话" else "视频通话", onClick = onCall))
         add(AppleAction("取消", AppleAction.Style.Bold, onDismiss))

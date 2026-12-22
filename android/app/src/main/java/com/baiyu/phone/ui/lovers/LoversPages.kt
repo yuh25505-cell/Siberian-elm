@@ -60,7 +60,7 @@ fun LoveTabs(selected: Int, onPick: (Int) -> Unit) {
         Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth()
             .clip(RoundedCornerShape(10.dp)).background(colors.onBackground.copy(alpha = 0.08f)).padding(2.dp)
     ) {
-        listOf("说说", "情书", "问答", "心情").forEachIndexed { i, name ->
+        listOf("说说", "情书", "问答", "心情", "分享").forEachIndexed { i, name ->
             Box(
                 Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
                     .background(if (selected == i) colors.surface else Color.Transparent)
@@ -100,7 +100,12 @@ fun LetterList(letters: List<Letter>, name: String, onOpen: (Letter) -> Unit) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun QuestionList(questions: List<Question>, onAsk: (Question) -> Unit, onDelete: (Question) -> Unit) {
+fun QuestionList(
+    questions: List<Question>,
+    onAsk: (Question) -> Unit,
+    onDelete: (Question) -> Unit,
+    onAnswer: (Question) -> Unit
+) {
     val colors = MaterialTheme.colorScheme
     if (questions.isEmpty()) {
         Box(Modifier.fillMaxWidth().padding(top = 60.dp), contentAlignment = Alignment.Center) {
@@ -115,10 +120,16 @@ fun QuestionList(questions: List<Question>, onAsk: (Question) -> Unit, onDelete:
                 Modifier.fillMaxWidth().combinedClickable(onClick = {}, onLongClick = { onDelete(q) }),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Bubble(q.text, LovePink, Color.White, Modifier.align(Alignment.End))
+                if (q.mine) Bubble(q.text, LovePink, Color.White, Modifier.align(Alignment.End))
+                else Bubble(q.text, colors.surface, colors.onSurface, Modifier.align(Alignment.Start))
                 if (q.answer.isBlank()) {
-                    Text("请TA回答", color = LovePink, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { onAsk(q) }.padding(6.dp))
-                } else Bubble(q.answer, colors.surface, colors.onSurface, Modifier.align(Alignment.Start))
+                    Text(
+                        if (q.mine) "请TA回答" else "回答", color = LovePink, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.align(if (q.mine) Alignment.Start else Alignment.End)
+                            .clickable { if (q.mine) onAsk(q) else onAnswer(q) }.padding(6.dp)
+                    )
+                } else if (q.mine) Bubble(q.answer, colors.surface, colors.onSurface, Modifier.align(Alignment.Start))
+                else Bubble(q.answer, LovePink, Color.White, Modifier.align(Alignment.End))
             }
         }
     }

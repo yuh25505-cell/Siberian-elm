@@ -176,6 +176,8 @@ object ReplyParser {
                 MessageType.PAT,
                 "$name 拍了拍我" + item.optString("suffix").trim().let { if (it.isEmpty()) "" else " $it" }
             )
+            "lovers_space_invitation" ->
+                if (group) null else Bubble(MessageType.LOVERS_INVITE, "$name 向你发出了一个情侣空间邀请", "pending")
             "red_packet" -> if (group) toRedPacket(item, name) else null
             "poll" -> if (group) toPoll(item, name) else null
             "transfer" -> {

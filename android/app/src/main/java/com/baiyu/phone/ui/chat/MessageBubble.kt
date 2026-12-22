@@ -67,7 +67,8 @@ fun MessageBubble(
     onPacketTap: () -> Unit = {},
     onPollVote: (String) -> Unit = {},
     onPollFooter: () -> Unit = {},
-    onAvatarTap: () -> Unit = {}
+    onAvatarTap: () -> Unit = {},
+    onInviteTap: () -> Unit = {}
 ) {
     if (m.type == MessageType.INNER_VOICE || m.type == MessageType.SUMMARY || m.type == MessageType.HINT) return
     var open by remember { mutableStateOf(false) }
@@ -95,6 +96,7 @@ fun MessageBubble(
             when (m.type) {
                 MessageType.RECALLED, MessageType.PAT, MessageType.NARRATIVE, MessageType.SYSTEM ->
                     CenterNotice(m.content, tap, onLongPress)
+                MessageType.LOVERS_INVITE -> InviteCard(m, { if (selecting) onTap() else onInviteTap() }, onLongPress)
                 MessageType.OFFLINE -> OfflineCard(m.content, tap, onLongPress)
                 MessageType.TRANSFER -> TransferCard(
                     m = m,

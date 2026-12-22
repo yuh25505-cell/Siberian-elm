@@ -48,7 +48,7 @@ private fun model(path: String): Any = if (path.startsWith("/")) File(path) else
 
 /** 情侣空间顶部：背景图、天数、番茄钟/相册/背景入口。 */
 @Composable
-fun LoveHeader(c: CharacterEntity, store: LoversStore, onDate: () -> Unit, onFocus: () -> Unit, onAlbum: () -> Unit) {
+fun LoveHeader(c: CharacterEntity, store: LoversStore, onDate: () -> Unit, onFocus: () -> Unit, onAlbum: () -> Unit, onDays: () -> Unit) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val spaces by store.spaces.collectAsStateWithLifecycle()
     val space = spaces[c.id] ?: return
@@ -80,9 +80,10 @@ fun LoveHeader(c: CharacterEntity, store: LoversStore, onDate: () -> Unit, onFoc
                 color = colors.onBackground,
                 modifier = Modifier.clickable { onDate() }.padding(top = 10.dp)
             )
-            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Capsule("🍅 番茄钟", onFocus)
                 Capsule("📷 相册", onAlbum)
+                Capsule("👣 足迹", onDays)
                 Capsule("🖼 背景") { choosing = true }
             }
         }
@@ -113,7 +114,7 @@ private fun Capsule(text: String, onClick: () -> Unit) {
     Text(
         text, color = LovePink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
         modifier = Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surface)
-            .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 7.dp)
+            .clickable(onClick = onClick).padding(horizontal = 11.dp, vertical = 7.dp)
     )
 }
 

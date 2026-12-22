@@ -11,6 +11,7 @@ object BubblePreview {
         MessageType.TRANSFER -> "[转账]"
         MessageType.RED_PACKET -> "[红包]"
         MessageType.POLL -> "[投票]"
+        MessageType.LOVERS_INVITE -> "[情侣空间邀请]"
         else -> content
     }
 
