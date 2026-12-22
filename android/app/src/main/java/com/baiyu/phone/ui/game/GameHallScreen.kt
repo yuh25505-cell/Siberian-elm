@@ -41,9 +41,14 @@ fun GameHallScreen() {
     val guess: GuessViewModel = viewModel()
     val spy: UndercoverViewModel = viewModel()
     val ludo: LudoViewModel = viewModel()
+    val wolf: WerewolfViewModel = viewModel()
     var pending by remember { mutableStateOf<String?>(null) }
 
     when {
+        wolf.screen == "setup" -> WerewolfSetup(wolf)
+        wolf.screen == "play" && wolf.summary != null -> WerewolfResult(wolf)
+        wolf.screen == "play" -> WerewolfPlay(wolf)
+        wolf.screen == "record" -> WerewolfRecord(wolf)
         ludo.screen == "banks" -> LudoBankScreen { ludo.screen = "setup" }
         ludo.screen == "setup" -> Box {
             LudoScreen(ludo)
@@ -81,6 +86,7 @@ fun GameHallScreen() {
                             .background(Brush.linearGradient(listOf(g.color, g.color.copy(alpha = 0.7f))))
                             .clickable {
                                 when (g.name) {
+                                    "狼人杀" -> wolf.screen = "setup"
                                     "海龟汤" -> vm.screen = "setup"
                                     "你说我猜" -> guess.screen = "setup"
                                     "谁是卧底" -> spy.screen = "setup"
@@ -108,6 +114,10 @@ fun GameHallScreen() {
         )
     }
     if (vm.screen == "setup" && vm.busy) AppleProgressDialog("正在准备海龟汤…")
+    if (wolf.screen == "play" && wolf.winner != null && wolf.summary == null) AppleProgressDialog("正在生成本局摘要…")
+    wolf.message?.let {
+        AppleDialog(title = it, actions = listOf(AppleAction("好", AppleAction.Style.Bold) { wolf.message = null }), onDismiss = { wolf.message = null })
+    }
     vm.message?.let {
         AppleDialog(title = it, actions = listOf(AppleAction("好", AppleAction.Style.Bold) { vm.message = null }), onDismiss = { vm.message = null })
     }
