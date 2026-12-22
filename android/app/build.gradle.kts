@@ -16,7 +16,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = buildNumber
-        versionName = "1.91.$buildNumber"
+        versionName = "1.92.$buildNumber"
     }
 
     signingConfigs {
@@ -64,12 +64,31 @@ abstract class CopyFramesTask : DefaultTask() {
     }
 }
 
+/** 打包时从网页版里摘出塔罗牌组带进安装包。删网页版之前要先把它挪进 assets。 */
+abstract class CopyTarotTask : DefaultTask() {
+    @get:InputFile
+    abstract val source: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun run() {
+        val deck = source.get().asFile.readText().substringAfter("const TAROT_DECK").substringBefore("];")
+        outputDir.get().file("tarot.js").asFile.writeText(deck)
+    }
+}
+
 androidComponents {
     onVariants { variant ->
         val copy = tasks.register<CopyFramesTask>("copy${variant.name}Frames") {
             source.set(rootProject.layout.projectDirectory.file("../avatar-frames.js"))
         }
         variant.sources.assets?.addGeneratedSourceDirectory(copy, CopyFramesTask::outputDir)
+        val tarot = tasks.register<CopyTarotTask>("copy${variant.name}Tarot") {
+            source.set(rootProject.layout.projectDirectory.file("../index.html"))
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(tarot, CopyTarotTask::outputDir)
     }
 }
 

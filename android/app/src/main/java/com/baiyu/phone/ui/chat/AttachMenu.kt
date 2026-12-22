@@ -1,6 +1,6 @@
 package com.baiyu.phone.ui.chat
 
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
 
@@ -17,6 +17,11 @@ fun AttachMenu(
     onCall: () -> Unit = {},
     onInvite: (() -> Unit)? = null
 ) {
+    var tarot by remember { mutableStateOf(false) }
+    if (tarot) {
+        TarotDialog(onClose = onDismiss)
+        return
+    }
     val actions = buildList {
         add(AppleAction("照片", onClick = onPhoto))
         add(AppleAction("语音", onClick = onVoice))
@@ -28,6 +33,7 @@ fun AttachMenu(
             add(AppleAction("拍一拍", onClick = onPat))
             if (onInvite != null) add(AppleAction("情侣空间邀请", onClick = onInvite))
         }
+        add(AppleAction("塔罗占卜") { tarot = true })
         add(AppleAction(if (isGroup) "群视频通话" else "视频通话", onClick = onCall))
         add(AppleAction("取消", AppleAction.Style.Bold, onDismiss))
     }
