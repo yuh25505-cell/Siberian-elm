@@ -29,6 +29,7 @@ import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.common.newId
+import com.baiyu.phone.data.space.ME
 import com.baiyu.phone.data.space.PostType
 import com.baiyu.phone.data.space.SpacePost
 import com.baiyu.phone.data.space.SpaceStore
@@ -55,14 +56,19 @@ fun SpaceComposer(target: Compose, onClose: () -> Unit) {
     var textImage by remember { mutableStateOf(old?.type == PostType.TEXT_IMAGE) }
     var commentsOn by remember { mutableStateOf(old?.commentsOn ?: true) }
     var askUrl by remember { mutableStateOf(false) }
+    val groups = remember { SpaceStore.get(app).value.value.groups }
+    val mine = old == null || old.author == ME
+    var onlyGroups by remember { mutableStateOf(old?.visibleTo?.isNotEmpty() == true) }
+    var chosen by remember { mutableStateOf(old?.visibleTo.orEmpty()) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         uri?.let { app.avatars.saveFromUri(it) }?.let { image = it }
     }
-    val ready = when {
+    val filled = when {
         target.shuoshuo -> text.isNotBlank()
         textImage -> desc.isNotBlank()
         else -> image.isNotBlank() && desc.isNotBlank()
     }
+    val ready = filled && (!onlyGroups || chosen.isNotEmpty())
 
     fun publish() {
         val type = when {
@@ -76,7 +82,8 @@ fun SpaceComposer(target: Compose, onClose: () -> Unit) {
             text = text.trim(),
             image = if (type == PostType.IMAGE) image else "",
             desc = if (type == PostType.SHUOSHUO) "" else desc.trim(),
-            commentsOn = commentsOn
+            commentsOn = commentsOn,
+            visibleTo = if (onlyGroups) chosen else emptyList()
         )
         SpaceStore.get(app).update { s ->
             s.copy(posts = if (old == null) listOf(post) + s.posts else s.posts.map { if (it.id == post.id) post else it })
@@ -122,6 +129,23 @@ fun SpaceComposer(target: Compose, onClose: () -> Unit) {
                         }
                         GroupedList {
                             FieldBlock(if (textImage) "文字图内容" else "图片描述", desc, minLines = 3) { desc = it }
+                        }
+                    }
+                    if (mine && (groups.isNotEmpty() || onlyGroups)) {
+                        GroupedList {
+                            GroupedRow("所有人可见", !onlyGroups) { onlyGroups = false }
+                            RowDivider()
+                            GroupedRow("仅分组可见", onlyGroups) { onlyGroups = true }
+                        }
+                        if (onlyGroups) {
+                            GroupedList {
+                                groups.forEachIndexed { i, g ->
+                                    if (i > 0) RowDivider()
+                                    GroupedRow(g.name, g.id in chosen) {
+                                        chosen = if (g.id in chosen) chosen - g.id else chosen + g.id
+                                    }
+                                }
+                            }
                         }
                     }
                     GroupedList {

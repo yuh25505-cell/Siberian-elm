@@ -14,7 +14,7 @@ object PostType {
 
 data class SpaceComment(val id: String, val name: String, val text: String, val replyTo: String = "")
 
-/** author："user" 或角色编号。text：公开文字。image：图片；desc：图片描述或文字图内容。 */
+/** author："user" 或角色编号。text：公开文字。image：图片；desc：图片描述或文字图内容。visibleTo：只给这些分组看，空就是所有人。 */
 data class SpacePost(
     val id: String,
     val author: String,
@@ -25,10 +25,14 @@ data class SpacePost(
     val at: Long,
     val commentsOn: Boolean = true,
     val likes: List<String> = emptyList(),
-    val comments: List<SpaceComment> = emptyList()
+    val comments: List<SpaceComment> = emptyList(),
+    val visibleTo: List<String> = emptyList()
 )
 
 data class Album(val id: String, val name: String, val photos: List<String> = emptyList())
+
+/** 好友分组。members 是角色编号，一个角色只在一个分组里。 */
+data class FriendGroup(val id: String, val name: String, val members: List<String> = emptyList())
 
 data class Space(
     val nickname: String = "",
@@ -36,8 +40,19 @@ data class Space(
     val cover: String = "",
     val posts: List<SpacePost> = emptyList(),
     val albums: List<Album> = emptyList(),
-    val unread: Boolean = false
+    val unread: Int = 0,
+    val groups: List<FriendGroup> = emptyList()
 ) {
+    /** 这个角色能不能看到这条动态（照网页版）。 */
+    fun canSee(p: SpacePost, cid: String): Boolean {
+        if (p.author == cid) return true
+        if (p.author == ME) {
+            return p.visibleTo.isEmpty() || groups.any { it.id in p.visibleTo && cid in it.members }
+        }
+        val own = groups.firstOrNull { p.author in it.members } ?: return true
+        return cid in own.members
+    }
+
     /** 用到的本地图片文件。 */
     fun files(): Set<String> =
         (listOf(avatar, cover) + posts.map { it.image } + albums.flatMap { it.photos })
@@ -56,15 +71,19 @@ object SpaceJson {
             posts.put(
                 JSONObject().put("id", p.id).put("author", p.author).put("type", p.type).put("text", p.text)
                     .put("image", ref(p.image)).put("desc", p.desc).put("at", p.at).put("commentsOn", p.commentsOn)
-                    .put("likes", JSONArray(p.likes)).put("comments", comments)
+                    .put("likes", JSONArray(p.likes)).put("comments", comments).put("visibleTo", JSONArray(p.visibleTo))
             )
         }
         val albums = JSONArray()
         s.albums.forEach { a ->
             albums.put(JSONObject().put("id", a.id).put("name", a.name).put("photos", JSONArray(a.photos.map(ref))))
         }
+        val groups = JSONArray()
+        s.groups.forEach {
+            groups.put(JSONObject().put("id", it.id).put("name", it.name).put("members", JSONArray(it.members)))
+        }
         return JSONObject().put("nickname", s.nickname).put("avatar", ref(s.avatar)).put("cover", ref(s.cover))
-            .put("posts", posts).put("albums", albums).put("unread", s.unread)
+            .put("posts", posts).put("albums", albums).put("unread", s.unread).put("groups", groups)
     }
 
     fun read(o: JSONObject?, file: (String) -> String): Space {
@@ -86,16 +105,20 @@ object SpaceJson {
                     likes = strings(p.optJSONArray("likes")),
                     comments = objects(p.optJSONArray("comments")).map {
                         SpaceComment(it.optString("id"), it.optString("name"), it.optString("text"), it.optString("replyTo"))
-                    }
+                    },
+                    visibleTo = strings(p.optJSONArray("visibleTo"))
                 )
             },
-            unread = o.optBoolean("unread"),
+            unread = o.optInt("unread"),
             albums = objects(o.optJSONArray("albums")).map { a ->
                 Album(
                     a.optString("id"),
                     a.optString("name"),
                     strings(a.optJSONArray("photos")).map(file).filter { it.isNotBlank() }
                 )
+            },
+            groups = objects(o.optJSONArray("groups")).map {
+                FriendGroup(it.optString("id"), it.optString("name"), strings(it.optJSONArray("members")))
             }
         )
     }

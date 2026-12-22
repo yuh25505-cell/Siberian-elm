@@ -17,7 +17,7 @@ object SpaceActions {
         append("- 发文字图: {\"type\": \"qzone_post\", \"postType\": \"text_image\", \"publicText\": \"公开文字\", \"hiddenContent\": \"图片描述\"}\n")
         append("- 评论或回复: {\"type\": \"qzone_comment\", \"postId\": \"动态编号\", \"commentText\": \"内容\", \"replyTo\": \"回复谁，可不填\"}\n")
         append("- 点赞: {\"type\": \"qzone_like\", \"postId\": \"动态编号\"}\n")
-        val recent = space.posts.sortedByDescending { it.at }.take(5)
+        val recent = space.posts.filter { space.canSee(it, cid) }.sortedByDescending { it.at }.take(5)
         if (recent.isNotEmpty()) append("最近的动态（用户发的、你还没互动过的，优先评论）：\n")
         recent.forEach { p ->
             val who = when (p.author) {
@@ -37,7 +37,7 @@ object SpaceActions {
         var count = 0
         items.forEachIndexed { i, o ->
             val next = change(store.value.value, o, cid, name, System.currentTimeMillis() + i) ?: return@forEachIndexed
-            store.update { next.copy(unread = true) }
+            store.update { next.copy(unread = next.unread + 1) }
             count++
         }
         return count
@@ -56,12 +56,12 @@ object SpaceActions {
             }
             "qzone_comment" -> {
                 val words = o.optString("commentText").trim()
-                if (words.isEmpty() || s.posts.none { it.id == id && it.commentsOn }) return null
+                if (words.isEmpty() || s.posts.none { it.id == id && it.commentsOn && s.canSee(it, cid) }) return null
                 val comment = SpaceComment(newId(), name, words, o.optString("replyTo").trim())
                 s.copy(posts = s.posts.map { if (it.id == id) it.copy(comments = it.comments + comment) else it })
             }
             "qzone_like" -> {
-                if (s.posts.none { it.id == id && name !in it.likes }) return null
+                if (s.posts.none { it.id == id && name !in it.likes && s.canSee(it, cid) }) return null
                 s.copy(posts = s.posts.map { if (it.id == id) it.copy(likes = it.likes + name) else it })
             }
             else -> null

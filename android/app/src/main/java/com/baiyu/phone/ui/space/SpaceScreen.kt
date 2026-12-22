@@ -60,7 +60,7 @@ fun SpaceDialog(onClose: () -> Unit) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val store = SpaceStore.get(app)
     val unread = store.value.collectAsStateWithLifecycle().value.unread
-    LaunchedEffect(unread) { if (unread) store.update { it.copy(unread = false) } }
+    LaunchedEffect(unread) { if (unread > 0) store.update { it.copy(unread = 0) } }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             SpaceScreen(onClose)
@@ -77,6 +77,7 @@ private fun SpaceScreen(onClose: () -> Unit) {
     val busy by SpaceRunner.busy.collectAsStateWithLifecycle()
     val error by SpaceRunner.error.collectAsStateWithLifecycle()
     var albums by remember { mutableStateOf(false) }
+    var grouping by remember { mutableStateOf(false) }
     var composing by remember { mutableStateOf<Compose?>(null) }
     var renaming by remember { mutableStateOf(false) }
     var clearing by remember { mutableStateOf(false) }
@@ -92,6 +93,12 @@ private fun SpaceScreen(onClose: () -> Unit) {
     if (albums) {
         BackHandler { albums = false }
         AlbumListScreen { albums = false }
+        return
+    }
+
+    if (grouping) {
+        BackHandler { grouping = false }
+        FriendGroupScreen(store, characters) { grouping = false }
         return
     }
 
@@ -147,6 +154,7 @@ private fun SpaceScreen(onClose: () -> Unit) {
                     Shortcut("说说", Color(0xFFFF9500), Modifier.weight(1f)) { composing = Compose(shuoshuo = true) }
                     Shortcut("动态", Color(0xFF0A84FF), Modifier.weight(1f)) { composing = Compose(shuoshuo = false) }
                     Shortcut("相册", Color(0xFF34C759), Modifier.weight(1f)) { albums = true }
+                    Shortcut("分组", Color(0xFFAF52DE), Modifier.weight(1f)) { grouping = true }
                 }
             }
             items(space.posts, key = { it.id }) { post: SpacePost ->

@@ -44,6 +44,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.common.formatListTime
 import com.baiyu.phone.data.entity.CharacterEntity
+import com.baiyu.phone.data.space.SpaceStore
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.Avatar
@@ -65,6 +66,7 @@ fun CharacterListScreen(
     val app = LocalContext.current.applicationContext as BaiyuApp
     val vm: CharacterListViewModel = viewModel { CharacterListViewModel(app.characters, app.cardImporter) }
     val list by vm.characters.collectAsStateWithLifecycle()
+    val spaceUnread = SpaceStore.get(app).value.collectAsStateWithLifecycle().value.unread
 
     var creating by remember { mutableStateOf(false) }
     var menuFor by remember { mutableStateOf<CharacterEntity?>(null) }
@@ -193,13 +195,29 @@ fun CharacterListScreen(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.weight(1f).padding(vertical = 14.dp)
             )
-            Text(
-                "动态",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 15.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.weight(1f).clickable { showSpace = true }.padding(vertical = 14.dp)
-            )
+            Row(
+                modifier = Modifier.weight(1f).clickable { showSpace = true }.padding(vertical = 14.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "动态",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 15.sp
+                )
+                if (spaceUnread > 0) {
+                    Text(
+                        text = if (spaceUnread > 99) "99+" else spaceUnread.toString(),
+                        fontSize = 11.sp,
+                        color = Color.White,
+                        modifier = Modifier
+                            .padding(start = 4.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.error)
+                            .padding(horizontal = 6.dp)
+                    )
+                }
+            }
             Text(
                 "回忆",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

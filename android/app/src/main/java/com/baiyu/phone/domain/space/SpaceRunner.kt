@@ -22,12 +22,14 @@ object SpaceRunner {
     val busy = MutableStateFlow(false)
     val error = MutableStateFlow<String?>(null)
 
-    fun react(app: BaiyuApp, postId: String) = start(app) { cfg, people ->
+    fun react(app: BaiyuApp, postId: String) = start(app) { cfg, everyone ->
         val store = SpaceStore.get(app)
         val space = store.value.value
         val post = space.posts.firstOrNull { it.id == postId } ?: return@start
+        val people = everyone.filter { space.canSee(post, it.id) }.take(8)
+        check(people.isNotEmpty()) { "没有能看到这条动态的好友" }
         val me = space.nickname.ifBlank { "我" }
-        val author = if (post.author == "user") me else people.firstOrNull { it.id == post.author }?.name.orEmpty()
+        val author = if (post.author == "user") me else everyone.firstOrNull { it.id == post.author }?.name.orEmpty()
         val old = post.comments.joinToString("\n") {
             it.name + (if (it.replyTo.isBlank()) "" else " 回复 " + it.replyTo) + "：" + it.text
         }
@@ -57,7 +59,8 @@ $old
         }
     }
 
-    fun newPosts(app: BaiyuApp) = start(app) { cfg, people ->
+    fun newPosts(app: BaiyuApp) = start(app) { cfg, everyone ->
+        val people = everyone.take(8)
         val prompt = """
 请扮演下面的角色，挑1到3个，各发一条符合人设的好友动态。
 # 角色
@@ -93,7 +96,7 @@ ${describe(people)}
             try {
                 val cfg = app.apiSettings.config.value
                 check(cfg.baseUrl.isNotBlank() && cfg.apiKeys.isNotBlank() && cfg.model.isNotBlank()) { "还没设置接口" }
-                val people = app.db.characterDao().list().filter { !it.isGroup }.shuffled().take(8)
+                val people = app.db.characterDao().list().filter { !it.isGroup }.shuffled()
                 check(people.isNotEmpty()) { "还没有角色" }
                 block(cfg, people)
             } catch (e: Exception) {
