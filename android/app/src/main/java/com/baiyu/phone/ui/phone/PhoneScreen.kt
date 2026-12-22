@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.baiyu.phone.BaiyuApp
+import com.baiyu.phone.data.entity.CharacterEntity
 import com.baiyu.phone.data.entity.MessageType
 import com.baiyu.phone.domain.phone.PhoneData
 import com.baiyu.phone.domain.phone.PhoneSection
@@ -41,6 +42,7 @@ fun PhoneScreen(vm: KkViewModel) {
     val c = vm.who ?: return
     val app = LocalContext.current.applicationContext as BaiyuApp
     val all by vm.store.monitors.collectAsStateWithLifecycle()
+    val everyone by remember { app.db.characterDao().all() }.collectAsState(emptyList())
     // 和查岗共用存放处，键名前加 phone_，这样会一起进备份
     val key = "phone_${c.id}"
     val data = all[key] ?: JSONObject()
@@ -51,12 +53,13 @@ fun PhoneScreen(vm: KkViewModel) {
     var removing by remember { mutableStateOf<Int?>(null) }
     var clearing by remember { mutableStateOf(false) }
     var photo by remember { mutableStateOf<Int?>(null) }
+    var picking by remember { mutableStateOf(false) }
 
     BackHandler(enabled = section != null) { if (chat != null) chat = null else section = null }
 
     fun latest() = vm.store.monitors.value[key] ?: JSONObject()
 
-    fun generate(s: PhoneSection) {
+    fun generate(s: PhoneSection, targets: List<CharacterEntity> = emptyList()) {
         if (busy) return
         val cfg = app.apiSettings.config.value
         if (!cfg.ready) {
@@ -73,7 +76,10 @@ fun PhoneScreen(vm: KkViewModel) {
                 val ids = c.linkedWorldBookIds.split(",").map { it.trim() }.filter { it.isNotEmpty() }
                 val world = if (ids.isEmpty()) "" else app.db.worldBookDao().getByIds(ids)
                     .joinToString("\n") { "[${it.name}]: ${it.content}" }
-                val prompt = PhoneData.prompt(s, c.name, c.aiPersona, myName, world, recent, latest())
+                val extra = if (targets.isEmpty()) "" else
+                    "\n\n# 指定生成指令\n必须为下面每一位角色各生成一段独立对话，不能遗漏，也不能编造其他人，contactName 用这里的名字：\n" +
+                        targets.joinToString("\n") { "- ${it.name}: ${it.aiPersona}" }
+                val prompt = PhoneData.prompt(s, c.name, c.aiPersona, myName, world, recent, latest()) + extra
                 val raw = ChatClient().complete(cfg.copy(temperature = 0.9f), "", listOf("user" to prompt))
                 val new = JSONObject(raw.substring(raw.indexOf('{'), raw.lastIndexOf('}') + 1))
                 val merged = PhoneData.merge(latest(), new, s)
@@ -111,7 +117,9 @@ fun PhoneScreen(vm: KkViewModel) {
                 if (openChat == null) {
                     val has = data.has(s.key)
                     if (has) TextButtonLike("清空", 16, Color(0xFFFF3B30)) { clearing = true }
-                    TextButtonLike(if (has) "刷新" else "生成", 16) { generate(s) }
+                    TextButtonLike(if (has) "刷新" else "生成", 16) {
+                        if (s == PhoneSection.CHATS) picking = true else generate(s)
+                    }
                 }
             }
             if (openChat != null) PhoneChat(openChat) { removing = it }
@@ -122,6 +130,13 @@ fun PhoneScreen(vm: KkViewModel) {
         }
     }
 
+    if (picking) PhoneTargetDialog(
+        options = everyone.filter { !it.isGroup && it.id != c.id },
+        onDismiss = { picking = false },
+    ) {
+        picking = false
+        generate(PhoneSection.CHATS, it)
+    }
     removing?.let { i ->
         AppleDialog(
             title = "删除这一条？",
