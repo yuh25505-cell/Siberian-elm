@@ -34,7 +34,6 @@ import com.baiyu.phone.data.entity.MessageStatus
 import com.baiyu.phone.data.entity.MessageType
 import com.baiyu.phone.domain.reply.Quote
 import com.baiyu.phone.domain.reply.QuoteCodec
-import com.baiyu.phone.ui.components.Avatar
 import com.baiyu.phone.ui.components.RoleTag
 import com.baiyu.phone.ui.components.RoleTagData
 import com.baiyu.phone.ui.components.StickerImage
@@ -51,7 +50,7 @@ data class Speaker(
  * 一条消息。平时点一下：语音/图片展开或收起文字，转账卡片触发收款，红包卡片触发领取或看详情，
  * 投票卡片点选项投票、点底部按钮结束或看结果；
  * 长按：弹出消息菜单；多选模式下点一下：选中或取消选中。线下模式的叙事显示成整宽卡片。
- * speaker 不为空时（群聊里成员说的话），气泡左边带头像、上面带名字和身份标签。
+ * speaker 不为空时（群聊里成员说的话），气泡上面带名字和身份标签。气泡两边都带头像和头像框。
  * myName 是我在群里的名字（红包、投票卡片用它判断“我领了/我投了”）。
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -117,7 +116,7 @@ fun MessageBubble(
                     onFooter = { if (selecting) onTap() else onPollFooter() },
                     onLongPress = onLongPress
                 )
-                else -> SideBubble(m, open, tap, onLongPress, speaker, selecting, onAvatarTap)
+                else -> SideBubble(m, open, tap, onLongPress, speaker, selecting, myName, onAvatarTap)
             }
         }
     }
@@ -165,6 +164,7 @@ private fun SideBubble(
     onLongPress: () -> Unit,
     speaker: Speaker?,
     selecting: Boolean,
+    myName: String,
     onAvatarTap: () -> Unit
 ) {
     val isUser = m.role == "user"
@@ -189,10 +189,10 @@ private fun SideBubble(
         horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
         verticalAlignment = Alignment.Top
     ) {
-        if (speaker != null && showSpeaker) {
-            Avatar(
-                speaker.avatarPath, speaker.name, 36.dp,
-                Modifier.clickable(enabled = !selecting) { onAvatarTap() }
+        if (!isUser) {
+            BubbleAvatar(
+                m, speaker, myName,
+                Modifier.clickable(enabled = !selecting && showSpeaker) { onAvatarTap() }
             )
             Spacer(Modifier.width(8.dp))
         }
@@ -216,7 +216,7 @@ private fun SideBubble(
             }
             Box(
                 modifier = Modifier
-                    .widthIn(max = if (showSpeaker) 250.dp else 300.dp)
+                    .widthIn(max = 250.dp)
                     .clip(RoundedCornerShape(18.dp))
                     .background(background)
                     .combinedClickable(onClick = onTap, onLongClick = onLongPress)
@@ -258,6 +258,10 @@ private fun SideBubble(
                     }
                 }
             }
+        }
+        if (isUser) {
+            Spacer(Modifier.width(8.dp))
+            BubbleAvatar(m, speaker, myName)
         }
     }
 }

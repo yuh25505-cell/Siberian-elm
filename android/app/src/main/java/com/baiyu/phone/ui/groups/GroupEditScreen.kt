@@ -42,6 +42,7 @@ import com.baiyu.phone.ui.components.GroupedList
 import com.baiyu.phone.ui.components.GroupedValueRow
 import com.baiyu.phone.ui.components.RowDivider
 import com.baiyu.phone.ui.components.ScreenTopBar
+import com.baiyu.phone.ui.look.AvatarLookDialog
 
 /**
  * 群设定页：最上面是群头像和群名，接着是“群成员”入口（进去管成员、群主管理员、禁言、头衔），
@@ -60,6 +61,7 @@ fun GroupEditScreen(
     val memberCount by vm.memberCount.collectAsStateWithLifecycle()
 
     var confirmDelete by remember { mutableStateOf(false) }
+    var showLook by remember { mutableStateOf(false) }
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) vm.pickAvatar(uri)
     }
@@ -99,6 +101,8 @@ fun GroupEditScreen(
             }
             GroupedList {
                 GroupedValueRow("群成员", "${memberCount + 1} 人") { onOpenMembers(id) }
+                RowDivider()
+                GroupedValueRow("头像与头像框", "") { showLook = true }
             }
             GroupedList {
                 FieldRow("我的名字", vm.myName) { vm.myName = it }
@@ -114,6 +118,10 @@ fun GroupEditScreen(
                 GroupedActionRow("删除群聊", destructive = true) { confirmDelete = true }
             }
         }
+    }
+
+    if (showLook) {
+        AvatarLookDialog(id) { showLook = false }
     }
 
     if (confirmDelete) {

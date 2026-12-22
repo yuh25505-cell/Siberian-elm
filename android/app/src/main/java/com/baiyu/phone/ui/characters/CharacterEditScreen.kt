@@ -44,6 +44,7 @@ import com.baiyu.phone.ui.components.GroupedSwitchRow
 import com.baiyu.phone.ui.components.GroupedValueRow
 import com.baiyu.phone.ui.components.RowDivider
 import com.baiyu.phone.ui.components.ScreenTopBar
+import com.baiyu.phone.ui.look.AvatarLookDialog
 
 @Composable
 fun CharacterEditScreen(
@@ -60,6 +61,7 @@ fun CharacterEditScreen(
     var pickingBooks by remember { mutableStateOf(false) }
     var pickingMode by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var showLook by remember { mutableStateOf(false) }
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) vm.pickAvatar(uri)
     }
@@ -144,6 +146,8 @@ fun CharacterEditScreen(
             CallSettingsSection(vm)
             if (!vm.isNew) {
                 GroupedList {
+                    GroupedValueRow("头像与头像框", "") { showLook = true }
+                    RowDivider()
                     GroupedValueRow("专属表情", "") { onOpenStickers(id) }
                 }
                 GroupedList {
@@ -151,6 +155,10 @@ fun CharacterEditScreen(
                 }
             }
         }
+    }
+
+    if (showLook) {
+        AvatarLookDialog(id) { showLook = false }
     }
 
     if (pickingBooks) {

@@ -11,6 +11,7 @@ import com.baiyu.phone.data.game.LudoBankStore
 import com.baiyu.phone.data.settings.ApiSettingsStore
 import com.baiyu.phone.data.settings.DesktopStore
 import com.baiyu.phone.data.settings.FontStore
+import com.baiyu.phone.data.settings.LookStore
 import com.baiyu.phone.data.settings.ThemeSettingsStore
 import com.baiyu.phone.data.settings.WalletStore
 import com.baiyu.phone.data.studio.StudioStore
@@ -88,6 +89,7 @@ class BackupExporter(
             .put("date", DateStore.get(ctx).export())
             .put("kk", KkStore.get(ctx).export())
             .put("ludoBanks", LudoBankStore.get(ctx).export())
+            .put("looks", LookStore.get(ctx).export(refs, db.characterDao().list().map { it.id }.toSet()))
         return JSONObject()
             .put("app", BackupFormat.APP)
             .put("format", BackupFormat.VERSION)

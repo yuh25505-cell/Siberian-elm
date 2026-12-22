@@ -1,0 +1,92 @@
+package com.baiyu.phone.data.settings
+
+import android.content.Context
+import com.baiyu.phone.data.backup.FileRefs
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+/** picks：谁用了哪个头像框、我在每个聊天里的头像；frames：自己上传的头像框。 */
+data class Looks(
+    val picks: Map<String, String> = emptyMap(),
+    val frames: List<String> = emptyList()
+)
+
+/** 头像与头像框。头像框的值是网址（内置）或图片路径（自己上传），空字符串表示“无”。 */
+class LookStore private constructor(ctx: Context) {
+    private val prefs = ctx.getSharedPreferences("looks", Context.MODE_PRIVATE)
+    private val state = MutableStateFlow(read())
+    val value: StateFlow<Looks> = state
+
+    fun pick(key: String, v: String) {
+        val old = state.value.picks[key].orEmpty()
+        save(state.value.copy(picks = state.value.picks + (key to v)))
+        deleteIfUnused(old)
+    }
+
+    fun addFrames(paths: List<String>) = save(state.value.copy(frames = state.value.frames + paths))
+
+    fun removeFrame(path: String) {
+        save(state.value.copy(frames = state.value.frames - path))
+        deleteIfUnused(path)
+    }
+
+    /** 备份导出：图片换成备份里的编号，已经删掉的角色不带。 */
+    fun export(refs: FileRefs, ids: Set<String>): JSONObject {
+        val picks = JSONObject()
+        state.value.picks.forEach { (k, v) ->
+            if (k.split(":").getOrNull(1) in ids) picks.put(k, refs.ref(v))
+        }
+        val frames = JSONArray()
+        state.value.frames.forEach { frames.put(refs.ref(it)) }
+        return JSONObject().put("picks", picks).put("frames", frames)
+    }
+
+    /** 导入备份覆盖：备份里没有就清空。 */
+    fun restore(o: JSONObject?, file: (String) -> String) = save(parse(o, file))
+
+    private fun parse(o: JSONObject?, file: (String) -> String): Looks {
+        val picks = HashMap<String, String>()
+        o?.optJSONObject("picks")?.let { p -> p.keys().forEach { picks[it] = file(p.optString(it)) } }
+        val frames = ArrayList<String>()
+        o?.optJSONArray("frames")?.let { a ->
+            for (i in 0 until a.length()) file(a.optString(i)).takeIf { it.isNotBlank() }?.let { frames.add(it) }
+        }
+        return Looks(picks, frames)
+    }
+
+    private fun deleteIfUnused(path: String) {
+        if (path.isBlank() || path.startsWith("http")) return
+        val s = state.value
+        if (path !in s.frames && path !in s.picks.values) File(path).delete()
+    }
+
+    private fun save(v: Looks) {
+        state.value = v
+        val picks = JSONObject()
+        v.picks.forEach { (k, p) -> picks.put(k, p) }
+        val json = JSONObject().put("picks", picks).put("frames", JSONArray(v.frames))
+        prefs.edit().putString("data", json.toString()).apply()
+    }
+
+    private fun read(): Looks {
+        val raw = prefs.getString("data", null) ?: return Looks()
+        return runCatching { parse(JSONObject(raw)) { it } }.getOrDefault(Looks())
+    }
+
+    companion object {
+        @Volatile
+        private var instance: LookStore? = null
+
+        fun get(ctx: Context): LookStore = instance ?: synchronized(this) {
+            instance ?: LookStore(ctx.applicationContext).also { instance = it }
+        }
+
+        fun aiFrame(cid: String) = "ai:$cid"
+        fun myFrame(cid: String) = "my:$cid"
+        fun memberFrame(gid: String, mid: String) = "member:$gid:$mid"
+        fun myAvatar(cid: String) = "myAvatar:$cid"
+    }
+}

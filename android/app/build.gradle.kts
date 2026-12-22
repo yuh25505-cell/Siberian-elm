@@ -16,7 +16,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = buildNumber
-        versionName = "1.58.$buildNumber"
+        versionName = "1.59.$buildNumber"
     }
 
     signingConfigs {
@@ -50,6 +50,29 @@ android {
     }
 }
 
+/** 打包时把网页版的头像框清单带进安装包，内置头像框从这里读。 */
+abstract class CopyFramesTask : DefaultTask() {
+    @get:InputFile
+    abstract val source: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun run() {
+        source.get().asFile.copyTo(outputDir.get().file("avatar-frames.js").asFile, overwrite = true)
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        val copy = tasks.register<CopyFramesTask>("copy${variant.name}Frames") {
+            source.set(rootProject.layout.projectDirectory.file("../avatar-frames.js"))
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(copy, CopyFramesTask::outputDir)
+    }
+}
+
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.10.01"))
     implementation("androidx.compose.material3:material3")
@@ -69,5 +92,6 @@ dependencies {
 
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
+    implementation("io.coil-kt:coil-gif:2.7.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 }
