@@ -10,11 +10,20 @@ data class Letter(val id: String, val mine: Boolean, val text: String, val time:
 
 data class Question(val id: String, val text: String, val answer: String, val time: Long)
 
-/** 一个角色的恋人空间。start 是在一起的第一天（yyyy-MM-dd），空表示还没记。 */
+data class Comment(val id: String, val mine: Boolean, val text: String)
+
+data class Moment(val id: String, val mine: Boolean, val text: String, val time: Long, val comments: List<Comment> = emptyList())
+
+/** 某一天的心情日记，我的和对方的放在一起。 */
+data class Diary(val mood: String, val text: String, val theirMood: String = "", val theirText: String = "")
+
+/** 一个角色的恋人空间。start 是在一起的第一天（yyyy-MM-dd），空表示还没记。diaries 的键是 yyyy-MM-dd。 */
 data class LoveSpace(
     val start: String = "",
     val letters: List<Letter> = emptyList(),
-    val questions: List<Question> = emptyList()
+    val questions: List<Question> = emptyList(),
+    val moments: List<Moment> = emptyList(),
+    val diaries: Map<String, Diary> = emptyMap()
 )
 
 /** 按角色编号存；有这个编号就算已开通。 */
@@ -45,23 +54,41 @@ class LoversStore private constructor(ctx: Context) {
         prefs.edit().putString("data", toJson(v).toString()).apply()
     }
 
+    private fun <T> array(list: List<T>, f: (T) -> JSONObject) =
+        JSONArray().also { a -> list.forEach { a.put(f(it)) } }
+
+    private fun <T> list(a: JSONArray?, f: (JSONObject) -> T): List<T> =
+        if (a == null) emptyList() else (0 until a.length()).map { f(a.getJSONObject(it)) }
+
     private fun toJson(v: Map<String, LoveSpace>): JSONObject {
         val root = JSONObject()
         v.forEach { (cid, s) ->
-            val letters = JSONArray()
-            s.letters.forEach {
-                letters.put(
-                    JSONObject().put("id", it.id).put("mine", it.mine).put("text", it.text)
-                        .put("time", it.time).put("replyTo", it.replyTo)
+            val diaries = JSONObject()
+            s.diaries.forEach { (day, d) ->
+                diaries.put(
+                    day,
+                    JSONObject().put("mood", d.mood).put("text", d.text)
+                        .put("theirMood", d.theirMood).put("theirText", d.theirText)
                 )
             }
-            val questions = JSONArray()
-            s.questions.forEach {
-                questions.put(
-                    JSONObject().put("id", it.id).put("text", it.text).put("answer", it.answer).put("time", it.time)
-                )
-            }
-            root.put(cid, JSONObject().put("start", s.start).put("letters", letters).put("questions", questions))
+            root.put(
+                cid,
+                JSONObject().put("start", s.start)
+                    .put("letters", array(s.letters) {
+                        JSONObject().put("id", it.id).put("mine", it.mine).put("text", it.text)
+                            .put("time", it.time).put("replyTo", it.replyTo)
+                    })
+                    .put("questions", array(s.questions) {
+                        JSONObject().put("id", it.id).put("text", it.text).put("answer", it.answer).put("time", it.time)
+                    })
+                    .put("moments", array(s.moments) { m ->
+                        JSONObject().put("id", m.id).put("mine", m.mine).put("text", m.text).put("time", m.time)
+                            .put("comments", array(m.comments) {
+                                JSONObject().put("id", it.id).put("mine", it.mine).put("text", it.text)
+                            })
+                    })
+                    .put("diaries", diaries)
+            )
         }
         return root
     }
@@ -70,18 +97,30 @@ class LoversStore private constructor(ctx: Context) {
         val out = LinkedHashMap<String, LoveSpace>()
         root.keys().forEach { cid ->
             val o = root.optJSONObject(cid) ?: return@forEach
-            val l = o.optJSONArray("letters") ?: JSONArray()
-            val q = o.optJSONArray("questions") ?: JSONArray()
+            val diaries = HashMap<String, Diary>()
+            o.optJSONObject("diaries")?.let { all ->
+                all.keys().forEach { day ->
+                    val x = all.getJSONObject(day)
+                    diaries[day] = Diary(x.optString("mood"), x.optString("text"), x.optString("theirMood"), x.optString("theirText"))
+                }
+            }
             out[cid] = LoveSpace(
                 o.optString("start"),
-                (0 until l.length()).map { i ->
-                    val x = l.getJSONObject(i)
+                list(o.optJSONArray("letters")) { x ->
                     Letter(x.optString("id"), x.optBoolean("mine"), x.optString("text"), x.optLong("time"), x.optString("replyTo"))
                 },
-                (0 until q.length()).map { i ->
-                    val x = q.getJSONObject(i)
+                list(o.optJSONArray("questions")) { x ->
                     Question(x.optString("id"), x.optString("text"), x.optString("answer"), x.optLong("time"))
-                }
+                },
+                list(o.optJSONArray("moments")) { x ->
+                    Moment(
+                        x.optString("id"), x.optBoolean("mine"), x.optString("text"), x.optLong("time"),
+                        list(x.optJSONArray("comments")) { c ->
+                            Comment(c.optString("id"), c.optBoolean("mine"), c.optString("text"))
+                        }
+                    )
+                },
+                diaries
             )
         }
         return out

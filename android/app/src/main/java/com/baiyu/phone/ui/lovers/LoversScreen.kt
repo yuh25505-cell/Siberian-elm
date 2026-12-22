@@ -25,8 +25,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.common.newId
 import com.baiyu.phone.data.entity.CharacterEntity
+import com.baiyu.phone.data.lovers.Comment
+import com.baiyu.phone.data.lovers.Diary
 import com.baiyu.phone.data.lovers.Letter
 import com.baiyu.phone.data.lovers.LoversStore
+import com.baiyu.phone.data.lovers.Moment
 import com.baiyu.phone.data.lovers.Question
 import com.baiyu.phone.data.settings.ApiConfig
 import com.baiyu.phone.domain.lovers.LoversRunner
@@ -77,7 +80,7 @@ fun LoversScreen() {
                     val s = spaces[c.id]
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(colors.surface)
-                            .clickable { if (s == null) opening = c else current = c.id }.padding(16.dp),
+                            .clickable { if (s == null) { opening = c } else { current = c.id } }.padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Avatar(c.avatarPath, c.name, 52.dp)
@@ -115,9 +118,13 @@ private fun LoveSpacePage(c: CharacterEntity, store: LoversStore) {
     var tab by rememberSaveable { mutableStateOf(0) }
     var readingId by rememberSaveable { mutableStateOf<String?>(null) }
     var writingTo by rememberSaveable { mutableStateOf<String?>(null) }
+    var posting by rememberSaveable { mutableStateOf(false) }
+    var diaryDay by rememberSaveable { mutableStateOf<String?>(null) }
+    var diaryEditing by rememberSaveable { mutableStateOf(false) }
+    var commenting by remember { mutableStateOf<Moment?>(null) }
+    var removing by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     var asking by remember { mutableStateOf(false) }
     var dating by remember { mutableStateOf(false) }
-    var deleting by remember { mutableStateOf<Question?>(null) }
     var busy by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
 
@@ -151,7 +158,29 @@ private fun LoveSpacePage(c: CharacterEntity, store: LoversStore) {
         store.update(c.id) { s -> s.copy(questions = s.questions.map { if (it.id == q.id) it.copy(answer = text) else it }) }
     }
 
+    fun addComment(momentId: String, comment: Comment) = store.update(c.id) { s ->
+        s.copy(moments = s.moments.map { if (it.id == momentId) it.copy(comments = it.comments + comment) else it })
+    }
+
+    fun askComment(m: Moment) = call("对方正在评论…") { cfg ->
+        addComment(m.id, Comment(newId(), false, runner.comment(cfg, c, m.text)))
+    }
+
+    fun askDiary(day: String, diary: Diary) = call("对方正在写日记…") { cfg ->
+        val (mood, text) = runner.diary(cfg, c, day, diary.mood, diary.text)
+        store.update(c.id) { s ->
+            val now = s.diaries[day] ?: diary
+            s.copy(diaries = s.diaries + (day to now.copy(theirMood = mood, theirText = text)))
+        }
+    }
+
+    fun openDay(day: String) {
+        diaryDay = day
+        diaryEditing = day !in space.diaries
+    }
+
     val reading = space.letters.firstOrNull { it.id == readingId }
+    val day = diaryDay
     if (writingTo != null) {
         LetterEditor(c.name, onCancel = { writingTo = null }) { text ->
             val letter = Letter(newId(), true, text, System.currentTimeMillis(), writingTo.orEmpty())
@@ -159,6 +188,37 @@ private fun LoveSpacePage(c: CharacterEntity, store: LoversStore) {
             writingTo = null
             readingId = null
             askReply(letter)
+        }
+    } else if (posting) {
+        LoveEditor("发说说", withMood = false, onCancel = { posting = false }) { text, _ ->
+            val m = Moment(newId(), true, text, System.currentTimeMillis())
+            store.update(c.id) { it.copy(moments = listOf(m) + it.moments) }
+            posting = false
+            askComment(m)
+        }
+    } else if (day != null) {
+        val old = space.diaries[day]
+        if (diaryEditing || old == null) {
+            LoveEditor(
+                day, withMood = true, initialText = old?.text.orEmpty(), initialMood = old?.mood.orEmpty(),
+                onCancel = { if (old == null) { diaryDay = null } else { diaryEditing = false } }
+            ) { text, mood ->
+                val next = old?.copy(mood = mood, text = text) ?: Diary(mood, text)
+                store.update(c.id) { it.copy(diaries = it.diaries + (day to next)) }
+                diaryEditing = false
+                if (next.theirText.isBlank()) askDiary(day, next)
+            }
+        } else {
+            BackHandler { diaryDay = null }
+            DiaryPage(
+                day, old, c.name,
+                onEdit = { diaryEditing = true },
+                onAsk = { askDiary(day, old) },
+                onDelete = {
+                    diaryDay = null
+                    store.update(c.id) { it.copy(diaries = it.diaries - day) }
+                }
+            )
         }
     } else if (reading != null) {
         BackHandler { readingId = null }
@@ -191,15 +251,52 @@ private fun LoveSpacePage(c: CharacterEntity, store: LoversStore) {
                     )
                 }
                 LoveTabs(tab) { tab = it }
-                if (tab == 0) LetterList(space.letters, c.name) { readingId = it.id }
-                else QuestionList(space.questions, onAsk = { askAnswer(it) }, onDelete = { deleting = it })
+                when (tab) {
+                    0 -> MomentList(
+                        space.moments, c.name,
+                        onAsk = { askComment(it) },
+                        onComment = { commenting = it },
+                        onDelete = { m ->
+                            removing = "删除这条说说？" to {
+                                store.update(c.id) { s -> s.copy(moments = s.moments.filterNot { it.id == m.id }) }
+                            }
+                        },
+                        onDeleteComment = { m, cm ->
+                            removing = "删除这条评论？" to {
+                                store.update(c.id) { s ->
+                                    s.copy(moments = s.moments.map { x ->
+                                        if (x.id == m.id) x.copy(comments = x.comments.filterNot { it.id == cm.id }) else x
+                                    })
+                                }
+                            }
+                        }
+                    )
+                    1 -> LetterList(space.letters, c.name) { readingId = it.id }
+                    2 -> QuestionList(
+                        space.questions,
+                        onAsk = { askAnswer(it) },
+                        onDelete = { q ->
+                            removing = "删除这个问题？" to {
+                                store.update(c.id) { s -> s.copy(questions = s.questions.filterNot { it.id == q.id }) }
+                            }
+                        }
+                    )
+                    else -> DiaryCalendar(space.diaries) { openDay(it) }
+                }
             }
             Text(
-                if (tab == 0) "写信" else "提问",
+                listOf("发说说", "写信", "提问", "写日记")[tab],
                 color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp,
                 modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 20.dp)
                     .clip(RoundedCornerShape(50)).background(LovePink)
-                    .clickable { if (tab == 0) writingTo = "" else asking = true }
+                    .clickable {
+                        when (tab) {
+                            0 -> { posting = true }
+                            1 -> { writingTo = "" }
+                            2 -> { asking = true }
+                            else -> openDay(LocalDate.now().toString())
+                        }
+                    }
                     .padding(horizontal = 36.dp, vertical = 13.dp)
             )
         }
@@ -209,9 +306,12 @@ private fun LoveSpacePage(c: CharacterEntity, store: LoversStore) {
         title = "在一起的第一天", initial = space.start.ifBlank { LocalDate.now().toString() }, confirmText = "保存",
         onConfirm = { v ->
             dating = false
-            val day = v.trim()
-            if (runCatching { LocalDate.parse(day) }.isSuccess) store.update(c.id) { it.copy(start = day) }
-            else message = "日期要写成 2026-01-31 这样"
+            val first = v.trim()
+            if (runCatching { LocalDate.parse(first) }.isSuccess) {
+                store.update(c.id) { it.copy(start = first) }
+            } else {
+                message = "日期要写成 2026-01-31 这样"
+            }
         },
         onDismiss = { dating = false }
     )
@@ -227,17 +327,24 @@ private fun LoveSpacePage(c: CharacterEntity, store: LoversStore) {
         },
         onDismiss = { asking = false }
     )
-    deleting?.let { q ->
+    commenting?.let { m ->
+        AppleInputDialog(
+            title = "评论", initial = "", confirmText = "发送",
+            onConfirm = { v ->
+                commenting = null
+                if (v.isNotBlank()) addComment(m.id, Comment(newId(), true, v.trim()))
+            },
+            onDismiss = { commenting = null }
+        )
+    }
+    removing?.let { (title, action) ->
         AppleDialog(
-            title = "删除这个问题？",
+            title = title,
             actions = listOf(
-                AppleAction("取消") { deleting = null },
-                AppleAction("删除", AppleAction.Style.Destructive) {
-                    store.update(c.id) { s -> s.copy(questions = s.questions.filterNot { it.id == q.id }) }
-                    deleting = null
-                }
+                AppleAction("取消") { removing = null },
+                AppleAction("删除", AppleAction.Style.Destructive) { action(); removing = null }
             ),
-            onDismiss = { deleting = null }
+            onDismiss = { removing = null }
         )
     }
     busy?.let { AppleProgressDialog(it) }

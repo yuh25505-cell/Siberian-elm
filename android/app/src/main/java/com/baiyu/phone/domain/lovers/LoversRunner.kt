@@ -3,9 +3,10 @@ package com.baiyu.phone.domain.lovers
 import com.baiyu.phone.data.entity.CharacterEntity
 import com.baiyu.phone.data.settings.ApiConfig
 import com.baiyu.phone.net.ChatClient
+import org.json.JSONObject
 import java.io.IOException
 
-/** 恋人空间的AI请求：回情书、回答问题。 */
+/** 恋人空间的AI请求：回情书、回答问题、评论说说、写日记。 */
 class LoversRunner(private val client: ChatClient) {
 
     suspend fun replyLetter(cfg: ApiConfig, c: CharacterEntity, letter: String): String =
@@ -13,6 +14,24 @@ class LoversRunner(private val client: ChatClient) {
 
     suspend fun answer(cfg: ApiConfig, c: CharacterEntity, question: String): String =
         ask(cfg, c, "用户在情侣空间向你提了一个问题：“$question”。请你根据人设回答。只输出回答内容。")
+
+    suspend fun comment(cfg: ApiConfig, c: CharacterEntity, moment: String): String =
+        ask(cfg, c, "用户刚刚在情侣空间发了一条说说：“$moment”。请你根据人设写一条简短评论。只输出评论内容。")
+
+    /** 返回 (心情表情, 日记正文)。 */
+    suspend fun diary(cfg: ApiConfig, c: CharacterEntity, day: String, mood: String, text: String): Pair<String, String> {
+        val raw = ask(
+            cfg, c,
+            "用户在情侣空间写了 $day 的日记。心情：$mood；内容：“$text”。请你根据人设也写一篇你自己这天的心情日记。" +
+                "只输出JSON：{\"emoji\":\"一个emoji\",\"diary\":\"日记内容\"}"
+        )
+        val s = raw.indexOf('{')
+        val e = raw.lastIndexOf('}')
+        val o = if (s >= 0 && e > s) runCatching { JSONObject(raw.substring(s, e + 1)) }.getOrNull() else null
+        val body = o?.optString("diary")?.trim().orEmpty()
+        if (body.isEmpty()) throw IOException("AI返回的格式不对")
+        return o?.optString("emoji").orEmpty().ifBlank { "😊" } to body
+    }
 
     private suspend fun ask(cfg: ApiConfig, c: CharacterEntity, task: String): String {
         val system = """

@@ -60,7 +60,7 @@ fun LoveTabs(selected: Int, onPick: (Int) -> Unit) {
         Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth()
             .clip(RoundedCornerShape(10.dp)).background(colors.onBackground.copy(alpha = 0.08f)).padding(2.dp)
     ) {
-        listOf("情书", "问答").forEachIndexed { i, name ->
+        listOf("说说", "情书", "问答", "心情").forEachIndexed { i, name ->
             Box(
                 Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
                     .background(if (selected == i) colors.surface else Color.Transparent)
