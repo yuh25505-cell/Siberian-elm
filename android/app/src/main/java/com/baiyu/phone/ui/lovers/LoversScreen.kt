@@ -116,6 +116,7 @@ private fun LoveSpacePage(c: CharacterEntity, store: LoversStore) {
     val dark = colors.background.luminance() < 0.5f
 
     var tab by rememberSaveable { mutableStateOf(0) }
+    var focusing by rememberSaveable { mutableStateOf(false) }
     var readingId by rememberSaveable { mutableStateOf<String?>(null) }
     var writingTo by rememberSaveable { mutableStateOf<String?>(null) }
     var posting by rememberSaveable { mutableStateOf(false) }
@@ -181,7 +182,10 @@ private fun LoveSpacePage(c: CharacterEntity, store: LoversStore) {
 
     val reading = space.letters.firstOrNull { it.id == readingId }
     val day = diaryDay
-    if (writingTo != null) {
+    if (focusing) {
+        BackHandler { focusing = false }
+        PomodoroPage(c, store)
+    } else if (writingTo != null) {
         LetterEditor(c.name, onCancel = { writingTo = null }) { text ->
             val letter = Letter(newId(), true, text, System.currentTimeMillis(), writingTo.orEmpty())
             store.update(c.id) { it.copy(letters = listOf(letter) + it.letters) }
@@ -248,6 +252,11 @@ private fun LoveSpacePage(c: CharacterEntity, store: LoversStore) {
                         fontWeight = FontWeight.Bold,
                         color = colors.onBackground,
                         modifier = Modifier.clickable { dating = true }.padding(top = 10.dp)
+                    )
+                    Text(
+                        "🍅 番茄钟", color = LovePink, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(50)).background(colors.surface)
+                            .clickable { focusing = true }.padding(horizontal = 16.dp, vertical = 7.dp)
                     )
                 }
                 LoveTabs(tab) { tab = it }

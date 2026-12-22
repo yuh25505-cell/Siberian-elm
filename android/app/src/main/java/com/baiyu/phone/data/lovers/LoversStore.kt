@@ -17,13 +17,17 @@ data class Moment(val id: String, val mine: Boolean, val text: String, val time:
 /** 某一天的心情日记，我的和对方的放在一起。 */
 data class Diary(val mood: String, val text: String, val theirMood: String = "", val theirText: String = "")
 
+/** 一次番茄钟专注。lines 是对方中途说过的话。 */
+data class Focus(val id: String, val task: String, val time: Long, val seconds: Long, val done: Boolean, val lines: List<String> = emptyList())
+
 /** 一个角色的恋人空间。start 是在一起的第一天（yyyy-MM-dd），空表示还没记。diaries 的键是 yyyy-MM-dd。 */
 data class LoveSpace(
     val start: String = "",
     val letters: List<Letter> = emptyList(),
     val questions: List<Question> = emptyList(),
     val moments: List<Moment> = emptyList(),
-    val diaries: Map<String, Diary> = emptyMap()
+    val diaries: Map<String, Diary> = emptyMap(),
+    val focuses: List<Focus> = emptyList()
 )
 
 /** 按角色编号存；有这个编号就算已开通。 */
@@ -88,6 +92,10 @@ class LoversStore private constructor(ctx: Context) {
                             })
                     })
                     .put("diaries", diaries)
+                    .put("focuses", array(s.focuses) { f ->
+                        JSONObject().put("id", f.id).put("task", f.task).put("time", f.time)
+                            .put("seconds", f.seconds).put("done", f.done).put("lines", JSONArray(f.lines))
+                    })
             )
         }
         return root
@@ -120,7 +128,14 @@ class LoversStore private constructor(ctx: Context) {
                         }
                     )
                 },
-                diaries
+                diaries,
+                list(o.optJSONArray("focuses")) { x ->
+                    val lines = x.optJSONArray("lines")
+                    Focus(
+                        x.optString("id"), x.optString("task"), x.optLong("time"), x.optLong("seconds"), x.optBoolean("done"),
+                        if (lines == null) emptyList() else (0 until lines.length()).map { lines.optString(it) }
+                    )
+                }
             )
         }
         return out

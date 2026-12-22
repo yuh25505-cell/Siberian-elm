@@ -1,0 +1,295 @@
+package com.baiyu.phone.ui.lovers
+
+import android.os.SystemClock
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.baiyu.phone.BaiyuApp
+import com.baiyu.phone.common.newId
+import com.baiyu.phone.data.entity.CharacterEntity
+import com.baiyu.phone.data.lovers.Focus
+import com.baiyu.phone.data.lovers.LoversStore
+import com.baiyu.phone.domain.lovers.LoversRunner
+import com.baiyu.phone.net.ChatClient
+import com.baiyu.phone.ui.components.AppleAction
+import com.baiyu.phone.ui.components.AppleDialog
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** 正在进行的专注。放在页面外面，离开页面再回来还在计时。 */
+private class Running(val cid: String, val task: String, val minutes: Int, val countdown: Boolean, val every: Int) {
+    val startedAt = System.currentTimeMillis()
+    var paused by mutableStateOf(false)
+        private set
+    private var banked = 0L
+    private var since = SystemClock.elapsedRealtime()
+    val lines = mutableStateListOf<String>()
+    var greeted = false
+    var spoken = 0L
+
+    fun seconds(): Long = (banked + if (paused) 0L else SystemClock.elapsedRealtime() - since) / 1000
+
+    fun toggle() {
+        if (paused) since = SystemClock.elapsedRealtime() else banked += SystemClock.elapsedRealtime() - since
+        paused = !paused
+    }
+}
+
+private object Pomodoro {
+    var running by mutableStateOf<Running?>(null)
+
+    fun finish(store: LoversStore) {
+        val r = running ?: return
+        running = null
+        val total = r.minutes * 60L
+        val done = !r.countdown || r.seconds() >= total
+        val secs = if (r.countdown) minOf(r.seconds(), total) else r.seconds()
+        val record = Focus(newId(), r.task, r.startedAt, secs, done, r.lines.toList())
+        store.update(r.cid) { it.copy(focuses = listOf(record) + it.focuses) }
+    }
+}
+
+private fun clock(s: Long) =
+    if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%02d:%02d".format(s / 60, s % 60)
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun PomodoroPage(c: CharacterEntity, store: LoversStore) {
+    val app = LocalContext.current.applicationContext as BaiyuApp
+    val spaces by store.spaces.collectAsStateWithLifecycle()
+    val records = spaces[c.id]?.focuses.orEmpty()
+    val colors = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    val runner = remember { LoversRunner(ChatClient()) }
+    val format = remember { SimpleDateFormat("M月d日 HH:mm", Locale.CHINA) }
+
+    var task by remember { mutableStateOf("") }
+    var minutes by remember { mutableStateOf(25) }
+    var countdown by remember { mutableStateOf(true) }
+    var every by remember { mutableStateOf(10) }
+    var seconds by remember { mutableStateOf(0L) }
+    var stopping by remember { mutableStateOf(false) }
+    var finished by remember { mutableStateOf(false) }
+    var viewing by remember { mutableStateOf<Focus?>(null) }
+    var deleting by remember { mutableStateOf<Focus?>(null) }
+
+    val run = Pomodoro.running?.takeIf { it.cid == c.id }
+
+    fun talk(r: Running, scene: String) {
+        val cfg = app.apiSettings.config.value
+        if (!cfg.ready) return
+        scope.launch {
+            try {
+                r.lines.add(runner.focus(cfg, c, r.task, scene))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                r.lines.add("没有回应：${e.message}")
+            }
+        }
+    }
+
+    LaunchedEffect(run) {
+        val r = run ?: return@LaunchedEffect
+        if (!r.greeted) {
+            r.greeted = true
+            talk(r, "刚刚开始")
+        }
+        while (true) {
+            seconds = r.seconds()
+            if (r.countdown && seconds >= r.minutes * 60L) {
+                Pomodoro.finish(store)
+                finished = true
+                break
+            }
+            if (r.every > 0 && !r.paused) {
+                val n = seconds / (r.every * 60L)
+                if (n > r.spoken) {
+                    r.spoken = n
+                    talk(r, "已经专注了${seconds / 60}分钟")
+                }
+            }
+            delay(500)
+        }
+    }
+
+    if (run != null) {
+        Column(
+            Modifier.fillMaxSize().background(colors.background).statusBarsPadding().navigationBarsPadding().padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(run.task, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = colors.onBackground, textAlign = TextAlign.Center)
+            Box(Modifier.padding(top = 32.dp).size(260.dp), contentAlignment = Alignment.Center) {
+                val part = if (run.countdown) 1f - seconds / (run.minutes * 60f) else (seconds % 60) / 60f
+                val track = colors.surface
+                Canvas(Modifier.fillMaxSize()) {
+                    val line = Stroke(14.dp.toPx(), cap = StrokeCap.Round)
+                    drawArc(track, 0f, 360f, false, style = line)
+                    drawArc(LovePink, -90f, 360f * part.coerceIn(0f, 1f), false, style = line)
+                }
+                Text(
+                    clock(if (run.countdown) (run.minutes * 60L - seconds).coerceAtLeast(0) else seconds),
+                    fontSize = 56.sp, fontWeight = FontWeight.Light, color = colors.onBackground
+                )
+            }
+            LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(vertical = 20.dp), reverseLayout = true, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(run.lines.toList().asReversed()) {
+                    Text(
+                        it, color = colors.onSurface,
+                        modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(colors.surface).padding(horizontal = 14.dp, vertical = 10.dp)
+                    )
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Pill(if (run.paused) "继续" else "暂停", false) { run.toggle() }
+                Pill("结束", true) { stopping = true }
+            }
+        }
+    } else {
+        LazyColumn(
+            Modifier.fillMaxSize().background(colors.background).statusBarsPadding().padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(top = 12.dp, bottom = 32.dp)
+        ) {
+            item { Text("番茄钟", fontSize = 34.sp, fontWeight = FontWeight.Bold, color = colors.onBackground) }
+            item {
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(colors.surface).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    BasicTextField(
+                        value = task, onValueChange = { task = it }, singleLine = true,
+                        textStyle = TextStyle(color = colors.onSurface, fontSize = 18.sp, textAlign = TextAlign.Center),
+                        cursorBrush = SolidColor(LovePink),
+                        modifier = Modifier.fillMaxWidth(),
+                        decorationBox = { field ->
+                            Box(contentAlignment = Alignment.Center) {
+                                if (task.isEmpty()) Text("专注任务", color = colors.onSurfaceVariant, fontSize = 18.sp)
+                                field()
+                            }
+                        }
+                    )
+                    Segments(listOf("倒计时", "正计时"), if (countdown) 0 else 1) { countdown = it == 0 }
+                    if (countdown) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                        Pill("−", false) { minutes = (minutes - 5).coerceAtLeast(5) }
+                        Text("$minutes 分钟", fontSize = 28.sp, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+                        Pill("+", false) { minutes = (minutes + 5).coerceAtMost(180) }
+                    }
+                    val gaps = listOf(0, 5, 10, 15)
+                    Segments(listOf("不打扰", "5分钟", "10分钟", "15分钟"), gaps.indexOf(every)) { every = gaps[it] }
+                    Pill("开始专注", true) {
+                        if (task.isNotBlank()) {
+                            Pomodoro.finish(store)
+                            seconds = 0
+                            Pomodoro.running = Running(c.id, task.trim(), minutes, countdown, every)
+                        }
+                    }
+                }
+            }
+            items(records, key = { it.id }) { f ->
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(colors.surface)
+                        .combinedClickable(onClick = { viewing = f }, onLongClick = { deleting = f }).padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(f.task, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+                        Text(format.format(Date(f.time)), fontSize = 12.sp, color = colors.onSurfaceVariant)
+                    }
+                    Text(clock(f.seconds), color = if (f.done) LovePink else colors.onSurfaceVariant, fontSize = 20.sp)
+                }
+            }
+        }
+    }
+
+    if (stopping) AppleDialog(
+        title = "结束本次专注？",
+        onDismiss = { stopping = false },
+        actions = listOf(
+            AppleAction("取消") { stopping = false },
+            AppleAction("结束", AppleAction.Style.Destructive) { stopping = false; Pomodoro.finish(store) }
+        )
+    )
+    if (finished) AppleDialog(
+        title = "专注完成",
+        onDismiss = { finished = false },
+        actions = listOf(AppleAction("好", AppleAction.Style.Bold) { finished = false })
+    )
+    viewing?.let { f ->
+        AppleDialog(
+            title = f.task,
+            message = f.lines.joinToString("\n\n").ifBlank { "没有对话" },
+            onDismiss = { viewing = null },
+            actions = listOf(AppleAction("关闭", AppleAction.Style.Bold) { viewing = null })
+        )
+    }
+    deleting?.let { f ->
+        AppleDialog(
+            title = "删除这条记录？",
+            onDismiss = { deleting = null },
+            actions = listOf(
+                AppleAction("取消") { deleting = null },
+                AppleAction("删除", AppleAction.Style.Destructive) {
+                    store.update(c.id) { s -> s.copy(focuses = s.focuses.filterNot { it.id == f.id }) }
+                    deleting = null
+                }
+            )
+        )
+    }
+}
+
+@Composable
+private fun Pill(text: String, filled: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Text(
+        text, fontWeight = FontWeight.SemiBold, fontSize = 17.sp,
+        color = if (filled) Color.White else LovePink,
+        modifier = Modifier.clip(RoundedCornerShape(50)).background(if (filled) LovePink else colors.background)
+            .clickable(onClick = onClick).padding(horizontal = 26.dp, vertical = 11.dp)
+    )
+}
+
+@Composable
+private fun Segments(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(colors.background).padding(3.dp)) {
+        labels.forEachIndexed { i, label ->
+            Text(
+                label, fontSize = 14.sp, textAlign = TextAlign.Center,
+                color = if (i == selected) Color.White else colors.onSurface,
+                modifier = Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
+                    .background(if (i == selected) LovePink else Color.Transparent)
+                    .clickable { onSelect(i) }.padding(vertical = 7.dp)
+            )
+        }
+    }
+}

@@ -60,6 +60,10 @@ object ChatExtras {
                     if (d.text.isNotBlank()) append("- $day 用户的日记(心情${d.mood}): ${d.text.take(200)}\n")
                     if (d.theirText.isNotBlank()) append("- $day 你的日记(心情${d.theirMood}): ${d.theirText.take(200)}\n")
                 }
+                space.focuses.sortedByDescending { it.time }.take(3).forEach {
+                    val end = if (it.done) "完成了" else "中途结束"
+                    append("- ${time.format(Date(it.time))} 一起专注「${it.task.take(50)}」${it.seconds / 60}分钟，$end\n")
+                }
             }
 
             append("\n**回忆与约定指令** (只在合适的时候用，放进 chatResponse 数组)\n")
