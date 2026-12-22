@@ -61,7 +61,7 @@ internal fun WeiboRoleHome(charId: String, charName: String, charAvatar: String,
                 fontSize = 32.sp,
                 modifier = Modifier.align(Alignment.Start).clickable { onBack() }.padding(horizontal = 18.dp),
             )
-            Avatar(role.avatar.ifBlank { charAvatar }, name, 88.dp)
+            WeiboBigAvatar(charId, role.avatar.ifBlank { charAvatar }, name, 88.dp)
             Text(name, color = main, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             if (role.profession.isNotBlank()) Text(role.profession, color = sub)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -10,7 +10,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -19,7 +18,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.baiyu.phone.data.weibo.WeiboProfile
-import com.baiyu.phone.ui.components.Avatar
 import java.io.File
 
 /** 顶部个人名片。 */
@@ -47,11 +45,12 @@ internal fun WeiboHeader(
                     )
                 }
             }
-            Avatar(
-                profile.avatar, name, 80.dp,
+            WeiboBigAvatar(
+                "user", profile.avatar, name, 74.dp,
                 Modifier.align(Alignment.BottomStart).padding(start = 16.dp)
-                    .border(3.dp, MaterialTheme.colorScheme.background, CircleShape)
-                    .clip(CircleShape).clickable { onAvatar() },
+                    .background(MaterialTheme.colorScheme.background, CircleShape)
+                    .padding(3.dp),
+                onClick = onAvatar,
             )
             Text(
                 "编辑资料",
