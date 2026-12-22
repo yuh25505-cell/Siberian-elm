@@ -115,6 +115,8 @@ private fun LoveSpacePage(c: CharacterEntity, store: LoversStore) {
     var tab by rememberSaveable { mutableStateOf(0) }
     var focusing by rememberSaveable { mutableStateOf(false) }
     var albuming by rememberSaveable { mutableStateOf(false) }
+    var walking by rememberSaveable { mutableStateOf(false) }
+    var answering by remember { mutableStateOf<Question?>(null) }
     var readingId by rememberSaveable { mutableStateOf<String?>(null) }
     var writingTo by rememberSaveable { mutableStateOf<String?>(null) }
     var posting by rememberSaveable { mutableStateOf(false) }
@@ -183,6 +185,9 @@ private fun LoveSpacePage(c: CharacterEntity, store: LoversStore) {
     if (focusing) {
         BackHandler { focusing = false }
         PomodoroPage(c, store)
+    } else if (walking) {
+        BackHandler { walking = false }
+        FootprintPage(c, store)
     } else if (albuming) {
         BackHandler { albuming = false }
         AlbumPage(c, store)
@@ -241,7 +246,7 @@ private fun LoveSpacePage(c: CharacterEntity, store: LoversStore) {
     } else {
         Box(Modifier.fillMaxSize().background(colors.background)) {
             Column(Modifier.fillMaxSize()) {
-                LoveHeader(c, store, onDate = { dating = true }, onFocus = { focusing = true }, onAlbum = { albuming = true })
+                LoveHeader(c, store, onDate = { dating = true }, onFocus = { focusing = true }, onAlbum = { albuming = true }, onDays = { walking = true })
                 LoveTabs(tab) { tab = it }
                 when (tab) {
                     0 -> MomentList(
@@ -267,16 +272,22 @@ private fun LoveSpacePage(c: CharacterEntity, store: LoversStore) {
                     2 -> QuestionList(
                         space.questions,
                         onAsk = { askAnswer(it) },
+                        onAnswer = { answering = it },
                         onDelete = { q ->
                             removing = "删除这个问题？" to {
                                 store.update(c.id) { s -> s.copy(questions = s.questions.filterNot { it.id == q.id }) }
                             }
                         }
                     )
-                    else -> DiaryCalendar(space.diaries) { openDay(it) }
+                    3 -> DiaryCalendar(space.diaries) { openDay(it) }
+                    else -> ShareWall(space.shares) { x ->
+                        removing = "删除这条分享？" to {
+                            store.update(c.id) { s -> s.copy(shares = s.shares.filterNot { it.id == x.id }) }
+                        }
+                    }
                 }
             }
-            Text(
+            if (tab < 4) Text(
                 listOf("发说说", "写信", "提问", "写日记")[tab],
                 color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp,
                 modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 20.dp)
@@ -319,6 +330,18 @@ private fun LoveSpacePage(c: CharacterEntity, store: LoversStore) {
         },
         onDismiss = { asking = false }
     )
+    answering?.let { q ->
+        AppleInputDialog(
+            title = q.text, initial = "", confirmText = "发送",
+            onConfirm = { v ->
+                answering = null
+                if (v.isNotBlank()) store.update(c.id) { s ->
+                    s.copy(questions = s.questions.map { if (it.id == q.id) it.copy(answer = v.trim()) else it })
+                }
+            },
+            onDismiss = { answering = null }
+        )
+    }
     commenting?.let { m ->
         AppleInputDialog(
             title = "评论", initial = "", confirmText = "发送",

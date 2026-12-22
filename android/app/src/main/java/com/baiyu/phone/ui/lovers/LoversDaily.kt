@@ -157,7 +157,7 @@ fun DiaryPage(day: String, diary: Diary, name: String, onEdit: () -> Unit, onAsk
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text(day, fontSize = 28.sp, fontWeight = FontWeight.Bold, color = colors.onBackground)
-        DiaryCard(diary.mood, "我", diary.text)
+        if (diary.text.isNotBlank()) DiaryCard(diary.mood, "我", diary.text)
         if (diary.theirText.isNotBlank()) DiaryCard(diary.theirMood, name, diary.theirText)
         else Text("请TA写日记", color = LovePink, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = onAsk).padding(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
