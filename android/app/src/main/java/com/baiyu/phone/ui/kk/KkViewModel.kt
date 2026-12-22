@@ -31,7 +31,6 @@ class KkViewModel(application: Application) : AndroidViewModel(application) {
     /** select、house、area、computer */
     var page by mutableStateOf("select")
     var who by mutableStateOf<CharacterEntity?>(null)
-        private set
     var areaName by mutableStateOf("")
     /** 电脑里打开的窗口：空是桌面，browser、movies、files、steam。 */
     var window by mutableStateOf("")
