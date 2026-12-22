@@ -4,17 +4,20 @@ import android.content.Context
 import com.baiyu.phone.common.newId
 import com.baiyu.phone.data.forum.ForumComment
 import com.baiyu.phone.data.forum.ForumStore
+import com.baiyu.phone.data.kk.KkStore
 import com.baiyu.phone.data.lovers.LoversStore
 import com.baiyu.phone.data.memory.MemoryStore
 import com.baiyu.phone.data.space.SpaceStore
+import com.baiyu.phone.data.taobao.TaobaoStore
 import com.baiyu.phone.domain.lovers.LoversActions
 import com.baiyu.phone.domain.space.SpaceActions
+import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** 单聊时额外带给AI的内容（约定、情侣空间），以及处理AI写日记、创建约定、评论帖子的指令。 */
+/** 单聊时额外带给AI的内容（约定、情侣空间），以及处理AI写日记、创建约定、评论帖子、回应代付的指令。 */
 object ChatExtras {
     /** 一次回复里做了什么。accept 不为 null 表示对方回应了情侣空间邀请，reply 是他附带说的话。 */
     data class Noted(val count: Int = 0, val accept: Boolean? = null, val reply: String = "")
@@ -106,7 +109,7 @@ object ChatExtras {
         }
     }
 
-    /** 从AI原文里找出回忆、约定、情侣空间、帖子评论的指令并执行。 */
+    /** 从AI原文里找出回忆、约定、情侣空间、帖子评论、代付回应的指令并执行。 */
     fun apply(raw: String, cid: String, name: String): Noted {
         val ctx = app ?: return Noted()
         val items = items(raw)
@@ -136,12 +139,45 @@ object ChatExtras {
         count += LoversActions.apply(LoversStore.get(ctx), cid, items)
         count += SpaceActions.apply(SpaceStore.get(ctx), cid, name, items)
         count += comment(ctx, items) { name }
+        count += pay(ctx, cid, items)
         val answer = items.firstOrNull { it.optString("type") == "lovers_space_response" }
         return Noted(
             count,
             answer?.let { it.optString("decision") == "accept" },
             answer?.optString("responseText")?.trim().orEmpty()
         )
+    }
+
+    /** 回应购物车代付：同意且余额够，就从角色手机的银行里扣钱并下单；余额不够请求继续等着。 */
+    private fun pay(ctx: Context, cid: String, items: List<JSONObject>): Int {
+        val o = items.firstOrNull { it.optString("type") == "cart_payment_response" } ?: return 0
+        val store = TaobaoStore.get(ctx)
+        val mine = store.value.value.requests.filter { it.chatId == cid }
+        val request = mine.firstOrNull { it.id == o.optString("requestId") }
+            ?: mine.lastOrNull { it.status == "pending" } ?: return 0
+        if (request.status != "pending") return 0
+        val note = o.optString("response_text").trim()
+        when (o.optString("decision")) {
+            "reject" -> store.answerRequest(request.id, "rejected", note)
+            "accept" -> {
+                val kk = KkStore.get(ctx)
+                val key = "phone_$cid"
+                val data = JSONObject(kk.monitors.value[key]?.toString() ?: "{}")
+                val bank = data.optJSONObject("bank")
+                val balance = bank?.optDouble("balance", 0.0) ?: 0.0
+                if (bank == null || balance < request.total) {
+                    store.answerRequest(request.id, "pending", "余额不足，没付成")
+                } else {
+                    val list = bank.optJSONArray("transactions") ?: JSONArray()
+                    list.put(JSONObject().put("type", "支出").put("amount", request.total).put("description", "为“我”的桃宝购物车买单"))
+                    bank.put("balance", balance - request.total).put("transactions", list)
+                    kk.putMonitor(key, data)
+                    store.answerRequest(request.id, "paid", note)
+                }
+            }
+            else -> return 0
+        }
+        return 1
     }
 
     /** 群聊里成员评论帖子，返回写进去几条。名字对不上成员的不算。 */

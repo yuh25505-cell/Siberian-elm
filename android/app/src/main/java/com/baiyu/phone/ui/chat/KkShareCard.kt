@@ -17,18 +17,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.LocalPinnableContainer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.baiyu.phone.data.entity.MessageEntity
+import com.baiyu.phone.data.taobao.TaobaoStore
 import com.baiyu.phone.ui.forum.ForumPostOverlay
 import org.json.JSONObject
 
 /**
- * 分享卡片：查岗线索、转发的帖子、分享的连载。
+ * 分享卡片：查岗线索、转发的帖子、分享的连载、购物车代付请求。
  * extra 里有 head/foot 就用它们，没有就按查岗线索显示；book 为 true 时左边带书脊。
- * extra 里有 postId 且 openable 时，点一下打开那篇帖子。
+ * extra 里有 postId 且 openable 时，点一下打开那篇帖子；有 payId 时底部显示代付结果。
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -36,7 +39,12 @@ fun KkShareCard(m: MessageEntity, onTap: () -> Unit, onLongPress: () -> Unit, op
     val colors = MaterialTheme.colorScheme
     val info = remember(m.extra) { runCatching { JSONObject(m.extra) }.getOrDefault(JSONObject()) }
     val head = info.optString("head").ifBlank { "🔍 查岗线索：${info.optString("item")}" }
-    val foot = info.optString("foot").ifBlank { "来源：${info.optString("area")}" }
+    val payId = info.optString("payId")
+    val foot = if (payId.isBlank()) {
+        info.optString("foot").ifBlank { "来源：${info.optString("area")}" }
+    } else {
+        payStatus(payId)
+    }
     val meta = info.optString("meta")
     val postId = info.optString("postId")
     var opened by remember(m.extra) { mutableStateOf(false) }
@@ -85,4 +93,19 @@ fun KkShareCard(m: MessageEntity, onTap: () -> Unit, onLongPress: () -> Unit, op
         }
     }
     if (opened) ForumPostOverlay(postId) { opened = false }
+}
+
+/** 代付请求现在的结果，跟着桃宝数据实时变。 */
+@Composable
+private fun payStatus(id: String): String {
+    val context = LocalContext.current.applicationContext
+    val store = remember { TaobaoStore.get(context) }
+    val state by store.value.collectAsStateWithLifecycle()
+    val r = state.requests.firstOrNull { it.id == id } ?: return "请求已失效"
+    val status = when (r.status) {
+        "paid" -> "✅ 已代付"
+        "rejected" -> "✖ 已拒绝"
+        else -> "等待回应"
+    }
+    return if (r.note.isBlank()) status else "$status · ${r.note}"
 }

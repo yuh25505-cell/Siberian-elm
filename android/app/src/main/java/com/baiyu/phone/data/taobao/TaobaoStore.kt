@@ -25,6 +25,16 @@ data class Food(val id: String, val name: String, val price: Double, val image: 
 /** 外卖订单：recipientId 是送给哪个角色。 */
 data class FoodOrder(val id: String, val name: String, val price: Double, val recipientId: String, val timestamp: Long)
 
+/** 购物车代付请求：status 是 pending / paid / rejected，note 是对方附带说的话。 */
+data class PayRequest(
+    val id: String,
+    val chatId: String,
+    val total: Double,
+    val items: List<CartItem>,
+    val status: String = "pending",
+    val note: String = "",
+)
+
 /** 娃娃机默认的娃娃图，和网页版一样。 */
 val DEFAULT_DOLLS = listOf(
     "https://i.postimg.cc/3rCsgRTN/tkwwj2.png",
@@ -46,6 +56,7 @@ data class TaobaoState(
     val foodOrders: List<FoodOrder> = emptyList(),
     /** 娃娃机图库；空的就用默认图。 */
     val dolls: List<String> = emptyList(),
+    val requests: List<PayRequest> = emptyList(),
 )
 
 /** 桃宝的全部数据。备份时跟设置一起进出。全应用只用一份，用 get 取。 */
@@ -134,6 +145,35 @@ class TaobaoStore private constructor(ctx: Context) {
         save(cur.copy(cart = emptyList(), orders = orders.reversed() + cur.orders, transactions = listOf(record) + cur.transactions))
     }
 
+    /** 按现在的购物车记一个代付请求。 */
+    fun addRequest(chatId: String): PayRequest {
+        val r = PayRequest(UUID.randomUUID().toString(), chatId, cartTotal(), state.value.cart)
+        save(state.value.copy(requests = state.value.requests + r))
+        return r
+    }
+
+    /** 改代付请求的结果；变成 paid 时，请求里的商品变成订单并从购物车拿掉（钱由角色出，不记我的明细）。 */
+    fun answerRequest(id: String, status: String, note: String) {
+        val cur = state.value
+        val r = cur.requests.firstOrNull { it.id == id && it.status == "pending" } ?: return
+        val requests = cur.requests.map { if (it.id == id) it.copy(status = status, note = note) else it }
+        if (status != "paid") {
+            save(cur.copy(requests = requests))
+            return
+        }
+        val now = System.currentTimeMillis()
+        val orders = r.items.mapIndexedNotNull { i, item ->
+            cur.products.firstOrNull { it.id == item.productId }?.let { p ->
+                Order(UUID.randomUUID().toString(), p.name, p.price, p.image, item.quantity, now + i)
+            }
+        }
+        val cart = cur.cart.mapNotNull { c ->
+            val left = c.quantity - (r.items.firstOrNull { it.productId == c.productId }?.quantity ?: 0)
+            if (left > 0) c.copy(quantity = left) else null
+        }
+        save(cur.copy(cart = cart, orders = orders.reversed() + cur.orders, requests = requests))
+    }
+
     /** 记一笔钱包明细（余额另外改）。 */
     fun addRecord(amount: Double, description: String) {
         val record = Transaction(UUID.randomUUID().toString(), amount, description, System.currentTimeMillis())
@@ -188,10 +228,15 @@ class TaobaoStore private constructor(ctx: Context) {
             JSONObject().put("id", it.id).put("name", it.name).put("price", it.price)
                 .put("recipientId", it.recipientId).put("timestamp", it.timestamp)
         }
+        val requests = s.requests.map { r ->
+            JSONObject().put("id", r.id).put("chatId", r.chatId).put("total", r.total)
+                .put("items", JSONArray(r.items.map { JSONObject().put("productId", it.productId).put("quantity", it.quantity) }))
+                .put("status", r.status).put("note", r.note)
+        }
         return JSONObject().put("products", JSONArray(products)).put("cart", JSONArray(cart))
             .put("orders", JSONArray(orders)).put("transactions", JSONArray(transactions)).put("reviews", reviews)
             .put("foods", JSONArray(foods)).put("foodOrders", JSONArray(foodOrders))
-            .put("dolls", JSONArray(s.dolls))
+            .put("dolls", JSONArray(s.dolls)).put("requests", JSONArray(requests))
     }
 
     private fun decode(o: JSONObject) = TaobaoState(
@@ -219,6 +264,13 @@ class TaobaoStore private constructor(ctx: Context) {
             )
         },
         strings(o.optJSONArray("dolls")),
+        objects(o.optJSONArray("requests")).map { r ->
+            PayRequest(
+                r.optString("id"), r.optString("chatId"), r.optDouble("total", 0.0),
+                objects(r.optJSONArray("items")).map { CartItem(it.optString("productId"), it.optInt("quantity", 1)) },
+                r.optString("status", "pending"), r.optString("note"),
+            )
+        },
     )
 
     private fun decodeReviews(o: JSONObject?): Map<String, List<Review>> {

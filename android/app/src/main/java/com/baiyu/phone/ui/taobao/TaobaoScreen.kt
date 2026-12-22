@@ -41,6 +41,7 @@ fun TaobaoScreen() {
     var deletingRecord by remember { mutableStateOf<Transaction?>(null) }
     var paying by remember { mutableStateOf<Double?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
+    var requesting by remember { mutableStateOf(false) }
 
     val detail = state.products.firstOrNull { it.id == detailId }
     val order = state.orders.firstOrNull { it.id == orderId }
@@ -85,16 +86,21 @@ fun TaobaoScreen() {
                             editing = true
                         },
                     )
-                    1 -> CartPage(
-                        state,
-                        store.cartTotal(),
-                        onChange = { id, n -> store.changeQuantity(id, n) },
-                        onRemove = { store.removeFromCart(it) },
-                        onCheckout = {
-                            val total = store.cartTotal()
-                            if (total > balance) message = "余额不足！" else paying = total
-                        },
-                    )
+                    1 -> {
+                        CartPage(
+                            state,
+                            store.cartTotal(),
+                            onChange = { id, n -> store.changeQuantity(id, n) },
+                            onRemove = { store.removeFromCart(it) },
+                            onCheckout = {
+                                val total = store.cartTotal()
+                                if (total > balance) message = "余额不足！" else paying = total
+                            },
+                        )
+                        if (store.cartTotal() > 0) {
+                            OrangeButton("分享给Ta代付", Modifier.align(Alignment.TopEnd).padding(top = 7.dp, end = 16.dp)) { requesting = true }
+                        }
+                    }
                     2 -> OrdersPage(state.orders) { orderId = it.id }
                     else -> {
                         MinePage(balance, state.transactions) { deletingRecord = it }
@@ -122,6 +128,7 @@ fun TaobaoScreen() {
         }
     }
 
+    if (requesting) PayRequestDialog { requesting = false }
     actions?.let { p ->
         AppleDialog(
             title = p.name,
