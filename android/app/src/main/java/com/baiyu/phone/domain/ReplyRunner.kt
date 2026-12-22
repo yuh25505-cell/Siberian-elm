@@ -67,7 +67,7 @@ class ReplyRunner(
         try {
             val raw = client.complete(cfg, system, history)
             val parsed = ReplyParser.parse(raw, character.name)
-            val noted = if (character.offlineEnabled) ChatExtras.Noted() else ChatExtras.apply(raw, cid, character.name)
+            val noted = if (character.offlineEnabled) ChatExtras.Noted() else ChatExtras.apply(raw, cid, character.name, character.avatarPath)
             val preview = write(cid, id, t0, lovers(cid, parsed, noted), rows, character, stickers, noted.count)
             touch(cid, preview)
             return preview

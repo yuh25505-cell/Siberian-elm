@@ -8,9 +8,11 @@ import com.baiyu.phone.data.kk.KkStore
 import com.baiyu.phone.data.lovers.LoversStore
 import com.baiyu.phone.data.memory.MemoryStore
 import com.baiyu.phone.data.space.SpaceStore
+import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.data.taobao.TaobaoStore
 import com.baiyu.phone.domain.lovers.LoversActions
 import com.baiyu.phone.domain.space.SpaceActions
+import com.baiyu.phone.domain.weibo.WeiboChatActions
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -109,8 +111,12 @@ object ChatExtras {
         }
     }
 
+    /** 后台行动时额外告诉AI能怎么玩微博。 */
+    fun weiboPrompt(cid: String, name: String): String =
+        (app as? BaiyuApp)?.let { WeiboChatActions.prompt(it.weibo, cid, name) }.orEmpty()
+
     /** 从AI原文里找出回忆、约定、情侣空间、帖子评论、代付回应的指令并执行。 */
-    fun apply(raw: String, cid: String, name: String): Noted {
+    fun apply(raw: String, cid: String, name: String, avatar: String): Noted {
         val ctx = app ?: return Noted()
         val items = items(raw)
         val store = MemoryStore.get(ctx)
@@ -139,6 +145,7 @@ object ChatExtras {
         count += LoversActions.apply(LoversStore.get(ctx), cid, items)
         count += SpaceActions.apply(SpaceStore.get(ctx), cid, name, items)
         count += comment(ctx, items) { name }
+        count += WeiboChatActions.apply((ctx as BaiyuApp).weibo, cid, name, avatar, items)
         count += pay(ctx, cid, items)
         val answer = items.firstOrNull { it.optString("type") == "lovers_space_response" }
         return Noted(

@@ -9,6 +9,7 @@ import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.entity.MessageStatus
 import com.baiyu.phone.data.entity.MessageType
 import com.baiyu.phone.data.settings.BackgroundStore
+import com.baiyu.phone.domain.ChatExtras
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -52,7 +53,9 @@ class BackgroundTicker(private val app: BaiyuApp) : Application.ActivityLifecycl
 
             val now = LocalDateTime.now().format(DateTimeFormatter.ofPattern("M月d日 HH:mm"))
             val hint = "[系统提示：现在是$now。这是你的一次后台独立行动，用户没有发新消息。请按你的人设选一件事主动去做：" +
-                "给用户发消息（有快到时间的约定就先提醒，其次接着没聊完的话题）、更新状态、发动态，或者在已开通的情侣空间里活动。]"
+                "给用户发消息（有快到时间的约定就先提醒，其次接着没聊完的话题）、更新状态、发动态、给最近的动态点赞或评论、" +
+                "发微博、评论微博、在已开通的情侣空间里活动，或者时机合适时用 {\"type\": \"video_call_request\"} 给用户打视频。]" +
+                ChatExtras.weiboPrompt(c.id, c.name)
             // 每个聊天只留一条后台提示，编号固定，新的盖掉旧的
             dao.save(MessageEntity("bg_${c.id}", c.id, "user", hint, MessageStatus.DONE, System.currentTimeMillis(), MessageType.HINT))
             ReplyService.start(app, c.id)
