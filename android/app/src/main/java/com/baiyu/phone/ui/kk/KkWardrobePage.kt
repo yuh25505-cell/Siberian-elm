@@ -127,7 +127,11 @@ internal fun KkWardrobePage(vm: KkViewModel) {
                         .clickable { if (on) worn.remove(kind) else worn[kind] = item }.padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(item.optString("icon"), fontSize = 36.sp)
+                    val art = item.optString("imagePrompt")
+                    KkImage(
+                        if (art.isBlank()) "" else "clothing product photography, $art, white background, flat lay style, no human",
+                        Modifier.size(84.dp).clip(RoundedCornerShape(12.dp)),
+                    ) { Text(item.optString("icon"), fontSize = 36.sp) }
                     Column(Modifier.padding(start = 14.dp)) {
                         Text(item.optString("name"), color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp)
                         Text(item.optString("description"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)

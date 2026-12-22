@@ -28,6 +28,7 @@ fun KkScreen() {
     val houses by vm.store.value.collectAsStateWithLifecycle()
     val characters by remember { app.db.characterDao().all() }.collectAsState(emptyList())
     val house = vm.who?.let { houses[it.id] }
+    val banner = Modifier.fillMaxWidth().height(150.dp)
 
     BackHandler(enabled = vm.page != "select") {
         when {
@@ -41,6 +42,7 @@ fun KkScreen() {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().navigationBarsPadding()) {
         when {
             vm.page == "house" && house != null -> Column(Modifier.fillMaxSize()) {
+                KkImage(house.imagePrompt, banner)
                 Box(Modifier.weight(1f)) { KkHousePage(vm, house) }
                 Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)) {
                     KkPill("📹 监控") { vm.page = "monitor" }
@@ -49,7 +51,10 @@ fun KkScreen() {
             }
             vm.page == "monitor" && house != null -> KkMonitorPage(vm, house)
             vm.page == "wardrobe" && house != null -> KkWardrobePage(vm)
-            vm.page == "area" && house != null -> KkAreaPage(vm, house)
+            vm.page == "area" && house != null -> Column(Modifier.fillMaxSize()) {
+                KkImage(house.areas.firstOrNull { it.name == vm.areaName }?.imagePrompt.orEmpty(), banner)
+                Box(Modifier.weight(1f)) { KkAreaPage(vm, house) }
+            }
             vm.page == "computer" && house != null -> KkComputerPage(vm, house)
             else -> KkSelectPage(characters.filter { !it.isGroup }) { vm.pick(it) }
         }
