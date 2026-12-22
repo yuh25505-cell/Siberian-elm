@@ -28,7 +28,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.domain.reply.PollCodec
-import com.baiyu.phone.ui.components.Avatar
 
 /**
  * 群投票卡片：问题、每个选项一条带占比底色的行（右边是票数，我投的选项前面打勾）、底部总人数和操作。
@@ -57,7 +56,7 @@ fun PollRow(
         verticalAlignment = Alignment.Top
     ) {
         if (speaker != null && showSpeaker) {
-            Avatar(speaker.avatarPath, speaker.name, 36.dp)
+            BubbleAvatar(m, speaker, myName)
             Spacer(Modifier.width(8.dp))
         }
         Column(horizontalAlignment = if (isUser) Alignment.End else Alignment.Start) {
@@ -141,6 +140,10 @@ fun PollRow(
                     )
                 }
             }
+        }
+        if (isUser) {
+            Spacer(Modifier.width(8.dp))
+            BubbleAvatar(m, speaker, myName)
         }
     }
 }

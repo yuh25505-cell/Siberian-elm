@@ -29,7 +29,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.domain.reply.RedPacketCodec
-import com.baiyu.phone.ui.components.Avatar
 
 private val Active = Color(0xFFF2564D)
 private val Opened = Color(0xFFE3B1AD)
@@ -65,7 +64,7 @@ fun RedPacketRow(
         verticalAlignment = Alignment.Top
     ) {
         if (speaker != null && showSpeaker) {
-            Avatar(speaker.avatarPath, speaker.name, 36.dp)
+            BubbleAvatar(m, speaker, myName)
             Spacer(Modifier.width(8.dp))
         }
         Column(horizontalAlignment = if (isUser) Alignment.End else Alignment.Start) {
@@ -122,6 +121,10 @@ fun RedPacketRow(
                     )
                 }
             }
+        }
+        if (isUser) {
+            Spacer(Modifier.width(8.dp))
+            BubbleAvatar(m, speaker, myName)
         }
     }
 }

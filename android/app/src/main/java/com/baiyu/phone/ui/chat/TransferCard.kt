@@ -42,10 +42,7 @@ fun TransferCard(m: MessageEntity, onTap: () -> Unit, onLongPress: () -> Unit) {
         else -> "点击收款"
     }
     val title = m.content.ifBlank { if (info.refund) "转账已退还" else "转账" }
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = if (fromUser) Arrangement.End else Arrangement.Start
-    ) {
+    Row {
         Column(
             modifier = Modifier
                 .widthIn(max = 260.dp)

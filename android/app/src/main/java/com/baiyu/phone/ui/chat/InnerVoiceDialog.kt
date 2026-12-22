@@ -91,6 +91,7 @@ fun InnerVoiceDialog(items: List<MessageEntity>, onClear: () -> Unit, onDismiss:
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center
                     )
                 } else if (!history) {
+                    BubbleAvatar(items.first(), null, "", Modifier.align(Alignment.CenterHorizontally).padding(bottom = 10.dp))
                     InnerVoiceBlock(items.first())
                 } else {
                     items.forEach { m ->

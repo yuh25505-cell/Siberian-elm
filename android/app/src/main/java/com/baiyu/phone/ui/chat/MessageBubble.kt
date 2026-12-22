@@ -98,11 +98,24 @@ fun MessageBubble(
                     CenterNotice(m.content, tap, onLongPress)
                 MessageType.LOVERS_INVITE -> InviteCard(m, { if (selecting) onTap() else onInviteTap() }, onLongPress)
                 MessageType.OFFLINE -> OfflineCard(m.content, tap, onLongPress)
-                MessageType.TRANSFER -> TransferCard(
-                    m = m,
-                    onTap = { if (selecting) onTap() else onTransferTap() },
-                    onLongPress = onLongPress
-                )
+                MessageType.TRANSFER -> Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = if (m.role == "user") Arrangement.End else Arrangement.Start
+                ) {
+                    if (m.role != "user") {
+                        BubbleAvatar(m, speaker, myName)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    TransferCard(
+                        m = m,
+                        onTap = { if (selecting) onTap() else onTransferTap() },
+                        onLongPress = onLongPress
+                    )
+                    if (m.role == "user") {
+                        Spacer(Modifier.width(8.dp))
+                        BubbleAvatar(m, speaker, myName)
+                    }
+                }
                 MessageType.RED_PACKET -> RedPacketRow(
                     m = m,
                     myName = myName,
