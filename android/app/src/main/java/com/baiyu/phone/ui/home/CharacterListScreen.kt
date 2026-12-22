@@ -37,6 +37,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.baiyu.phone.BaiyuApp
@@ -46,6 +48,7 @@ import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.Avatar
 import com.baiyu.phone.ui.components.ScreenTopBar
+import com.baiyu.phone.ui.favorite.FavoritesScreen
 import com.baiyu.phone.ui.space.SpaceDialog
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -67,6 +70,7 @@ fun CharacterListScreen(
     var deleting by remember { mutableStateOf<CharacterEntity?>(null) }
     var importFailed by remember { mutableStateOf(false) }
     var showSpace by remember { mutableStateOf(false) }
+    var showFavorites by remember { mutableStateOf(false) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -194,11 +198,27 @@ fun CharacterListScreen(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.weight(1f).clickable { showSpace = true }.padding(vertical = 14.dp)
             )
+            Text(
+                "收藏",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 15.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f).clickable { showFavorites = true }.padding(vertical = 14.dp)
+            )
         }
     }
 
     if (showSpace) {
         SpaceDialog { showSpace = false }
+    }
+
+    if (showFavorites) {
+        Dialog(
+            onDismissRequest = { showFavorites = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            FavoritesScreen()
+        }
     }
 
     if (creating) {
