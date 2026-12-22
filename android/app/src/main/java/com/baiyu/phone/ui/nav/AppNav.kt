@@ -23,6 +23,7 @@ import com.baiyu.phone.ui.groups.GroupCreateScreen
 import com.baiyu.phone.ui.groups.GroupEditScreen
 import com.baiyu.phone.ui.groups.GroupMembersScreen
 import com.baiyu.phone.ui.home.CharacterListScreen
+import com.baiyu.phone.ui.kk.KkScreen
 import com.baiyu.phone.ui.settings.ApiSettingsScreen
 import com.baiyu.phone.ui.settings.SettingsScreen
 import com.baiyu.phone.ui.stickers.StickerLibraryScreen
@@ -47,6 +48,7 @@ private object Route {
     const val STUDIO = "studio"
     const val TAOBAO = "taobao"
     const val DATE = "date"
+    const val KK = "kk"
     const val GAME_HALL = "game-hall"
     const val CHAT = "chat/{cid}"
     const val SETTINGS = "settings"
@@ -97,6 +99,7 @@ fun AppNav(openChat: String?, onOpenChatHandled: () -> Unit) {
                 onOpenStudio = { nav.navigate(Route.STUDIO) },
                 onOpenTaobao = { nav.navigate(Route.TAOBAO) },
                 onOpenDate = { nav.navigate(Route.DATE) },
+                onOpenKk = { nav.navigate(Route.KK) },
                 onOpenGameHall = { nav.navigate(Route.GAME_HALL) }
             )
         }
@@ -107,6 +110,7 @@ fun AppNav(openChat: String?, onOpenChatHandled: () -> Unit) {
         composable(Route.STUDIO) { StudioScreen() }
         composable(Route.TAOBAO) { TaobaoScreen() }
         composable(Route.DATE) { DateScreen() }
+        composable(Route.KK) { KkScreen() }
         composable(Route.GAME_HALL) { GameHallScreen() }
         composable(Route.APPEARANCE) {
             AppearanceScreen(
