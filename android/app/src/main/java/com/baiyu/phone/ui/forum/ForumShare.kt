@@ -13,65 +13,96 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.room.withTransaction
 import com.baiyu.phone.BaiyuApp
+import com.baiyu.phone.common.PendingChat
 import com.baiyu.phone.common.newId
 import com.baiyu.phone.data.entity.CharacterEntity
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.entity.MessageStatus
 import com.baiyu.phone.data.entity.MessageType
+import com.baiyu.phone.data.forum.ForumChapter
 import com.baiyu.phone.data.forum.ForumPost
+import com.baiyu.phone.data.forum.ForumSeries
+import com.baiyu.phone.service.ReplyService
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.AppleDialogFrame
 import com.baiyu.phone.ui.components.Avatar
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 
-/** 把帖子转发到聊天：聊天里放一条可见的转载内容，再放一条只给AI看的要求评论的提示（和网页版一样）。 */
-private suspend fun share(app: BaiyuApp, chat: CharacterEntity, post: ForumPost) {
-    val now = System.currentTimeMillis()
-    val short = if (post.content.length > 100) post.content.take(100) + "..." else post.content
-    val shown = "[转载的帖子]\n《${post.title}》\n作者: ${post.author}\n$short"
-    val who = if (chat.isGroup) "用户刚刚向群里转载了一个小组帖子。群里的成员们必须阅读，并按各自的人设发表评论或讨论。"
-    else "用户刚刚向你分享了一个小组帖子。你必须按自己的人设对这个帖子发表评论。"
-    val hint = "[系统指令：$who]\n--- 帖子开始 ---\n标题: ${post.title}\n作者: ${post.author}\n内容: ${post.content}\n--- 帖子结束 ---"
-    app.db.withTransaction {
-        app.db.messageDao().save(MessageEntity(newId(), chat.id, "user", shown, MessageStatus.DONE, now, MessageType.TEXT))
-        app.db.messageDao().save(MessageEntity(newId(), chat.id, "user", hint, MessageStatus.DONE, now + 1, MessageType.HINT))
-        app.db.characterDao().touch(chat.id, shown.take(60), now)
-    }
+/** 往聊天里放一张分享卡片，再放一条只给AI看的提示。 */
+private suspend fun send(app: BaiyuApp, chat: CharacterEntity, content: String, card: JSONObject, hint: String) {
+    app.repository.addUserItem(chat.id, MessageType.KK_ITEM, content, card.toString())
+    app.db.messageDao().save(
+        MessageEntity(newId(), chat.id, "user", hint, MessageStatus.DONE, System.currentTimeMillis() + 1, MessageType.HINT)
+    )
 }
 
-/** 居中弹窗：选转发给谁，转发完提示一下。 */
+/** 转发帖子（和网页版一样要求对方用 forum_comment 指令评论，评论会写进帖子）。 */
+private suspend fun sharePost(app: BaiyuApp, chat: CharacterEntity, post: ForumPost) {
+    val short = if (post.content.length > 100) post.content.take(100) + "..." else post.content
+    val name = if (chat.isGroup) "\"name\": \"成员本名\", " else ""
+    val who = if (chat.isGroup) "用户刚刚向群里转载了一个小组帖子。群里的成员们必须阅读，并按各自的人设评论这个帖子、在群里讨论。"
+    else "用户刚刚向你分享了一个小组帖子。你必须按自己的人设评论这个帖子，并在聊天里回应用户。"
+    val hint = "[系统指令：$who 评论帖子用这个指令（放进 chatResponse 数组）: " +
+        "{$name\"type\": \"forum_comment\", \"postId\": \"${post.id}\", \"commentText\": \"评论内容\"}]\n" +
+        "--- 帖子开始 ---\n标题: ${post.title}\n作者: ${post.author}\n内容: ${post.content}\n--- 帖子结束 ---"
+    val card = JSONObject().put("head", "【小组帖子】${post.title}").put("content", short).put("foot", "来自小组的分享")
+    send(app, chat, "[转载的帖子]\n《${post.title}》\n作者: ${post.author}\n$short", card, hint)
+}
+
+/** 分享连载：卡片上是最新一章的摘要，AI能看到最新章节全文。 */
+private suspend fun shareSeries(app: BaiyuApp, chat: CharacterEntity, series: ForumSeries, chapters: List<ForumChapter>) {
+    val latest = chapters.maxByOrNull { it.index } ?: return
+    val status = if (series.isFinished) "已完结" else "连载中"
+    val title = latest.title.replace(Regex("^第\\d+章\\s*"), "")
+    val summary = latest.summary.ifBlank { latest.content.take(100) }
+    val content = "【连载分享】${series.title}\nCP：${series.pairing}\n状态：$status | 共${chapters.size}章\n" +
+        "最新：第${latest.index}章 $title\n\n摘要：$summary"
+    val card = JSONObject().put("book", true).put("head", series.title)
+        .put("meta", "${series.pairing} · $status · 共${chapters.size}章")
+        .put("content", summary).put("foot", "最新：第${latest.index}章 $title")
+    val hint = "[系统指令] 请阅读用户分享的连载信息，并基于摘要与最新章节给出你的看法/建议。连载状态：$status。\n" +
+        "最新章节全文：\n${latest.content}"
+    send(app, chat, content, card, hint)
+}
+
+/** 居中弹窗：选分享给谁，分享完点“好”就跳进聊天让对方回复。 */
 @Composable
-internal fun ForumShareDialog(post: ForumPost, onClose: () -> Unit) {
+private fun ChatPicker(title: String, onSend: suspend (BaiyuApp, CharacterEntity) -> Unit, onClose: () -> Unit) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val scope = rememberCoroutineScope()
     var chats by remember { mutableStateOf<List<CharacterEntity>>(emptyList()) }
-    var sentTo by remember { mutableStateOf<String?>(null) }
+    var sentTo by remember { mutableStateOf<CharacterEntity?>(null) }
     var sending by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { chats = app.db.characterDao().all().first() }
 
     val done = sentTo
     if (done != null) {
+        val go = {
+            onClose()
+            if (app.apiSettings.config.value.ready) ReplyService.start(app, done.id)
+            PendingChat.id = done.id
+        }
         AppleDialog(
-            title = "已转发给“$done”",
-            actions = listOf(AppleAction("好", AppleAction.Style.Bold, onClose)),
-            onDismiss = onClose,
+            title = "已分享给“${done.name}”",
+            actions = listOf(AppleAction("好", AppleAction.Style.Bold, go)),
+            onDismiss = go,
         )
         return
     }
     AppleDialogFrame(onDismiss = onClose, actions = listOf(AppleAction("取消", onClick = onClose))) {
-        Text("转载帖子到", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
         Column(Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
             chats.forEach { c ->
                 Row(
                     Modifier.fillMaxWidth().clickable(enabled = !sending) {
                         sending = true
                         scope.launch {
-                            share(app, c, post)
-                            sentTo = c.name
+                            onSend(app, c)
+                            sentTo = c
                         }
                     }.padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -82,4 +113,14 @@ internal fun ForumShareDialog(post: ForumPost, onClose: () -> Unit) {
             }
         }
     }
+}
+
+@Composable
+internal fun ForumShareDialog(post: ForumPost, onClose: () -> Unit) {
+    ChatPicker("转载帖子到", { app, c -> sharePost(app, c, post) }, onClose)
+}
+
+@Composable
+internal fun SeriesShareDialog(series: ForumSeries, chapters: List<ForumChapter>, onClose: () -> Unit) {
+    ChatPicker("分享书籍到", { app, c -> shareSeries(app, c, series, chapters) }, onClose)
 }

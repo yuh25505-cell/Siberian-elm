@@ -1,6 +1,9 @@
 package com.baiyu.phone.domain
 
 import android.content.Context
+import com.baiyu.phone.common.newId
+import com.baiyu.phone.data.forum.ForumComment
+import com.baiyu.phone.data.forum.ForumStore
 import com.baiyu.phone.data.lovers.LoversStore
 import com.baiyu.phone.data.memory.MemoryStore
 import com.baiyu.phone.data.space.SpaceStore
@@ -11,7 +14,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** 单聊时额外带给AI的内容（约定、情侣空间），以及处理AI写日记、创建约定的指令。 */
+/** 单聊时额外带给AI的内容（约定、情侣空间），以及处理AI写日记、创建约定、评论帖子的指令。 */
 object ChatExtras {
     /** 一次回复里做了什么。accept 不为 null 表示对方回应了情侣空间邀请，reply 是他附带说的话。 */
     data class Noted(val count: Int = 0, val accept: Boolean? = null, val reply: String = "")
@@ -103,18 +106,10 @@ object ChatExtras {
         }
     }
 
-    /** 从AI原文里找出回忆、约定、情侣空间的指令并执行。 */
+    /** 从AI原文里找出回忆、约定、情侣空间、帖子评论的指令并执行。 */
     fun apply(raw: String, cid: String, name: String): Noted {
         val ctx = app ?: return Noted()
-        val items: List<JSONObject> = runCatching {
-            val whole = JSONObject(raw.substring(raw.indexOf('{'), raw.lastIndexOf('}') + 1))
-            val a = whole.getJSONArray("chatResponse")
-            (0 until a.length()).mapNotNull { a.optJSONObject(it) }
-        }.getOrElse {
-            Regex("\\{[^{}]*\\}").findAll(raw)
-                .mapNotNull { m -> runCatching { JSONObject(m.value) }.getOrNull() }
-                .toList()
-        }
+        val items = items(raw)
         val store = MemoryStore.get(ctx)
         var count = 0
         items.forEach { o ->
@@ -140,11 +135,42 @@ object ChatExtras {
         }
         count += LoversActions.apply(LoversStore.get(ctx), cid, items)
         count += SpaceActions.apply(SpaceStore.get(ctx), cid, name, items)
+        count += comment(ctx, items) { name }
         val answer = items.firstOrNull { it.optString("type") == "lovers_space_response" }
         return Noted(
             count,
             answer?.let { it.optString("decision") == "accept" },
             answer?.optString("responseText")?.trim().orEmpty()
         )
+    }
+
+    /** 群聊里成员评论帖子，返回写进去几条。名字对不上成员的不算。 */
+    fun groupComments(raw: String, members: List<String>): Int {
+        val ctx = app ?: return 0
+        return comment(ctx, items(raw)) { o -> o.optString("name").takeIf { it in members }.orEmpty() }
+    }
+
+    private fun comment(ctx: Context, items: List<JSONObject>, who: (JSONObject) -> String): Int {
+        val store = ForumStore.get(ctx)
+        var count = 0
+        items.filter { it.optString("type") == "forum_comment" }.forEachIndexed { i, o ->
+            val id = o.optString("postId").trim()
+            val text = o.optString("commentText").trim()
+            val author = who(o)
+            if (text.isEmpty() || author.isEmpty() || store.value.value.posts.none { it.id == id }) return@forEachIndexed
+            store.addComments(id, listOf(ForumComment(newId(), author, text, System.currentTimeMillis() + i)))
+            count++
+        }
+        return count
+    }
+
+    private fun items(raw: String): List<JSONObject> = runCatching {
+        val whole = JSONObject(raw.substring(raw.indexOf('{'), raw.lastIndexOf('}') + 1))
+        val a = whole.getJSONArray("chatResponse")
+        (0 until a.length()).mapNotNull { a.optJSONObject(it) }
+    }.getOrElse {
+        Regex("\\{[^{}]*\\}").findAll(raw)
+            .mapNotNull { m -> runCatching { JSONObject(m.value) }.getOrNull() }
+            .toList()
     }
 }

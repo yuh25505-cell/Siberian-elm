@@ -125,7 +125,8 @@ class ReplyRunner(
             if (members.isEmpty()) throw IllegalStateException("群里已经没有成员了")
             val raw = client.complete(cfg, system, history)
             val parsed = ReplyParser.parse(raw, members.first().name, group = true)
-            val preview = writeGroup(cid, id, t0, parsed, rows, group, members, stickers)
+            val commented = ChatExtras.groupComments(raw, members.map { it.name })
+            val preview = writeGroup(cid, id, t0, parsed, rows, group, members, stickers, commented)
             touch(cid, preview)
             return preview
         } catch (e: CancellationException) {
@@ -147,7 +148,8 @@ class ReplyRunner(
         rows: List<MessageEntity>,
         group: CharacterEntity,
         members: List<CharacterEntity>,
-        stickers: List<StickerEntity>
+        stickers: List<StickerEntity>,
+        commented: Int
     ): String {
         val dao = db.messageDao()
         val meta = GroupMeta.decode(group.groupMeta)
@@ -167,12 +169,13 @@ class ReplyRunner(
             val voted = if (parsed.votes.isEmpty()) 0 else polls.applyVotes(cid, parsed.votes, members)
             val managed = if (parsed.groupOps.isEmpty()) 0 else admins.applyAi(cid, parsed.groupOps, t0 + 1)
             val called = parsed.callRequest != null || parsed.callJoins.isNotEmpty()
-            if (grabbed > 0 || voted > 0 || managed > 0 || called) {
+            if (grabbed > 0 || voted > 0 || managed > 0 || called || commented > 0) {
                 dao.delete(pendingId)
                 return when {
                     grabbed > 0 -> "有成员领取了红包"
                     voted > 0 -> "有成员参与了投票"
                     managed > 0 -> "群管理有变动"
+                    commented > 0 -> "有成员评论了帖子"
                     else -> "发起了群视频"
                 }
             }

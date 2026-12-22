@@ -33,6 +33,7 @@ internal fun ForumBookshelfScreen(onBack: () -> Unit, onOpenPost: (String) -> Un
     val state by store.value.collectAsStateWithLifecycle()
     var detailId by rememberSaveable { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var sharing by remember { mutableStateOf<ForumSeries?>(null) }
     BackHandler { if (detailId != null) detailId = null else onBack() }
 
     val main = MaterialTheme.colorScheme.onSurface
@@ -82,6 +83,7 @@ internal fun ForumBookshelfScreen(onBack: () -> Unit, onOpenPost: (String) -> Un
                                     if (s.isFinished) "已完结" else if (seriesBusyId == s.id) "生成中…" else "追更",
                                     enabled = !s.isFinished && seriesBusyId == null,
                                 ) { writeNextChapter(app, s.id) { error = it } }
+                                MiniButton("分享", enabled = l != null) { sharing = s }
                             }
                         }
                     }
@@ -100,11 +102,14 @@ internal fun ForumBookshelfScreen(onBack: () -> Unit, onOpenPost: (String) -> Un
                         )
                         Text("题材：${detail.type.ifBlank { "未设置" }} · 文风：${detail.style.ifBlank { "未设置" }}", color = main)
                         Spacer(Modifier.height(4.dp))
-                        MiniButton(
-                            if (detail.isFinished) "已完结" else if (seriesBusyId == detail.id) "生成中…" else "追更第${next}章",
-                            primary = true,
-                            enabled = !detail.isFinished && seriesBusyId == null,
-                        ) { writeNextChapter(app, detail.id) { error = it } }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            MiniButton(
+                                if (detail.isFinished) "已完结" else if (seriesBusyId == detail.id) "生成中…" else "追更第${next}章",
+                                primary = true,
+                                enabled = !detail.isFinished && seriesBusyId == null,
+                            ) { writeNextChapter(app, detail.id) { error = it } }
+                            MiniButton("分享", enabled = chapters.isNotEmpty()) { sharing = detail }
+                        }
                     }
                 }
                 items(chapters, key = { it.id }) { ch ->
@@ -116,6 +121,10 @@ internal fun ForumBookshelfScreen(onBack: () -> Unit, onOpenPost: (String) -> Un
                 }
             }
         }
+    }
+
+    sharing?.let { s ->
+        SeriesShareDialog(s, state.chapters.filter { it.seriesId == s.id }) { sharing = null }
     }
 
     error?.let {

@@ -6,6 +6,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.baiyu.phone.common.NEW_ID
+import com.baiyu.phone.common.PendingChat
 import com.baiyu.phone.data.entity.StickerKind
 import com.baiyu.phone.ui.call.CallRecordDetailScreen
 import com.baiyu.phone.ui.call.CallRecordsScreen
@@ -86,6 +87,13 @@ fun AppNav(openChat: String?, onOpenChatHandled: () -> Unit) {
         if (openChat != null) {
             nav.navigate(Route.chat(openChat)) { launchSingleTop = true }
             onOpenChatHandled()
+        }
+    }
+
+    LaunchedEffect(PendingChat.id) {
+        PendingChat.id?.let {
+            nav.navigate(Route.chat(it)) { launchSingleTop = true }
+            PendingChat.id = null
         }
     }
 
