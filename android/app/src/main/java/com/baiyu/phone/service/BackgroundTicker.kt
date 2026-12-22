@@ -52,7 +52,7 @@ class BackgroundTicker(private val app: BaiyuApp) : Application.ActivityLifecycl
 
             val now = LocalDateTime.now().format(DateTimeFormatter.ofPattern("M月d日 HH:mm"))
             val hint = "[系统提示：现在是$now。这是你的一次后台独立行动，用户没有发新消息。请按你的人设选一件事主动去做：" +
-                "给用户发消息（上个话题没聊完就优先接着聊）、更新状态、发动态，或者在已开通的情侣空间里活动。]"
+                "给用户发消息（有快到时间的约定就先提醒，其次接着没聊完的话题）、更新状态、发动态，或者在已开通的情侣空间里活动。]"
             // 每个聊天只留一条后台提示，编号固定，新的盖掉旧的
             dao.save(MessageEntity("bg_${c.id}", c.id, "user", hint, MessageStatus.DONE, System.currentTimeMillis(), MessageType.HINT))
             ReplyService.start(app, c.id)
