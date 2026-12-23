@@ -1,5 +1,6 @@
 package com.baiyu.phone.ui.groups
 
+import com.baiyu.phone.ui.chat.ChatLookSection
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -119,6 +120,7 @@ fun GroupEditScreen(
                 RowDivider()
                 GroupedValueRow("专属表情", "") { onOpenStickers(id) }
             }
+            ChatLookSection(id)
             ChatHistorySection(id, vm.name)
             GroupedList {
                 GroupedActionRow("删除群聊", destructive = true) { confirmDelete = true }

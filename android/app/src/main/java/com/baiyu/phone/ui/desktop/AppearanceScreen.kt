@@ -19,6 +19,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.baiyu.phone.BaiyuApp
+import com.baiyu.phone.ui.components.AppleDialog
+import com.baiyu.phone.ui.components.AppleAction
+import com.baiyu.phone.data.settings.ChatLookStore
 import com.baiyu.phone.data.settings.ThemeMode
 import com.baiyu.phone.ui.components.AppleInputDialog
 import com.baiyu.phone.ui.components.GroupedActionRow
@@ -45,6 +48,13 @@ fun AppearanceScreen(onOpenMore: () -> Unit, onOpenIcons: () -> Unit, onOpenPres
     val ds by app.desktop.value.collectAsStateWithLifecycle()
     val mode by app.themeSettings.mode.collectAsStateWithLifecycle()
     var askPassword by remember { mutableStateOf(false) }
+    val chatLooks = remember { ChatLookStore.get(app) }
+    val looks by chatLooks.value.collectAsStateWithLifecycle()
+    var confirmClear by remember { mutableStateOf(false) }
+    var cleared by remember { mutableStateOf<Int?>(null) }
+    val chatPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) app.avatars.saveFromUri(uri)?.let { chatLooks.setGlobal(it) }
+    }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) app.avatars.saveFromUri(uri)?.let { app.desktop.setWallpaper(it) }
@@ -90,6 +100,17 @@ fun AppearanceScreen(onOpenMore: () -> Unit, onOpenIcons: () -> Unit, onOpenPres
                 }
             }
             GroupedList {
+                GroupedValueRow("全局聊天背景", if (looks.global.isBlank()) "默认" else "已设置") {
+                    chatPicker.launch("image/*")
+                }
+                if (looks.global.isNotBlank()) {
+                    RowDivider()
+                    GroupedActionRow("移除全局聊天背景", destructive = true) { chatLooks.setGlobal("") }
+                }
+                RowDivider()
+                GroupedActionRow("清空所有单聊背景", destructive = true) { confirmClear = true }
+            }
+            GroupedList {
                 GroupedRow("自定义图标", onClick = onOpenIcons)
                 RowDivider()
                 GroupedRow("主屏幕预设", onClick = onOpenPresets)
@@ -116,6 +137,29 @@ fun AppearanceScreen(onOpenMore: () -> Unit, onOpenIcons: () -> Unit, onOpenPres
                 GroupedRow("更多设置", onClick = onOpenMore)
             }
         }
+    }
+
+    if (confirmClear) {
+        AppleDialog(
+            title = "确认操作",
+            message = "将移除所有单独设置的聊天背景，统一使用全局背景。",
+            onDismiss = { confirmClear = false },
+            actions = listOf(
+                AppleAction("取消") { confirmClear = false },
+                AppleAction("清空", AppleAction.Style.Destructive) {
+                    confirmClear = false
+                    cleared = chatLooks.clearBackgrounds()
+                }
+            )
+        )
+    }
+    cleared?.let { n ->
+        AppleDialog(
+            title = "操作成功",
+            message = "已清空 $n 个单聊背景",
+            onDismiss = { cleared = null },
+            actions = listOf(AppleAction("好") { cleared = null })
+        )
     }
 
     if (askPassword) {

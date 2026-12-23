@@ -17,6 +17,7 @@ import com.baiyu.phone.data.game.LudoBankStore
 import com.baiyu.phone.data.settings.ApiConfig
 import com.baiyu.phone.data.settings.ApiSettingsStore
 import com.baiyu.phone.data.settings.BackgroundStore
+import com.baiyu.phone.data.settings.ChatLookStore
 import com.baiyu.phone.data.settings.CoupleStore
 import com.baiyu.phone.data.settings.DesktopStore
 import com.baiyu.phone.data.settings.FontStore
@@ -168,6 +169,7 @@ class BackupImporter(
         LoversStore.get(ctx).restore(settings?.optJSONObject("lovers"), file)
         BackgroundStore.get(ctx).restore(settings?.optJSONObject("background"))
         RelationStore.get(ctx).restore(settings?.optJSONObject("relations"))
+        ChatLookStore.get(ctx).restore(settings?.optJSONObject("chatLook"), file)
         AuroraStore.get(ctx).restore(settings?.optJSONArray("aurora"))
     }
 

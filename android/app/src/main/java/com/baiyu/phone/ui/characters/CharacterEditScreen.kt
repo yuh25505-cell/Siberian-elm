@@ -35,6 +35,7 @@ import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.data.settings.Relation
 import com.baiyu.phone.data.settings.RelationStore
 import com.baiyu.phone.domain.RelationFlow
+import com.baiyu.phone.ui.chat.ChatLookSection
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleChoiceDialog
 import com.baiyu.phone.ui.components.AppleDialog
@@ -165,6 +166,7 @@ fun CharacterEditScreen(
                     RowDivider()
                     GroupedValueRow("专属表情", "") { onOpenStickers(id) }
                 }
+                ChatLookSection(id)
                 ChatHistorySection(id, vm.name)
                 GroupedList {
                     if (relations.of(id).status == Relation.FRIEND) {
