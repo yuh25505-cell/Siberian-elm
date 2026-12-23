@@ -36,6 +36,7 @@ fun SettingsScreen(
     val app = LocalContext.current.applicationContext as BaiyuApp
     val mode by app.themeSettings.mode.collectAsStateWithLifecycle()
     var background by rememberSaveable { mutableStateOf(false) }
+    var passerby by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = background) { background = false }
     if (background) {
         BackgroundPage()
@@ -63,6 +64,8 @@ fun SettingsScreen(
                 GroupedRow(text = "我的表情") { onOpenStickers(StickerKind.USER) }
                 RowDivider()
                 GroupedRow(text = "AI通用表情") { onOpenStickers(StickerKind.COMMON) }
+                RowDivider()
+                GroupedRow(text = "路人头像库", onClick = { passerby = true })
             }
             GroupedList {
                 GroupedRow("跟随系统", mode == ThemeMode.SYSTEM) { app.themeSettings.set(ThemeMode.SYSTEM) }
@@ -74,4 +77,6 @@ fun SettingsScreen(
             BackupSection()
         }
     }
+
+    if (passerby) PasserbyLibraryDialog { passerby = false }
 }
