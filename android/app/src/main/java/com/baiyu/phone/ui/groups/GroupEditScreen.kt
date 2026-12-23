@@ -46,7 +46,7 @@ import com.baiyu.phone.ui.look.AvatarLookDialog
 
 /**
  * 群设定页：最上面是群头像和群名，接着是“群成员”入口（进去管成员、群主管理员、禁言、头衔），
- * 最下面是我在群里的名字、设定、记忆条数。删群会连聊天记录一起删，但成员角色本身不受影响。
+ * 最下面是我在群里的名字、设定、记忆条数、回复条数。删群会连聊天记录一起删，但成员角色本身不受影响。
  */
 @Composable
 fun GroupEditScreen(
@@ -111,6 +111,10 @@ fun GroupEditScreen(
             }
             GroupedList {
                 FieldRow("记忆条数", vm.maxMemory, KeyboardType.Number) { vm.maxMemory = it }
+                RowDivider()
+                FieldRow("最少回复条数", vm.replyMin, KeyboardType.Number) { vm.replyMin = it }
+                RowDivider()
+                FieldRow("最多回复条数", vm.replyMax, KeyboardType.Number) { vm.replyMax = it }
                 RowDivider()
                 GroupedValueRow("专属表情", "") { onOpenStickers(id) }
             }

@@ -29,7 +29,7 @@ import com.baiyu.phone.data.entity.WorldBookEntity
         StickerCategoryEntity::class,
         CallRecordEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {

@@ -12,8 +12,6 @@ import java.util.Locale
  * 红包、投票、群管理等等在对应的提示词文件里接在后面。
  */
 object GroupPromptBuilder {
-    private const val REPLY_MIN = 2
-    private const val REPLY_MAX = 5
 
     fun system(
         group: CharacterEntity,
@@ -29,7 +27,7 @@ object GroupPromptBuilder {
             append("# 【对话节奏铁律 (至关重要！)】\n")
             append("你的回复【必须】模拟真人的打字和思考习惯。不要一次性发送一大段文字，你应该将你想说的话，拆分成多条消息气泡来发送，")
             append("每条消息最好不要超过30个字。这会让对话看起来更自然、更真实。\n")
-            append("**每次回复的消息数量应控制在【$REPLY_MIN 到 $REPLY_MAX 条】之间。**\n")
+            append("**每次回复的消息数量应控制在【${group.replyMin} 到 ${group.replyMax} 条】之间。**\n")
             append("**角色回复顺序不固定，可以交叉回复，例如角色A、角色B、角色B、角色A、角色C这样的交叉顺序。")
             append("不一定要一个人全部说完了才轮到下一个人。角色之间【必须】有互动对话。**\n")
             append("# 【【【身份铁律：这是最高指令，必须严格遵守】】】\n")

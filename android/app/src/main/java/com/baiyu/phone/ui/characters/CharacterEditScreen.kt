@@ -65,6 +65,7 @@ fun CharacterEditScreen(
     var pickingMode by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var showLook by remember { mutableStateOf(false) }
+    var showLibrary by remember { mutableStateOf(false) }
     var confirmBlock by remember { mutableStateOf(false) }
     val relations by RelationStore.get(app).value.collectAsStateWithLifecycle()
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -116,6 +117,10 @@ fun CharacterEditScreen(
             GroupedList {
                 FieldRow("记忆条数", vm.maxMemory, KeyboardType.Number) { vm.maxMemory = it }
                 RowDivider()
+                FieldRow("最少回复条数", vm.replyMin, KeyboardType.Number) { vm.replyMin = it }
+                RowDivider()
+                FieldRow("最多回复条数", vm.replyMax, KeyboardType.Number) { vm.replyMax = it }
+                RowDivider()
                 GroupedValueRow("世界书", if (linkedCount == 0) "无" else "${linkedCount} 本") {
                     pickingBooks = true
                 }
@@ -153,6 +158,8 @@ fun CharacterEditScreen(
                 GroupedList {
                     GroupedValueRow("头像与头像框", "") { showLook = true }
                     RowDivider()
+                    GroupedValueRow("头像库", "") { showLibrary = true }
+                    RowDivider()
                     GroupedValueRow("专属表情", "") { onOpenStickers(id) }
                 }
                 GroupedList {
@@ -168,6 +175,10 @@ fun CharacterEditScreen(
 
     if (showLook) {
         AvatarLookDialog(id) { showLook = false }
+    }
+
+    if (showLibrary) {
+        AvatarLibraryDialog(id) { showLibrary = false }
     }
 
     if (pickingBooks) {

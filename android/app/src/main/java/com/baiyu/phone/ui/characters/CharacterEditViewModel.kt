@@ -26,6 +26,8 @@ class CharacterEditViewModel(private val app: BaiyuApp, private val id: String) 
     var myName by mutableStateOf("")
     var myPersona by mutableStateOf("")
     var maxMemory by mutableStateOf("20")
+    var replyMin by mutableStateOf("2")
+    var replyMax by mutableStateOf("5")
     var linkedIds by mutableStateOf<Set<String>>(emptySet())
     var avatarPath by mutableStateOf("")
 
@@ -62,6 +64,8 @@ class CharacterEditViewModel(private val app: BaiyuApp, private val id: String) 
                     myName = c.myName
                     myPersona = c.myPersona
                     maxMemory = c.maxMemory.toString()
+                    replyMin = c.replyMin.toString()
+                    replyMax = c.replyMax.toString()
                     linkedIds = c.linkedWorldBookIds.split(',').filter { it.isNotBlank() }.toSet()
                     avatarPath = c.avatarPath
                     offlineEnabled = c.offlineEnabled
@@ -115,6 +119,8 @@ class CharacterEditViewModel(private val app: BaiyuApp, private val id: String) 
         viewModelScope.launch {
             val now = System.currentTimeMillis()
             val base = original ?: CharacterEntity(id = newId(), name = "", updatedAt = now, createdAt = now)
+            val low = replyMin.trim().toIntOrNull()?.coerceIn(1, 50) ?: 1
+            val high = replyMax.trim().toIntOrNull()?.coerceIn(1, 50) ?: 5
             val entity = base.copy(
                 name = name.trim().ifBlank { "未命名" },
                 avatarPath = avatarPath,
@@ -122,6 +128,8 @@ class CharacterEditViewModel(private val app: BaiyuApp, private val id: String) 
                 myName = myName.trim(),
                 myPersona = myPersona.trim(),
                 maxMemory = maxMemory.trim().toIntOrNull()?.coerceIn(1, 500) ?: 20,
+                replyMin = minOf(low, high),
+                replyMax = maxOf(low, high),
                 linkedWorldBookIds = linkedIds.joinToString(","),
                 offlineEnabled = offlineEnabled,
                 offlinePrompt = offlinePrompt.trim(),

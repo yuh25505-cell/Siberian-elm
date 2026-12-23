@@ -29,6 +29,7 @@ object BackupCodec {
         .put("groupAnnouncement", c.groupAnnouncement).put("groupMeta", c.groupMeta)
         .put("visualCall", c.visualCall)
         .put("charCallImage", refs.ref(c.charCallImage)).put("userCallImage", refs.ref(c.userCallImage))
+        .put("replyMin", c.replyMin).put("replyMax", c.replyMax)
 
     fun callRecord(r: CallRecordEntity) = JSONObject()
         .put("id", r.id).put("chatId", r.chatId).put("startedAt", r.startedAt)
@@ -75,7 +76,9 @@ object BackupCodec {
         groupMeta = o.optString("groupMeta"),
         visualCall = o.optBoolean("visualCall", false),
         charCallImage = file(o.optString("charCallImage")),
-        userCallImage = file(o.optString("userCallImage"))
+        userCallImage = file(o.optString("userCallImage")),
+        replyMin = o.optInt("replyMin", 2),
+        replyMax = o.optInt("replyMax", 5)
     )
 
     fun worldBook(b: WorldBookEntity) = JSONObject()

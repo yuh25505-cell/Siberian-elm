@@ -31,6 +31,9 @@ class ChatClient {
     /** turns 里每项是 角色(user/assistant) 对 文字。 */
     suspend fun complete(cfg: ApiConfig, system: String, turns: List<Pair<String, String>>): String {
         val gemini = cfg.isGemini
+        if (!gemini && BLOCKED_SITES.any { cfg.baseUrl.contains(it, ignoreCase = true) }) {
+            throw IOException("API 请求已被拦截，因为该站点在黑名单中")
+        }
         val prompt = ImageMark.strip(system)
         // 只带最近几张图，免得每次请求越来越大
         val recent = turns.flatMap { ImageMark.paths(it.second) }.takeLast(MAX_IMAGES).toSet()
@@ -176,5 +179,6 @@ class ChatClient {
     private companion object {
         val JSON = "application/json".toMediaType()
         const val MAX_IMAGES = 3
+        val BLOCKED_SITES = listOf("api.pisces.ink", "aiapi.qzz.io", "api520.pro", "api521.pro", "api522.pro")
     }
 }

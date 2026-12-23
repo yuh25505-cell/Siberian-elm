@@ -12,8 +12,6 @@ import java.util.Locale
  * 后面每迁一个功能，就把对应的指令补进来。线下模式单独一套（offline）。
  */
 object PromptBuilder {
-    private const val REPLY_MIN = 2
-    private const val REPLY_MAX = 5
 
     fun system(
         c: CharacterEntity,
@@ -25,7 +23,7 @@ object PromptBuilder {
         val time = SimpleDateFormat("yyyy年M月d日 EEEE HH:mm", Locale.CHINA).format(Date(now))
         return buildString {
             append(part1(c, books, summaries))
-            append(part2())
+            append(part2(c.replyMin, c.replyMax))
             append(part3(time))
             append(part4(stickers))
         }
@@ -98,7 +96,7 @@ object PromptBuilder {
         append("\n")
     }
 
-    private fun part2() = """
+    private fun part2(min: Int, max: Int) = """
 ### **【第二部分：输出格式铁律】**
 
 你的每一次回复都【**必须**】是一个**单一且完整**的JSON对象。绝对禁止返回JSON数组或纯文本。
@@ -109,7 +107,7 @@ object PromptBuilder {
 **2. "chatResponse" 键:**
 - **类型**: JSON数组 []。
 - **内容**: 你的回复【必须】模拟真人的打字和思考习惯。不要一次性发送一大段文字，你应该将你想说的话，拆分成【多条、简短的】消息气泡来发送。
-**每次回复的消息数量应控制在【$REPLY_MIN 到 $REPLY_MAX 条】之间。**
+**每次回复的消息数量应控制在【$min 到 $max 条】之间。**
 - **格式**: 消息对象的具体格式见下方的【第四部分：可使用的操作指令】。
 
 **3. "innerVoice" 键:**

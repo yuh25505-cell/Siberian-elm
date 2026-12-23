@@ -24,6 +24,9 @@ interface CharacterDao {
     @Query("UPDATE characters SET lastPreview = CASE WHEN :preview LIKE '[SEND_LOCATION]%' THEN '[位置]' ELSE :preview END, updatedAt = :at WHERE id = :id")
     suspend fun touch(id: String, preview: String, at: Long)
 
+    @Query("UPDATE characters SET avatarPath = :path WHERE id = :id")
+    suspend fun setAvatar(id: String, path: String)
+
     @Query("UPDATE characters SET isPinned = :pinned WHERE id = :id")
     suspend fun pin(id: String, pinned: Boolean)
 

@@ -16,7 +16,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 群设定：改群名、群头像、我在群里的名字和设定、记忆条数；也可以删群。
+ * 群设定：改群名、群头像、我在群里的名字和设定、记忆条数、回复条数区间；也可以删群。
  * 成员的增减和群管理都在“群成员”页里直接生效，这里保存时只改上面这几项。
  */
 class GroupEditViewModel(private val app: BaiyuApp, private val id: String) : ViewModel() {
@@ -26,6 +26,8 @@ class GroupEditViewModel(private val app: BaiyuApp, private val id: String) : Vi
     var myName by mutableStateOf("我")
     var myPersona by mutableStateOf("")
     var maxMemory by mutableStateOf("10")
+    var replyMin by mutableStateOf("2")
+    var replyMax by mutableStateOf("5")
 
     var loaded by mutableStateOf(false)
         private set
@@ -47,6 +49,8 @@ class GroupEditViewModel(private val app: BaiyuApp, private val id: String) : Vi
                 myName = c.myName.ifBlank { "我" }
                 myPersona = c.myPersona
                 maxMemory = c.maxMemory.toString()
+                replyMin = c.replyMin.toString()
+                replyMax = c.replyMax.toString()
             }
             loaded = true
         }
@@ -65,12 +69,16 @@ class GroupEditViewModel(private val app: BaiyuApp, private val id: String) : Vi
         if (!loaded) return
         viewModelScope.launch {
             val base = app.characters.get(id) ?: return@launch
+            val low = replyMin.trim().toIntOrNull()?.coerceIn(1, 50) ?: 1
+            val high = replyMax.trim().toIntOrNull()?.coerceIn(1, 50) ?: 5
             val entity = base.copy(
                 name = name.trim().ifBlank { "我们的群聊" },
                 avatarPath = avatarPath,
                 myName = myName.trim().ifBlank { "我" },
                 myPersona = myPersona.trim(),
-                maxMemory = maxMemory.trim().toIntOrNull()?.coerceIn(1, 500) ?: 10
+                maxMemory = maxMemory.trim().toIntOrNull()?.coerceIn(1, 500) ?: 10,
+                replyMin = minOf(low, high),
+                replyMax = maxOf(low, high)
             )
             app.characters.save(entity)
             val oldAvatar = base.avatarPath

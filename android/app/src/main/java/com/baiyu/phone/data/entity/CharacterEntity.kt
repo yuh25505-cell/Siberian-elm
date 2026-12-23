@@ -12,6 +12,7 @@ const val DEFAULT_SUMMARY_PROMPT =
  * isGroup：是不是群聊；members：群聊里的成员（角色编号，逗号隔开），单聊时为空。
  * groupAnnouncement：群公告。groupMeta：群里的管理信息（群主、管理员、禁言、头衔、群昵称），见 GroupMeta。
  * visualCall：通话用“可视化界面”（对方画面和我的画面是两张图）；charCallImage、userCallImage：这两张图的路径。
+ * replyMin、replyMax：AI一次回复的消息条数区间。
  */
 @Entity(tableName = "characters")
 data class CharacterEntity(
@@ -44,5 +45,7 @@ data class CharacterEntity(
     val groupMeta: String = "",
     val visualCall: Boolean = false,
     val charCallImage: String = "",
-    val userCallImage: String = ""
+    val userCallImage: String = "",
+    val replyMin: Int = 2,
+    val replyMax: Int = 5
 )

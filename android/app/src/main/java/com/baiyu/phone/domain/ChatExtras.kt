@@ -1,12 +1,17 @@
 package com.baiyu.phone.domain
 
 import android.content.Context
+import android.net.Uri
 import com.baiyu.phone.common.newId
+import com.baiyu.phone.data.entity.MessageEntity
+import com.baiyu.phone.data.entity.MessageStatus
+import com.baiyu.phone.data.entity.MessageType
 import com.baiyu.phone.data.forum.ForumComment
 import com.baiyu.phone.data.forum.ForumStore
 import com.baiyu.phone.data.kk.KkStore
 import com.baiyu.phone.data.lovers.LoversStore
 import com.baiyu.phone.data.memory.MemoryStore
+import com.baiyu.phone.data.settings.LookStore
 import com.baiyu.phone.data.settings.Relation
 import com.baiyu.phone.data.settings.RelationStore
 import com.baiyu.phone.data.space.SpaceStore
@@ -16,13 +21,17 @@ import com.baiyu.phone.domain.lovers.LoversActions
 import com.baiyu.phone.domain.space.SpaceActions
 import com.baiyu.phone.domain.weibo.WeiboChatActions
 import com.baiyu.phone.ui.music.MusicChat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** 单聊时额外带给AI的内容（约定、情侣空间），以及处理AI写日记、创建约定、评论帖子、回应代付的指令。 */
+/** 单聊时额外带给AI的内容（约定、情侣空间、头像库），以及处理AI写日记、创建约定、评论帖子、回应代付、换头像的指令。 */
 object ChatExtras {
     /** 一次回复里做了什么。accept 不为 null 表示对方回应了情侣空间邀请，reply 是他附带说的话。 */
     data class Noted(val count: Int = 0, val accept: Boolean? = null, val reply: String = "")
@@ -40,6 +49,15 @@ object ChatExtras {
     }
 
     fun isFriend(cid: String): Boolean = app?.let { RelationStore.get(it).isFriend(cid) } ?: true
+
+    /** 角色头像库：名字对图片路径。存在 LookStore 里（键是 lib:角色编号:名字），跟着备份走。 */
+    fun avatarKey(cid: String, name: String) = "lib:$cid:$name"
+
+    fun avatarLibrary(picks: Map<String, String>, cid: String): Map<String, String> {
+        val prefix = avatarKey(cid, "")
+        return picks.filter { it.key.startsWith(prefix) && it.value.isNotBlank() }
+            .mapKeys { it.key.removePrefix(prefix) }
+    }
 
     fun prompt(cid: String, name: String): String {
         val ctx = app ?: return ""
@@ -107,6 +125,13 @@ object ChatExtras {
                 append(LoversActions.PROMPT)
             }
 
+            val avatars = avatarLibrary(LookStore.get(ctx).value.value.picks, cid)
+            if (avatars.isNotEmpty()) {
+                append("\n# 你的头像库 (可以根据对话内容或心情更换头像)\n")
+                avatars.keys.forEach { append("- ").append(it).append("\n") }
+                append("- **更换头像**: `{\"type\": \"change_avatar\", \"name\": \"头像名\"}`(头像名需在头像库列表中)\n")
+            }
+
             append("\n- **更新状态**: `{\"type\": \"update_status\", \"status_text\": \"正在做的事\"}`\n")
             append(SpaceActions.prompt(SpaceStore.get(ctx).value.value, cid, name))
             append(MusicChat.prompt(ctx as BaiyuApp, cid))
@@ -123,7 +148,7 @@ object ChatExtras {
     fun weiboPrompt(cid: String, name: String): String =
         (app as? BaiyuApp)?.let { WeiboChatActions.prompt(it.weibo, cid, name) }.orEmpty()
 
-    /** 从AI原文里找出回忆、约定、情侣空间、帖子评论、代付回应的指令并执行。 */
+    /** 从AI原文里找出回忆、约定、情侣空间、帖子评论、代付回应、换头像的指令并执行。 */
     fun apply(raw: String, cid: String, name: String, avatar: String): Noted {
         val ctx = app ?: return Noted()
         val items = items(raw)
@@ -156,6 +181,7 @@ object ChatExtras {
         count += WeiboChatActions.apply((ctx as BaiyuApp).weibo, cid, name, avatar, items)
         count += pay(ctx, cid, items)
         count += MusicChat.apply(ctx, cid, name, items)
+        count += changeAvatar(ctx, cid, name, items)
         if (items.any { it.optString("type") == "block_user" }) {
             RelationStore.get(ctx).set(cid, Relation.BLOCKED_BY_AI)
             count++
@@ -166,6 +192,24 @@ object ChatExtras {
             answer?.let { it.optString("decision") == "accept" },
             answer?.optString("responseText")?.trim().orEmpty()
         )
+    }
+
+    /** 角色从头像库里挑一张换上：复制一份当新头像（以后删库里的图不影响），聊天里留一条提示。 */
+    private fun changeAvatar(app: BaiyuApp, cid: String, name: String, items: List<JSONObject>): Int {
+        val o = items.lastOrNull { it.optString("type") == "change_avatar" } ?: return 0
+        val library = avatarLibrary(LookStore.get(app).value.value.picks, cid)
+        val source = library[o.optString("name").trim()] ?: return 0
+        CoroutineScope(Dispatchers.IO).launch {
+            val path = app.avatars.saveFromUri(Uri.fromFile(File(source))) ?: return@launch
+            app.db.characterDao().setAvatar(cid, path)
+            app.db.messageDao().save(
+                MessageEntity(
+                    newId(), cid, "assistant", "[$name 更换了头像]", MessageStatus.DONE,
+                    System.currentTimeMillis(), MessageType.PAT
+                )
+            )
+        }
+        return 1
     }
 
     /** 回应购物车代付：同意且余额够，就从角色手机的银行里扣钱并下单；余额不够请求继续等着。 */
