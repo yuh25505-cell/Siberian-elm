@@ -55,5 +55,8 @@ class MemoryStore private constructor(ctx: Context) {
         fun get(ctx: Context): MemoryStore = instance ?: synchronized(this) {
             instance ?: MemoryStore(ctx.applicationContext).also { instance = it }
         }
+
+        /** 给拿不到 Context 的地方用（应用启动时已经建好）。 */
+        fun current(): List<Memory> = instance?.items?.value.orEmpty()
     }
 }

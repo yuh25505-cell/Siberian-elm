@@ -7,6 +7,7 @@ import com.baiyu.phone.data.AppDatabase
 import com.baiyu.phone.data.backup.BackupExporter
 import com.baiyu.phone.data.backup.BackupImporter
 import com.baiyu.phone.data.files.AvatarStore
+import com.baiyu.phone.data.memory.MemoryStore
 import com.baiyu.phone.data.repo.CharacterRepository
 import com.baiyu.phone.data.repo.ChatRepository
 import com.baiyu.phone.data.repo.StickerRepository
@@ -63,6 +64,7 @@ class BaiyuApp : Application() {
     override fun onCreate() {
         super.onCreate()
         ChatExtras.init(this)
+        MemoryStore.get(this)
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_WORKING, "正在回复", NotificationManager.IMPORTANCE_LOW)

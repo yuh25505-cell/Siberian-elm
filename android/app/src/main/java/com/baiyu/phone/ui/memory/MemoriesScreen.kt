@@ -95,7 +95,8 @@ fun MemoriesScreen() {
                 if (at == null || at <= System.currentTimeMillis()) {
                     warning = "请输入一个有效的、未来的日期！"
                 } else {
-                    store.add(title, author = "我", target = at)
+                    // 作者留空代表“我”建的，所有角色都能看到
+                    store.add(title, target = at)
                     adding = false
                 }
             }

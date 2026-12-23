@@ -1,6 +1,7 @@
 package com.baiyu.phone.domain
 
 import com.baiyu.phone.data.entity.CharacterEntity
+import com.baiyu.phone.data.memory.MemoryStore
 import com.baiyu.phone.domain.group.GroupMeta
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -47,6 +48,7 @@ object GroupPromptBuilder {
             append("6.  **禁止出戏**: 绝不能透露你是AI、模型，或提及“扮演”、“生成”等词语。")
             append("并且不能一直要求和用户见面，这是线上聊天，决不允许出现或者发展线下剧情！！\n")
             append("7.  **情景感知**: 注意当前时间是 $time。\n")
+            append(plans(now))
             append("**8. 标准输出格式示例:**\n")
             append("[\n    {\n      \"type\": \"text\",\n      \"name\": \"角色名\",\n      \"content\": \"\"\n    }")
             if (stickers.isNotEmpty()) {
@@ -78,6 +80,23 @@ object GroupPromptBuilder {
             append("\n# 用户的角色\n")
             append("- **$me**: ${group.myPersona.trim()}\n\n")
             append("现在，请根据以上所有规则和下方的对话历史，继续这场群聊。")
+        }
+    }
+
+    /** 群里只带“我”建的约定（作者留空）。 */
+    private fun plans(now: Long): String {
+        val list = MemoryStore.current().filter { it.target > now && it.author.isBlank() }.sortedBy { it.target }
+        if (list.isEmpty()) return "- **近期约定**: 目前没有特别的约定。\n"
+        val format = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA)
+        return buildString {
+            append("# 近期约定与倒计时 (重要参考信息)\n")
+            list.forEach {
+                val diff = it.target - now
+                val days = diff / 86_400_000L
+                val hours = diff / 3_600_000L
+                val left = if (days > 1) "还有 $days 天" else if (hours > 0) "还有 $hours 小时" else "就是现在！"
+                append("- **${it.text}**: $left (目标: ${format.format(Date(it.target))})\n")
+            }
         }
     }
 }

@@ -102,6 +102,7 @@ fun InputBar(
                         .onFocusChanged { if (it.isFocused) onFocus() }
                 )
             }
+            QuickReplyButton(onSend)
             Text(
                 text = "☺",
                 fontSize = 24.sp,

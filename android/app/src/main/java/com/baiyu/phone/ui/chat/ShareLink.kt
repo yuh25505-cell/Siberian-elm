@@ -89,6 +89,12 @@ internal fun ShareLinkReader(l: ShareLink, onClose: () -> Unit) {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp).navigationBarsPadding()) {
                     Text(l.title, color = colors.onBackground, fontSize = 26.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
                     Text(
+                        "来源: ${l.source.ifBlank { "未知" }}",
+                        color = colors.onSurfaceVariant,
+                        fontSize = 14.sp,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                    Text(
                         l.content.ifBlank { "内容为空。" },
                         color = colors.onBackground,
                         fontSize = 17.sp,
