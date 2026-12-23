@@ -186,7 +186,8 @@ class BackupImporter(
                 apiKeys = a?.optString("apiKeys").orEmpty(),
                 model = a?.optString("model").orEmpty(),
                 temperature = a?.optDouble("temperature", ApiConfig.DEFAULT_TEMPERATURE.toDouble())
-                    ?.toFloat() ?: ApiConfig.DEFAULT_TEMPERATURE
+                    ?.toFloat() ?: ApiConfig.DEFAULT_TEMPERATURE,
+                imageKey = a?.optString("imageKey").orEmpty()
             )
         )
         theme.set(

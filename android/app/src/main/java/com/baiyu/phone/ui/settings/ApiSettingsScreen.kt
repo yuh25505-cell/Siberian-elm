@@ -38,6 +38,7 @@ fun ApiSettingsScreen(onDone: () -> Unit) {
     var keys by remember { mutableStateOf(saved.apiKeys) }
     var model by remember { mutableStateOf(saved.model) }
     var temperature by remember { mutableStateOf(saved.temperature.toString()) }
+    var imageKey by remember { mutableStateOf(saved.imageKey) }
     val gemini = url.trim().trimEnd('/') == ApiConfig.GEMINI_URL
 
     Column(
@@ -57,7 +58,8 @@ fun ApiSettingsScreen(onDone: () -> Unit) {
                             apiKeys = keys.trim(),
                             model = model.trim(),
                             temperature = temperature.trim().toFloatOrNull()?.coerceIn(0f, 2f)
-                                ?: ApiConfig.DEFAULT_TEMPERATURE
+                                ?: ApiConfig.DEFAULT_TEMPERATURE,
+                            imageKey = imageKey.trim()
                         )
                     )
                     onDone()
@@ -79,6 +81,9 @@ fun ApiSettingsScreen(onDone: () -> Unit) {
             }
             GroupedList {
                 FieldBlock("密钥", keys, minLines = 3) { keys = it }
+            }
+            GroupedList {
+                FieldRow("生图密钥", imageKey) { imageKey = it }
             }
         }
     }

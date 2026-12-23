@@ -82,6 +82,7 @@ class BackupExporter(
                 "api",
                 JSONObject().put("baseUrl", cfg.baseUrl).put("apiKeys", cfg.apiKeys)
                     .put("model", cfg.model).put("temperature", cfg.temperature.toDouble())
+                    .put("imageKey", cfg.imageKey)
             )
             .put("theme", theme.mode.value.name)
             .put("walletBalance", wallet.balance.value)

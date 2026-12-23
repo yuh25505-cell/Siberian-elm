@@ -24,14 +24,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.baiyu.phone.data.date.DateScene
+import com.baiyu.phone.data.settings.ApiSettingsStore
 import kotlin.math.abs
 
-/** 场景的 AI 图片网址。同一个场景每次拼出来一样，所以图不会变；没有描述就返回空。 */
+/** 场景的 AI 图片网址。填了生图密钥走带密钥的接口。同一个场景每次拼出来一样，所以图不会变；没有描述就返回空。 */
 internal fun dateImageUrl(scene: DateScene?, suffix: String = ""): String {
     if (scene == null || scene.imagePrompt.isBlank()) return ""
     val prompt = Uri.encode(scene.imagePrompt + suffix)
     val seed = abs(scene.id.hashCode() % 100000)
-    return "https://image.pollinations.ai/prompt/$prompt?width=1024&height=640&nologo=true&model=flux&seed=$seed"
+    val query = "width=1024&height=640&nologo=true&model=flux&seed=$seed"
+    val key = ApiSettingsStore.currentImageKey
+    return if (key.isBlank()) "https://image.pollinations.ai/prompt/$prompt?$query"
+    else "https://gen.pollinations.ai/image/$prompt?$query&key=${Uri.encode(key)}"
 }
 
 /** 场景列表：两列海报卡片，AI配图（图没出来时是渐变色和大表情），点一下选人邀约，长按删除。 */
