@@ -1,6 +1,6 @@
 package com.baiyu.phone.ui.date
 
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.data.date.DateScene
@@ -11,7 +11,7 @@ import com.baiyu.phone.ui.components.AppleDialog
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** 约会付款：我付、对方付、AA。对方的钱在“查手机”的银行里。 */
+/** 约会付款：我付、对方付、AA、找别人借。对方的钱在“查手机”的银行里。 */
 @Composable
 fun DatePayDialog(
     scene: DateScene,
@@ -24,6 +24,9 @@ fun DatePayDialog(
     val store = KkStore.get(app)
     val key = "phone_${who.id}"
     val cost = scene.cost.toDouble()
+    val characters by remember { app.db.characterDao().all() }.collectAsState(emptyList())
+    val friends = characters.filter { !it.isGroup && it.id != who.id }
+    var borrowing by remember { mutableStateOf(false) }
 
     fun theirBalance() = store.monitors.value[key]?.optJSONObject("bank")?.optDouble("balance", 0.0) ?: 0.0
 
@@ -49,13 +52,22 @@ fun DatePayDialog(
         }
     }
 
+    if (borrowing) {
+        DateBorrow(scene, who, friends) { result ->
+            onDismiss()
+            result?.let(onFail)
+        }
+        return
+    }
+
     AppleDialog(
         title = "邀请“${who.name}”去「${scene.name}」",
         message = "预计花费 ¥${scene.cost}",
-        actions = listOf(
+        actions = listOfNotNull(
             AppleAction("我来付全款", AppleAction.Style.Bold) { pay(cost, 0.0, "") },
             AppleAction("让 ${who.name} 付全款") { pay(0.0, cost, "约会支出: ${scene.name}") },
             AppleAction("我们AA制吧") { pay(cost / 2, cost / 2, "约会AA支出: ${scene.name}") },
+            if (friends.isEmpty()) null else AppleAction("我钱不够，找别人借点") { borrowing = true },
             AppleAction("取消") { onDismiss() },
         ),
         onDismiss = onDismiss,
