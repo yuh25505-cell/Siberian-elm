@@ -29,6 +29,7 @@ import com.baiyu.phone.net.ChatClient
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.AppleDialogFrame
+import com.baiyu.phone.ui.components.NameAvatar
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -87,7 +88,10 @@ internal fun ForumPostScreen(post: ForumPost, onBack: () -> Unit) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(post.title, color = main, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                    Text(post.author, color = sub)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        NameAvatar(post.author, 32.dp)
+                        Text(post.author, color = sub)
+                    }
                     if (series != null) {
                         Column(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(14.dp),
@@ -121,12 +125,14 @@ internal fun ForumPostScreen(post: ForumPost, onBack: () -> Unit) {
                 }
             }
             items(post.comments, key = { it.id }) { c ->
-                Column(
-                    Modifier.fillMaxWidth().clickable { replyTo = c.author }.padding(vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(c.author, color = sub, fontWeight = FontWeight.SemiBold)
-                    Text(c.content, color = main)
+                Column(Modifier.fillMaxWidth().clickable { replyTo = c.author }.padding(vertical = 10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        NameAvatar(c.author, 34.dp)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(c.author, color = sub, fontWeight = FontWeight.SemiBold)
+                            Text(c.content, color = main)
+                        }
+                    }
                     HorizontalDivider(Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.surfaceVariant)
                 }
             }
