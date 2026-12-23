@@ -123,6 +123,7 @@ internal fun ListenFor(cid: String, onClose: () -> Unit) {
                         ) {
                             Text("♪", fontSize = 34.sp, color = MaterialTheme.colorScheme.onBackground)
                         }
+                        current?.let { CoverArt(it) }
                     }
                     Text(
                         current?.name ?: "请添加歌曲",
