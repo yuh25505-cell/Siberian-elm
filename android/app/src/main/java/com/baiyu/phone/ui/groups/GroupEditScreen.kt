@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.baiyu.phone.BaiyuApp
+import com.baiyu.phone.ui.characters.ChatHistorySection
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.Avatar
@@ -118,6 +119,7 @@ fun GroupEditScreen(
                 RowDivider()
                 GroupedValueRow("专属表情", "") { onOpenStickers(id) }
             }
+            ChatHistorySection(id, vm.name)
             GroupedList {
                 GroupedActionRow("删除群聊", destructive = true) { confirmDelete = true }
             }

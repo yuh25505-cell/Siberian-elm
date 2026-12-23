@@ -165,6 +165,7 @@ fun CharacterEditScreen(
                     RowDivider()
                     GroupedValueRow("专属表情", "") { onOpenStickers(id) }
                 }
+                ChatHistorySection(id, vm.name)
                 GroupedList {
                     if (relations.of(id).status == Relation.FRIEND) {
                         GroupedActionRow("拉黑", destructive = true) { confirmBlock = true }
