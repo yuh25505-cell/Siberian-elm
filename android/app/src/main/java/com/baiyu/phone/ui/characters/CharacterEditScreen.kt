@@ -66,6 +66,7 @@ fun CharacterEditScreen(
     var confirmDelete by remember { mutableStateOf(false) }
     var showLook by remember { mutableStateOf(false) }
     var showLibrary by remember { mutableStateOf(false) }
+    var showCouple by remember { mutableStateOf(false) }
     var confirmBlock by remember { mutableStateOf(false) }
     val relations by RelationStore.get(app).value.collectAsStateWithLifecycle()
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -160,6 +161,8 @@ fun CharacterEditScreen(
                     RowDivider()
                     GroupedValueRow("头像库", "") { showLibrary = true }
                     RowDivider()
+                    GroupedValueRow("情侣头像", "") { showCouple = true }
+                    RowDivider()
                     GroupedValueRow("专属表情", "") { onOpenStickers(id) }
                 }
                 GroupedList {
@@ -179,6 +182,13 @@ fun CharacterEditScreen(
 
     if (showLibrary) {
         AvatarLibraryDialog(id) { showLibrary = false }
+    }
+
+    if (showCouple) {
+        CoupleAvatarDialog(id) {
+            showCouple = false
+            vm.refreshAvatar()
+        }
     }
 
     if (pickingBooks) {

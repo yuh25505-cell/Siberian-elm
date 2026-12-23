@@ -93,6 +93,16 @@ class CharacterEditViewModel(private val app: BaiyuApp, private val id: String) 
         }
     }
 
+    /** 头像在别处被换掉时（情侣头像），这页跟着换，免得点保存又盖回旧的。 */
+    fun refreshAvatar() {
+        viewModelScope.launch {
+            val old = original ?: return@launch
+            val now = app.characters.get(id)?.avatarPath ?: return@launch
+            if (avatarPath == old.avatarPath) avatarPath = now
+            original = old.copy(avatarPath = now)
+        }
+    }
+
     /** 选通话画面的图：forChar 为真是对方画面，否则是我的画面。换图时把还没保存过的旧图删掉。 */
     fun pickCallImage(forChar: Boolean, uri: Uri) {
         viewModelScope.launch {
@@ -118,6 +128,13 @@ class CharacterEditViewModel(private val app: BaiyuApp, private val id: String) 
         if (!loaded) return
         viewModelScope.launch {
             val now = System.currentTimeMillis()
+            // 这页开着的时候角色可能自己换过头像：我没动头像就以数据库里最新的为准
+            if (!isNew && avatarPath == original?.avatarPath) {
+                app.characters.get(id)?.let { latest ->
+                    avatarPath = latest.avatarPath
+                    original = original?.copy(avatarPath = latest.avatarPath)
+                }
+            }
             val base = original ?: CharacterEntity(id = newId(), name = "", updatedAt = now, createdAt = now)
             val low = replyMin.trim().toIntOrNull()?.coerceIn(1, 50) ?: 1
             val high = replyMax.trim().toIntOrNull()?.coerceIn(1, 50) ?: 5

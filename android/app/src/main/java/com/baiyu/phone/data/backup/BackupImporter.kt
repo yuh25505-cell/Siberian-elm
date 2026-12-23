@@ -17,10 +17,12 @@ import com.baiyu.phone.data.game.LudoBankStore
 import com.baiyu.phone.data.settings.ApiConfig
 import com.baiyu.phone.data.settings.ApiSettingsStore
 import com.baiyu.phone.data.settings.BackgroundStore
+import com.baiyu.phone.data.settings.CoupleStore
 import com.baiyu.phone.data.settings.DesktopStore
 import com.baiyu.phone.data.settings.FontStore
 import com.baiyu.phone.data.settings.LookStore
 import com.baiyu.phone.data.settings.PasserbyStore
+import com.baiyu.phone.data.settings.PetStore
 import com.baiyu.phone.data.settings.RelationStore
 import com.baiyu.phone.data.settings.ThemeMode
 import com.baiyu.phone.data.settings.ThemeSettingsStore
@@ -158,6 +160,8 @@ class BackupImporter(
         LudoBankStore.get(ctx).restore(settings?.optJSONObject("ludoBanks"))
         LookStore.get(ctx).restore(settings?.optJSONObject("looks"), file)
         PasserbyStore.get(ctx).restore(settings?.optJSONArray("passerby"), file)
+        CoupleStore.get(ctx).restore(settings?.optJSONObject("couple"), file)
+        PetStore.get(ctx).restore(settings?.optJSONObject("pets"), file)
         SpaceStore.get(ctx).restore(settings?.optJSONObject("space"), file)
         FavoriteStore.get(ctx).restore(settings?.optJSONArray("favorites"))
         MemoryStore.get(ctx).restore(settings?.optJSONArray("memories"))
