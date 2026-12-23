@@ -1,7 +1,14 @@
 package com.baiyu.phone.ui.nav
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -12,6 +19,7 @@ import com.baiyu.phone.ui.call.CallRecordDetailScreen
 import com.baiyu.phone.ui.call.CallRecordsScreen
 import com.baiyu.phone.ui.characters.CharacterEditScreen
 import com.baiyu.phone.ui.chat.ChatScreen
+import com.baiyu.phone.ui.chat.FloatingPet
 import com.baiyu.phone.ui.date.DateScreen
 import com.baiyu.phone.ui.desktop.AppearanceScreen
 import com.baiyu.phone.ui.desktop.DesktopScreen
@@ -149,13 +157,23 @@ fun AppNav(openChat: String?, onOpenChatHandled: () -> Unit) {
         }
         composable(Route.CHAT) { entry ->
             val cid = entry.arguments?.getString("cid") ?: return@composable
-            ChatScreen(
-                cid = cid,
-                onOpenApiSettings = { nav.navigate(Route.API) },
-                onOpenCharacter = { nav.navigate(Route.character(it)) },
-                onOpenGroup = { nav.navigate(Route.group(it)) },
-                onManageStickers = { nav.navigate(Route.stickers(StickerKind.USER)) }
-            )
+            Box(Modifier.fillMaxSize()) {
+                ChatScreen(
+                    cid = cid,
+                    onOpenApiSettings = { nav.navigate(Route.API) },
+                    onOpenCharacter = { nav.navigate(Route.character(it)) },
+                    onOpenGroup = { nav.navigate(Route.group(it)) },
+                    onManageStickers = { nav.navigate(Route.stickers(StickerKind.USER)) }
+                )
+                // 宠物只在顶栏和输入框之间活动，不挡按钮
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .padding(top = 45.dp, bottom = 64.dp)
+                ) { FloatingPet(cid) }
+            }
         }
         composable(Route.CHARACTER) { entry ->
             val id = entry.arguments?.getString("id") ?: return@composable

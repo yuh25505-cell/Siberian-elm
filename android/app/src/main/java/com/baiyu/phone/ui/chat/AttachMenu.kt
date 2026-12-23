@@ -27,6 +27,7 @@ fun AttachMenu(
     var location by remember { mutableStateOf(false) }
     var aurora by remember { mutableStateOf(false) }
     var waimai by remember { mutableStateOf(false) }
+    var pet by remember { mutableStateOf(false) }
     if (tarot) {
         TarotDialog(onClose = onDismiss)
         return
@@ -59,6 +60,10 @@ fun AttachMenu(
         WaimaiDialog(onClose = onDismiss)
         return
     }
+    if (pet) {
+        PetPage(onClose = onDismiss)
+        return
+    }
     val actions = buildList {
         add(AppleAction("照片", onClick = onPhoto))
         add(AppleAction("语音", onClick = onVoice))
@@ -73,6 +78,7 @@ fun AttachMenu(
         } else {
             add(AppleAction("转账", onClick = onTransfer))
             add(AppleAction("拍一拍", onClick = onPat))
+            add(AppleAction("我的宠物") { pet = true })
             if (onInvite != null) add(AppleAction("情侣空间邀请", onClick = onInvite))
             add(AppleAction("NPC") { npc = true })
         }
