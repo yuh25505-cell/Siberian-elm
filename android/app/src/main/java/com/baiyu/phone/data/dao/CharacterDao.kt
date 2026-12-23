@@ -21,7 +21,7 @@ interface CharacterDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun save(c: CharacterEntity)
 
-    @Query("UPDATE characters SET lastPreview = :preview, updatedAt = :at WHERE id = :id")
+    @Query("UPDATE characters SET lastPreview = CASE WHEN :preview LIKE '[SEND_LOCATION]%' THEN '[位置]' ELSE :preview END, updatedAt = :at WHERE id = :id")
     suspend fun touch(id: String, preview: String, at: Long)
 
     @Query("UPDATE characters SET isPinned = :pinned WHERE id = :id")

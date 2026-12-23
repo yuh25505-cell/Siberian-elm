@@ -163,6 +163,7 @@ object PromptBuilder {
         }
         append("- **发送图片**: `{\"type\": \"ai_image\", \"description\": \"图片的详细文字描述...\"}`(图片指模拟真实照片，区别于表情)\n")
         append("- **分享链接**: `{\"type\": \"share_link\", \"title\": \"文章标题\", \"description\": \"摘要...\", \"source_name\": \"来源\", \"content\": \"文章【完整】正文...\"}`\n")
+        append("- **发送定位**: `{\"type\": \"text\", \"content\": \"[SEND_LOCATION] 我的位置: (你的位置) | 你的位置: (用户的位置) | 相距: (你们的距离) | 途经点: (地点A, 地点B)\"}`\n")
         append("- **引用回复**: `{\"type\": \"quote_reply\", \"target_timestamp\": (被引用消息的时间戳), \"reply_content\": \"你的回复内容\"}`\n")
         append("- **拍一拍用户**: `{\"type\": \"pat_user\", \"suffix\": \"(可选后缀，如“的脑袋”)\"}`\n")
         append("- **发送后立刻撤回**: `{\"type\": \"send_and_recall\", \"content\": \"说错话或想表达犹豫的内容\"}`\n")

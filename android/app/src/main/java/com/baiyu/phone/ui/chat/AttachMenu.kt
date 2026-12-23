@@ -23,6 +23,7 @@ fun AttachMenu(
     var link by remember { mutableStateOf(false) }
     var npc by remember { mutableStateOf(false) }
     var listen by remember { mutableStateOf(false) }
+    var location by remember { mutableStateOf(false) }
     if (tarot) {
         TarotDialog(onClose = onDismiss)
         return
@@ -43,9 +44,14 @@ fun AttachMenu(
         ListenPage(onClose = onDismiss)
         return
     }
+    if (location) {
+        LocationDialog(onClose = onDismiss)
+        return
+    }
     val actions = buildList {
         add(AppleAction("照片", onClick = onPhoto))
         add(AppleAction("语音", onClick = onVoice))
+        add(AppleAction("发送定位") { location = true })
         add(AppleAction("分享链接") { link = true })
         add(AppleAction("一起听") { listen = true })
         if (isGroup) {

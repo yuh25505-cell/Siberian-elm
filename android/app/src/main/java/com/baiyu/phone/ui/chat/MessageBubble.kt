@@ -199,10 +199,13 @@ private fun SideBubble(
     val link = remember(m.extra, m.type) {
         if (m.type == MessageType.TEXT) ShareLinkCodec.decode(m.extra) else null
     }
+    val location = remember(m.content, m.type) {
+        if (m.type == MessageType.TEXT) LocationCodec.decode(m.content) else null
+    }
     var reading by remember { mutableStateOf(false) }
     val background = when {
         pictureOnly -> Color.Transparent
-        link != null -> colors.surface
+        link != null || location != null -> colors.surface
         isUser -> colors.primary
         else -> colors.surface
     }
@@ -289,6 +292,8 @@ private fun SideBubble(
                     }
                     else -> if (link != null) {
                         ShareLinkBody(link)
+                    } else if (location != null) {
+                        LocationBody(location, isUser, myName)
                     } else {
                         Column {
                             if (quote != null) QuoteBlock(quote, textColor)
