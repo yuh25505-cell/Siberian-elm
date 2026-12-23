@@ -46,6 +46,8 @@ import coil.compose.AsyncImage
 import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.data.settings.ChatLook
 import com.baiyu.phone.data.settings.ChatLookStore
+import com.baiyu.phone.ui.components.AppleAction
+import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.GroupedActionRow
 import com.baiyu.phone.ui.components.GroupedList
 import com.baiyu.phone.ui.components.GroupedValueRow
@@ -81,6 +83,9 @@ private fun ChatLookPage(cid: String, onClose: () -> Unit) {
         if (uri != null) app.avatars.saveFromUri(uri)?.let { store.set(cid, store.value.value.of(cid).copy(background = it)) }
     }
     val theme = chatTheme(look.theme)
+    val template = remember(look.template) { templateOf(look.template) }
+    var editing by remember { mutableStateOf(false) }
+    var confirmReset by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         ScreenTopBar(
@@ -90,10 +95,10 @@ private fun ChatLookPage(cid: String, onClose: () -> Unit) {
         Box(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .background(template.page?.current() ?: MaterialTheme.colorScheme.surfaceVariant)
         ) {
             val path = looks.backgroundOf(cid)
-            if (path.isNotBlank()) {
+            if (path.isNotBlank() && template.page == null) {
                 AsyncImage(
                     model = File(path),
                     contentDescription = null,
@@ -102,16 +107,20 @@ private fun ChatLookPage(cid: String, onClose: () -> Unit) {
                 )
             }
             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val other = template.other.bubble
+                val mine = template.mine.bubble
                 Sample(
                     "在干嘛呀？", size.roundToInt(),
-                    theme?.other ?: MaterialTheme.colorScheme.surface,
-                    theme?.otherText ?: MaterialTheme.colorScheme.onSurface,
+                    other.fill?.current() ?: theme?.other ?: MaterialTheme.colorScheme.surface,
+                    other.text?.current() ?: theme?.otherText ?: MaterialTheme.colorScheme.onSurface,
+                    other.radius ?: 18,
                     Alignment.CenterStart
                 )
                 Sample(
                     "想你了", size.roundToInt(),
-                    theme?.mine ?: MaterialTheme.colorScheme.primary,
-                    theme?.mineText ?: Color.White,
+                    mine.fill?.current() ?: theme?.mine ?: MaterialTheme.colorScheme.primary,
+                    mine.text?.current() ?: theme?.mineText ?: Color.White,
+                    mine.radius ?: 18,
                     Alignment.CenterEnd
                 )
             }
@@ -142,6 +151,13 @@ private fun ChatLookPage(cid: String, onClose: () -> Unit) {
                 }
             }
             GroupedList {
+                GroupedValueRow("页面模板", if (look.template.isBlank()) "默认" else "自定义") { editing = true }
+                if (look.template.isNotBlank()) {
+                    RowDivider()
+                    GroupedActionRow("恢复默认模板", destructive = true) { confirmReset = true }
+                }
+            }
+            GroupedList {
                 ThemeRow("默认", MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.surface, theme == null) {
                     store.set(cid, look.copy(theme = ""))
                 }
@@ -152,16 +168,38 @@ private fun ChatLookPage(cid: String, onClose: () -> Unit) {
             }
         }
     }
+
+    if (editing) {
+        TemplateEditor(
+            saved = look.template,
+            onSave = { store.set(cid, store.value.value.of(cid).copy(template = it)) },
+            onClose = { editing = false }
+        )
+    }
+    if (confirmReset) {
+        AppleDialog(
+            title = "恢复默认模板？",
+            message = "当前写的模板会被清掉",
+            onDismiss = { confirmReset = false },
+            actions = listOf(
+                AppleAction("取消") { confirmReset = false },
+                AppleAction("恢复", AppleAction.Style.Destructive) {
+                    confirmReset = false
+                    store.set(cid, store.value.value.of(cid).copy(template = ""))
+                }
+            )
+        )
+    }
 }
 
 @Composable
-private fun Sample(text: String, size: Int, background: Color, color: Color, align: Alignment) {
+private fun Sample(text: String, size: Int, background: Color, color: Color, radius: Int, align: Alignment) {
     Box(Modifier.fillMaxWidth(), contentAlignment = align) {
         Text(
             text = text,
             color = color,
             fontSize = size.sp,
-            modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(background)
+            modifier = Modifier.clip(RoundedCornerShape(radius.dp)).background(background)
                 .padding(horizontal = 14.dp, vertical = 10.dp)
         )
     }

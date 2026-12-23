@@ -232,8 +232,13 @@ fun ChatScreen(
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         val looks by ChatLookStore.get(app).value.collectAsStateWithLifecycle()
         val wallpaper = looks.backgroundOf(cid)
+        val source = looks.of(cid).template
+        val template = remember(source) { templateOf(source) }
+        val pageColor = template.page?.current()
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (wallpaper.isNotBlank()) {
+            if (pageColor != null) {
+                Box(Modifier.fillMaxSize().background(pageColor))
+            } else if (wallpaper.isNotBlank()) {
                 AsyncImage(
                     model = File(wallpaper),
                     contentDescription = null,
@@ -241,7 +246,10 @@ fun ChatScreen(
                     modifier = Modifier.fillMaxSize()
                 )
             }
-            CompositionLocalProvider(LocalChatLook provides looks.of(cid)) {
+            CompositionLocalProvider(
+                LocalChatLook provides looks.of(cid),
+                LocalPageTemplate provides template
+            ) {
                 LazyColumn(
                     state = listState,
                     reverseLayout = true,
