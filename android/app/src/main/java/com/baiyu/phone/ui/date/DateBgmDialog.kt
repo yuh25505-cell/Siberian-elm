@@ -1,10 +1,6 @@
 package com.baiyu.phone.ui.date
 
 import android.media.MediaPlayer
-import android.net.Uri
-import android.provider.OpenableColumns
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -25,10 +21,8 @@ import com.baiyu.phone.data.music.Track
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.AppleDialogFrame
-import com.baiyu.phone.ui.components.AppleInputDialog
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import com.baiyu.phone.ui.music.AddSongFlow
+import com.baiyu.phone.ui.music.ListenSession
 
 /** 约会背景音乐播放器，单曲循环。离开约会页面要调用 stop。 */
 internal class BgmPlayer {
@@ -38,6 +32,7 @@ internal class BgmPlayer {
     var failed by mutableStateOf(false)
 
     fun play(id: String, source: String, volume: Float) {
+        ListenSession.pause()
         stop()
         failed = false
         val p = MediaPlayer()
@@ -76,43 +71,21 @@ internal fun DateBgmDialog(bgm: BgmPlayer, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val store = remember { MusicStore.get(context) }
     val state by store.value.collectAsState()
-    val scope = rememberCoroutineScope()
 
-    var choosing by remember { mutableStateOf(false) }
-    var askUrl by remember { mutableStateOf(false) }
-    var url by remember { mutableStateOf<String?>(null) }
-    var file by remember { mutableStateOf<Uri?>(null) }
-    var fileName by remember { mutableStateOf("") }
-    var name by remember { mutableStateOf<String?>(null) }
+    var adding by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<Track?>(null) }
-    var notice by remember { mutableStateOf<String?>(null) }
-
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) {
-            fileName = context.contentResolver
-                .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                ?.use { if (it.moveToFirst()) it.getString(0) else null }
-                .orEmpty().substringBeforeLast('.')
-            file = uri
-        }
-    }
+    var empty by remember { mutableStateOf(false) }
 
     fun play(t: Track) = bgm.play(t.id, store.source(t), state.volume)
-
-    fun reset() {
-        url = null
-        file = null
-        name = null
-    }
 
     AppleDialogFrame(
         onDismiss = onDismiss,
         actions = listOf(
             AppleAction("随机播放") {
-                if (state.tracks.isEmpty()) notice = "“一起听”曲库是空的，无法随机播放。" else play(state.tracks.random())
+                if (state.tracks.isEmpty()) empty = true else play(state.tracks.random())
             },
             AppleAction("停止播放", AppleAction.Style.Destructive) { bgm.stop() },
-            AppleAction("添加歌曲") { choosing = true },
+            AppleAction("添加歌曲") { adding = true },
             AppleAction("完成", AppleAction.Style.Bold) { onDismiss() },
         ),
     ) {
@@ -151,67 +124,7 @@ internal fun DateBgmDialog(bgm: BgmPlayer, onDismiss: () -> Unit) {
         )
     }
 
-    if (choosing) {
-        AppleDialog(
-            title = "添加歌曲",
-            actions = listOf(
-                AppleAction("网络链接") {
-                    choosing = false
-                    askUrl = true
-                },
-                AppleAction("本地文件") {
-                    choosing = false
-                    picker.launch("audio/*")
-                },
-                AppleAction("取消") { choosing = false },
-            ),
-            onDismiss = { choosing = false },
-        )
-    }
-    if (askUrl) {
-        AppleInputDialog(
-            title = "歌曲链接",
-            initial = "",
-            confirmText = "下一步",
-            onConfirm = {
-                askUrl = false
-                if (it.trim().startsWith("http")) url = it.trim() else notice = "请输入有效的链接"
-            },
-            onDismiss = { askUrl = false },
-        )
-    }
-    if ((url != null || file != null) && name == null) {
-        AppleInputDialog(
-            title = "歌名",
-            initial = fileName,
-            confirmText = "下一步",
-            onConfirm = { name = it.trim().ifBlank { "未命名" } },
-            onDismiss = { reset() },
-        )
-    }
-    name?.let { songName ->
-        AppleInputDialog(
-            title = "歌手",
-            initial = "",
-            confirmText = "添加",
-            onConfirm = {
-                val artist = it.trim().ifBlank { "未知歌手" }
-                val link = url
-                val local = file
-                reset()
-                fileName = ""
-                if (link != null) {
-                    store.addUrl(songName, artist, link)
-                } else if (local != null) {
-                    scope.launch {
-                        val ok = withContext(Dispatchers.IO) { store.addFile(local, songName, artist) }
-                        if (!ok) notice = "添加失败，单首歌曲不能超过 20MB"
-                    }
-                }
-            },
-            onDismiss = { reset() },
-        )
-    }
+    AddSongFlow(adding) { adding = false }
     deleting?.let { t ->
         AppleDialog(
             title = "删除“${t.name}”",
@@ -219,6 +132,7 @@ internal fun DateBgmDialog(bgm: BgmPlayer, onDismiss: () -> Unit) {
                 AppleAction("取消") { deleting = null },
                 AppleAction("删除", AppleAction.Style.Destructive) {
                     if (bgm.currentId == t.id) bgm.stop()
+                    ListenSession.removed(t.id)
                     store.delete(t)
                     deleting = null
                 },
@@ -226,11 +140,11 @@ internal fun DateBgmDialog(bgm: BgmPlayer, onDismiss: () -> Unit) {
             onDismiss = { deleting = null },
         )
     }
-    notice?.let {
+    if (empty) {
         AppleDialog(
-            title = it,
-            actions = listOf(AppleAction("好", AppleAction.Style.Bold) { notice = null }),
-            onDismiss = { notice = null },
+            title = "“一起听”曲库是空的，无法随机播放。",
+            actions = listOf(AppleAction("好", AppleAction.Style.Bold) { empty = false }),
+            onDismiss = { empty = false },
         )
     }
 }

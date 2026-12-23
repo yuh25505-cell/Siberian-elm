@@ -3,6 +3,7 @@ package com.baiyu.phone.ui.chat
 import androidx.compose.runtime.*
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
+import com.baiyu.phone.ui.music.ListenPage
 
 @Composable
 fun AttachMenu(
@@ -21,6 +22,7 @@ fun AttachMenu(
     var search by remember { mutableStateOf(false) }
     var link by remember { mutableStateOf(false) }
     var npc by remember { mutableStateOf(false) }
+    var listen by remember { mutableStateOf(false) }
     if (tarot) {
         TarotDialog(onClose = onDismiss)
         return
@@ -37,10 +39,15 @@ fun AttachMenu(
         NpcPage(onClose = onDismiss)
         return
     }
+    if (listen) {
+        ListenPage(onClose = onDismiss)
+        return
+    }
     val actions = buildList {
         add(AppleAction("照片", onClick = onPhoto))
         add(AppleAction("语音", onClick = onVoice))
         add(AppleAction("分享链接") { link = true })
+        add(AppleAction("一起听") { listen = true })
         if (isGroup) {
             add(AppleAction("红包", onClick = onRedPacket))
             add(AppleAction("投票", onClick = onPoll))

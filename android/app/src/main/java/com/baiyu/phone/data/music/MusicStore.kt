@@ -13,7 +13,12 @@ import java.io.File
 /** 一首歌。local 为 true 时 url 是应用里保存的文件名，否则是网络链接。 */
 data class Track(val id: String, val name: String, val artist: String, val url: String, val local: Boolean)
 
-data class MusicState(val tracks: List<Track> = emptyList(), val volume: Float = 1f)
+/** seconds 是每个聊天“一起听”的累计秒数。 */
+data class MusicState(
+    val tracks: List<Track> = emptyList(),
+    val volume: Float = 1f,
+    val seconds: Map<String, Long> = emptyMap(),
+)
 
 /** “一起听”曲库。备份时随约会数据一起进出。 */
 class MusicStore private constructor(private val context: Context) {
@@ -51,6 +56,11 @@ class MusicStore private constructor(private val context: Context) {
     }
 
     fun setVolume(v: Float) = save(state.value.copy(volume = v.coerceIn(0f, 1f)))
+
+    fun addSeconds(chatId: String, n: Long) {
+        val map = state.value.seconds
+        save(state.value.copy(seconds = map + (chatId to (map[chatId] ?: 0L) + n)))
+    }
 
     /** 备份：本地歌曲连文件内容一起带走。 */
     fun export(): JSONObject {
@@ -98,7 +108,9 @@ class MusicStore private constructor(private val context: Context) {
         val tracks = s.tracks.map {
             JSONObject().put("id", it.id).put("name", it.name).put("artist", it.artist).put("url", it.url).put("local", it.local)
         }
-        return JSONObject().put("tracks", JSONArray(tracks)).put("volume", s.volume.toDouble())
+        val seconds = JSONObject()
+        s.seconds.forEach { (k, v) -> seconds.put(k, v) }
+        return JSONObject().put("tracks", JSONArray(tracks)).put("volume", s.volume.toDouble()).put("seconds", seconds)
     }
 
     private fun decode(o: JSONObject): MusicState {
@@ -106,7 +118,9 @@ class MusicStore private constructor(private val context: Context) {
         val tracks = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.map {
             Track(it.optString("id"), it.optString("name"), it.optString("artist"), it.optString("url"), it.optBoolean("local"))
         }
-        return MusicState(tracks, o.optDouble("volume", 1.0).toFloat())
+        val sec = o.optJSONObject("seconds") ?: JSONObject()
+        val seconds = sec.keys().asSequence().associateWith { sec.optLong(it) }
+        return MusicState(tracks, o.optDouble("volume", 1.0).toFloat(), seconds)
     }
 
     companion object {

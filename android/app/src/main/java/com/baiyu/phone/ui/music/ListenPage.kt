@@ -1,0 +1,203 @@
+package com.baiyu.phone.ui.music
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.baiyu.phone.BaiyuApp
+import com.baiyu.phone.common.AppState
+import com.baiyu.phone.data.music.MusicStore
+import com.baiyu.phone.data.music.Track
+import com.baiyu.phone.data.settings.LookStore
+import com.baiyu.phone.ui.components.AppleAction
+import com.baiyu.phone.ui.components.AppleDialog
+import com.baiyu.phone.ui.components.FramedAvatar
+import java.util.Locale
+
+/** 聊天里的“一起听”页面。返回后音乐继续放，结束才停。 */
+@Composable
+internal fun ListenPage(onClose: () -> Unit) {
+    val app = LocalContext.current.applicationContext as BaiyuApp
+    val store = remember { MusicStore.get(app) }
+    val cid = remember { AppState.openChatId.orEmpty() }
+    remember { ListenSession.open(store, cid) }
+
+    val state by store.value.collectAsState()
+    val looks by LookStore.get(app).value.collectAsState()
+    val flow = remember { app.db.characterDao().observe(cid) }
+    val ch by flow.collectAsState(initial = null)
+
+    var adding by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<Track?>(null) }
+
+    val current = state.tracks.firstOrNull { it.id == ListenSession.currentId }
+    val seconds = (state.seconds[cid] ?: 0L) + ListenSession.pending
+
+    val spin = remember { Animatable(0f) }
+    LaunchedEffect(ListenSession.playing) {
+        while (ListenSession.playing) spin.animateTo(spin.value + 360f, tween(12000, easing = LinearEasing))
+    }
+
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            LazyColumn(
+                Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+            ) {
+                item {
+                    Row(Modifier.fillMaxWidth()) {
+                        Text(
+                            "返回",
+                            color = MaterialTheme.colorScheme.primary,
+                            fontSize = 17.sp,
+                            modifier = Modifier.clickable(onClick = onClose).padding(vertical = 8.dp),
+                        )
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            "结束",
+                            color = MaterialTheme.colorScheme.error,
+                            fontSize = 17.sp,
+                            modifier = Modifier.clickable {
+                                ListenSession.end()
+                                onClose()
+                            }.padding(vertical = 8.dp),
+                        )
+                    }
+                }
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy((-10).dp)) {
+                        FramedAvatar(
+                            ch?.avatarPath.orEmpty(), ch?.name.orEmpty(), 52.dp,
+                            looks.picks[LookStore.aiFrame(cid)].orEmpty(), Modifier,
+                        )
+                        FramedAvatar(
+                            looks.picks[LookStore.myAvatar(cid)].orEmpty(), ch?.myName?.ifBlank { "我" } ?: "我", 52.dp,
+                            looks.picks[LookStore.myFrame(cid)].orEmpty(), Modifier,
+                        )
+                    }
+                    Text(
+                        "已经一起听了${String.format(Locale.getDefault(), "%.1f", seconds / 3600.0)}小时",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+                item {
+                    Box(
+                        Modifier.padding(top = 24.dp).size(220.dp).rotate(spin.value).clip(CircleShape)
+                            .background(Brush.sweepGradient(listOf(Color(0xFFFF375F), Color(0xFFBF5AF2), Color(0xFF0A84FF), Color(0xFFFF375F)))),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            Modifier.size(76.dp).clip(CircleShape).background(MaterialTheme.colorScheme.background),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("♪", fontSize = 34.sp, color = MaterialTheme.colorScheme.onBackground)
+                        }
+                    }
+                    Text(
+                        current?.name ?: "请添加歌曲",
+                        color = MaterialTheme.colorScheme.onBackground,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 18.dp),
+                    )
+                    Text(current?.artist ?: "…", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
+                    if (ListenSession.failed) Text("播放失败", color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+                }
+                item {
+                    Row(
+                        Modifier.padding(vertical = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(36.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ControlButton("⏮\uFE0E", 30) { ListenSession.skip(-1) }
+                        ControlButton(if (ListenSession.playing) "⏸\uFE0E" else "▶\uFE0E", 44) { ListenSession.toggle() }
+                        ControlButton("⏭\uFE0E", 30) { ListenSession.skip(1) }
+                    }
+                    Text(
+                        "添加歌曲",
+                        color = MaterialTheme.colorScheme.primary,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surface)
+                            .clickable { adding = true }.padding(horizontal = 22.dp, vertical = 10.dp),
+                    )
+                    Spacer(Modifier.height(14.dp))
+                }
+                items(state.tracks, key = { it.id }) { t ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.surface)
+                            .clickable { ListenSession.play(t) }.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val color = if (t.id == ListenSession.currentId) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                        Column(Modifier.weight(1f)) {
+                            Text(t.name, color = color, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(t.artist, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, maxLines = 1)
+                        }
+                        Text(
+                            "删除",
+                            color = MaterialTheme.colorScheme.error,
+                            fontSize = 14.sp,
+                            modifier = Modifier.clickable { deleting = t }.padding(start = 10.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    AddSongFlow(adding) { adding = false }
+    deleting?.let { t ->
+        AppleDialog(
+            title = "删除“${t.name}”",
+            actions = listOf(
+                AppleAction("取消") { deleting = null },
+                AppleAction("删除", AppleAction.Style.Destructive) {
+                    ListenSession.removed(t.id)
+                    store.delete(t)
+                    deleting = null
+                },
+            ),
+            onDismiss = { deleting = null },
+        )
+    }
+}
+
+@Composable
+private fun ControlButton(symbol: String, size: Int, onClick: () -> Unit) {
+    Text(
+        symbol,
+        color = MaterialTheme.colorScheme.onBackground,
+        fontSize = size.sp,
+        modifier = Modifier.clip(CircleShape).clickable(onClick = onClick).padding(8.dp),
+    )
+}
