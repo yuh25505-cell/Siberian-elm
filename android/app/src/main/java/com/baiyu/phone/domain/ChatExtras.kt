@@ -15,6 +15,7 @@ import com.baiyu.phone.data.taobao.TaobaoStore
 import com.baiyu.phone.domain.lovers.LoversActions
 import com.baiyu.phone.domain.space.SpaceActions
 import com.baiyu.phone.domain.weibo.WeiboChatActions
+import com.baiyu.phone.ui.music.MusicChat
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -108,6 +109,7 @@ object ChatExtras {
 
             append("\n- **更新状态**: `{\"type\": \"update_status\", \"status_text\": \"正在做的事\"}`\n")
             append(SpaceActions.prompt(SpaceStore.get(ctx).value.value, cid, name))
+            append(MusicChat.prompt(ctx as BaiyuApp, cid))
 
             append("\n- **最终手段**: 仅当对话让你感到严重不适、被冒犯或关系破裂时，才可使用 `{\"type\": \"block_user\"}` 拉黑用户。这是一个严肃操作。\n")
 
@@ -153,6 +155,7 @@ object ChatExtras {
         count += comment(ctx, items) { name }
         count += WeiboChatActions.apply((ctx as BaiyuApp).weibo, cid, name, avatar, items)
         count += pay(ctx, cid, items)
+        count += MusicChat.apply(ctx, cid, name, items)
         if (items.any { it.optString("type") == "block_user" }) {
             RelationStore.get(ctx).set(cid, Relation.BLOCKED_BY_AI)
             count++
