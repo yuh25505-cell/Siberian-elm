@@ -9,6 +9,7 @@ object BubblePreview {
         MessageType.STICKER -> "[表情]"
         MessageType.IMAGE -> "[图片]"
         MessageType.TRANSFER -> "[转账]"
+        MessageType.WAIMAI -> "[外卖代付]"
         MessageType.RED_PACKET -> "[红包]"
         MessageType.POLL -> "[投票]"
         MessageType.LOVERS_INVITE -> "[情侣空间邀请]"

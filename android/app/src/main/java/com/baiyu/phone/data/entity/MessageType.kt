@@ -34,6 +34,9 @@ object MessageType {
     /** 转账卡片。content 是备注，extra 里是金额、状态、是否退款（见 TransferCodec）。 */
     const val TRANSFER = "transfer"
 
+    /** 外卖代付卡片。content 是商品信息，extra 里是金额、状态、截止时间、付款人（见 WaimaiCodec）。 */
+    const val WAIMAI = "waimai_request"
+
     /** 线下模式下AI回的一大段叙事，显示成整宽卡片。 */
     const val OFFLINE = "offline_text"
 

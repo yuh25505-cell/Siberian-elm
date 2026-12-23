@@ -26,6 +26,7 @@ fun AttachMenu(
     var listen by remember { mutableStateOf(false) }
     var location by remember { mutableStateOf(false) }
     var aurora by remember { mutableStateOf(false) }
+    var waimai by remember { mutableStateOf(false) }
     if (tarot) {
         TarotDialog(onClose = onDismiss)
         return
@@ -54,6 +55,10 @@ fun AttachMenu(
         AuroraSetupDialog(onClose = onDismiss)
         return
     }
+    if (waimai) {
+        WaimaiDialog(onClose = onDismiss)
+        return
+    }
     val actions = buildList {
         add(AppleAction("照片", onClick = onPhoto))
         add(AppleAction("语音", onClick = onVoice))
@@ -61,6 +66,7 @@ fun AttachMenu(
         add(AppleAction("分享链接") { link = true })
         add(AppleAction("一起听") { listen = true })
         add(AppleAction("漫游共赏") { aurora = true })
+        add(AppleAction("发起外卖请求") { waimai = true })
         if (isGroup) {
             add(AppleAction("红包", onClick = onRedPacket))
             add(AppleAction("投票", onClick = onPoll))
