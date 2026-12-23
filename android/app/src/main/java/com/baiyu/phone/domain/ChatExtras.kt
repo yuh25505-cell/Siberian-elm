@@ -31,7 +31,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** 单聊时额外带给AI的内容（约定、情侣空间、头像库），以及处理AI写日记、创建约定、评论帖子、回应代付、换头像的指令。 */
+/** 单聊时额外带给AI的内容（约定、情侣空间、头像库、情侣头像），以及处理AI写日记、创建约定、评论帖子、回应代付、换头像、换情头的指令。 */
 object ChatExtras {
     /** 一次回复里做了什么。accept 不为 null 表示对方回应了情侣空间邀请，reply 是他附带说的话。 */
     data class Noted(val count: Int = 0, val accept: Boolean? = null, val reply: String = "")
@@ -131,6 +131,7 @@ object ChatExtras {
                 avatars.keys.forEach { append("- ").append(it).append("\n") }
                 append("- **更换头像**: `{\"type\": \"change_avatar\", \"name\": \"头像名\"}`(头像名需在头像库列表中)\n")
             }
+            append(CoupleAvatar.prompt(ctx, cid))
 
             append("\n- **更新状态**: `{\"type\": \"update_status\", \"status_text\": \"正在做的事\"}`\n")
             append(SpaceActions.prompt(SpaceStore.get(ctx).value.value, cid, name))
@@ -148,7 +149,7 @@ object ChatExtras {
     fun weiboPrompt(cid: String, name: String): String =
         (app as? BaiyuApp)?.let { WeiboChatActions.prompt(it.weibo, cid, name) }.orEmpty()
 
-    /** 从AI原文里找出回忆、约定、情侣空间、帖子评论、代付回应、换头像的指令并执行。 */
+    /** 从AI原文里找出回忆、约定、情侣空间、帖子评论、代付回应、换头像、换情头的指令并执行。 */
     fun apply(raw: String, cid: String, name: String, avatar: String): Noted {
         val ctx = app ?: return Noted()
         val items = items(raw)
@@ -182,6 +183,7 @@ object ChatExtras {
         count += pay(ctx, cid, items)
         count += MusicChat.apply(ctx, cid, name, items)
         count += changeAvatar(ctx, cid, name, items)
+        count += CoupleAvatar.apply(ctx, cid, name, items)
         if (items.any { it.optString("type") == "block_user" }) {
             RelationStore.get(ctx).set(cid, Relation.BLOCKED_BY_AI)
             count++
