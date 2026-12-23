@@ -2,14 +2,18 @@ package com.baiyu.phone.ui.call
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.data.entity.CharacterEntity
@@ -48,7 +52,13 @@ fun CallHost(onOpenChat: (String) -> Unit) {
             when {
                 s.phase == CallPhase.OUTGOING -> OutgoingCall(s, chat, onCancel = calls::cancelOutgoing)
                 s.minimized -> MinimizedCall(s, onRestore = { calls.setMinimized(false) })
-                else -> CallScreen(s, chat, byId, calls)
+                else -> {
+                    CallScreen(s, chat, byId, calls)
+                    CallVoice(
+                        s, chat?.visualCall == true,
+                        Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
             }
         }
         if (state == null) {
