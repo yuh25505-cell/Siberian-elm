@@ -3,6 +3,8 @@ package com.baiyu.phone.domain.reply
 import com.baiyu.phone.data.entity.MessageType
 import com.baiyu.phone.domain.group.GroupOp
 import com.baiyu.phone.domain.group.GroupOpKind
+import com.baiyu.phone.ui.chat.ShareLink
+import com.baiyu.phone.ui.chat.ShareLinkCodec
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -168,6 +170,15 @@ object ReplyParser {
                 ?.let { Bubble(MessageType.STICKER, it) }
             "ai_image" -> item.optString("description").trim().takeIf { it.isNotEmpty() }
                 ?.let { Bubble(MessageType.IMAGE, it) }
+            "share_link" -> item.optString("title").trim().takeIf { it.isNotEmpty() }?.let { title ->
+                val link = ShareLink(
+                    title,
+                    item.optString("description").trim(),
+                    item.optString("source_name").trim(),
+                    content
+                )
+                Bubble(MessageType.TEXT, ShareLinkCodec.forAi(link), ShareLinkCodec.encode(link))
+            }
             "quote_reply" -> item.optString("reply_content").trim().takeIf { it.isNotEmpty() }
                 ?.let { Bubble(MessageType.TEXT, it, "", item.optLong("target_timestamp")) }
             "send_and_recall" -> content.takeIf { it.isNotEmpty() }
