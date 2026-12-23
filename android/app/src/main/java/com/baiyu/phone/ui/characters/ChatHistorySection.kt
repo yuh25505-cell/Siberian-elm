@@ -55,6 +55,8 @@ internal fun ChatHistorySection(cid: String, name: String) {
         }
     }
 
+    SparkRow(cid)
+
     GroupedList {
         GroupedValueRow("导出聊天记录", "") {
             val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
