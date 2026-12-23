@@ -88,6 +88,12 @@ object PromptBuilder {
             books.forEach { append("\n\n《").append(it.name).append("》\n").append(it.content.trim()) }
             append("\n")
         }
+        val npcs = if (c.isGroup) emptyList() else NpcCodec.decode(c.groupMeta)
+        if (npcs.isNotEmpty()) {
+            append("\n# 你的社交圈 (你的专属NPC朋友)\n")
+            append("这是你的朋友列表，你和他们非常熟悉，他们的信息是你记忆的一部分。在对话中，你可以自然地提及他们。\n")
+            npcs.forEach { append("- **").append(it.name).append("**: ").append(it.persona).append("\n") }
+        }
         append(summaryBlock(summaries))
         append("\n")
     }
