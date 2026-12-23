@@ -23,7 +23,8 @@ internal object MusicChat {
             "- **正在播放**: 《${now.name}》 - ${now.artist}\n" +
             "- **可用播放列表**: [${tracks.joinToString { it.name }}]\n" +
             "- **你的任务**: 可以根据对话内容和氛围切换到播放列表中的任何一首歌，放进 chatResponse 数组: " +
-            "`{\"type\": \"change_music\", \"song_name\": \"歌曲名\"}`\n"
+            "`{\"type\": \"change_music\", \"song_name\": \"歌曲名\"}`\n" +
+            lyricContext(now)
     }
 
     /** 切成功返回 1。 */

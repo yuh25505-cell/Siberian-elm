@@ -14,16 +14,21 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.baiyu.phone.data.music.Track
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.net.URLEncoder
+import java.util.concurrent.ConcurrentHashMap
 
 private val http = OkHttpClient()
 private val timeTag = Regex("""\[(\d{2}):(\d{2})[.:](\d{2,3})]""")
+private val cache = ConcurrentHashMap<String, List<Pair<Double, String>>>()
+private val io = CoroutineScope(Dispatchers.IO)
 
 private fun getJson(url: String): JSONObject? = runCatching {
     http.newCall(Request.Builder().url(url).build()).execute().use { JSONObject(it.body!!.string()) }
@@ -52,6 +57,25 @@ private fun fetch(t: Track): List<Pair<Double, String>> {
     return emptyList()
 }
 
+private fun load(t: Track): List<Pair<Double, String>> =
+    cache[t.id] ?: fetch(t).also { if (it.isNotEmpty()) cache[t.id] = it }
+
+/** 给角色看的当前歌词和后两句。还没抓到时先在后台抓，下一次回复就能带上。 */
+internal fun lyricContext(t: Track): String {
+    if (t.local) return ""
+    val lines = cache[t.id]
+    if (lines == null) {
+        io.launch { load(t) }
+        return ""
+    }
+    val now = ListenSession.position()
+    val time = lines.lastOrNull { it.first <= now }?.first ?: return ""
+    val current = lines.filter { it.first == time }.joinToString(" / ") { it.second }
+    val next = lines.filter { it.first > time }.take(2)
+    return "- **当前歌词**: \"$current\"\n" +
+        if (next.isEmpty()) "" else "- **即将演唱**: ${next.joinToString(" / ") { "\"${it.second}\"" }}\n"
+}
+
 /** 滚动歌词，当前句高亮。本地歌曲不联网找歌词。 */
 @Composable
 internal fun LyricLine(track: Track) {
@@ -61,7 +85,7 @@ internal fun LyricLine(track: Track) {
     val list = rememberLazyListState()
     LaunchedEffect(track.id) {
         list.scrollToItem(0)
-        lines = withContext(Dispatchers.IO) { fetch(track) }
+        lines = withContext(Dispatchers.IO) { load(track) }
         while (lines.isNotEmpty()) {
             val now = ListenSession.position()
             index = lines.indexOfLast { it.first <= now }
