@@ -196,8 +196,13 @@ private fun SideBubble(
     val realPhoto = m.type == MessageType.IMAGE && isUser && m.extra.startsWith("/")
     val pictureOnly = stickerImage || realPhoto
     val showSpeaker = speaker != null && !isUser
+    val link = remember(m.extra, m.type) {
+        if (m.type == MessageType.TEXT) ShareLinkCodec.decode(m.extra) else null
+    }
+    var reading by remember { mutableStateOf(false) }
     val background = when {
         pictureOnly -> Color.Transparent
+        link != null -> colors.surface
         isUser -> colors.primary
         else -> colors.surface
     }
@@ -244,7 +249,10 @@ private fun SideBubble(
                     .widthIn(max = 250.dp)
                     .clip(RoundedCornerShape(18.dp))
                     .background(background)
-                    .combinedClickable(onClick = onTap, onLongClick = onLongPress)
+                    .combinedClickable(
+                        onClick = { if (link != null && !selecting) reading = true else onTap() },
+                        onLongClick = onLongPress
+                    )
                     .padding(
                         horizontal = if (pictureOnly) 0.dp else 14.dp,
                         vertical = if (pictureOnly) 0.dp else 10.dp
@@ -276,14 +284,18 @@ private fun SideBubble(
                             fontSize = 16.sp
                         )
                     }
-                    else -> Column {
-                        if (quote != null) QuoteBlock(quote, textColor)
-                        Text(
-                            text = m.content.ifEmpty { "…" },
-                            color = textColor,
-                            fontSize = 16.sp,
-                            lineHeight = 22.sp
-                        )
+                    else -> if (link != null) {
+                        ShareLinkBody(link)
+                    } else {
+                        Column {
+                            if (quote != null) QuoteBlock(quote, textColor)
+                            Text(
+                                text = m.content.ifEmpty { "…" },
+                                color = textColor,
+                                fontSize = 16.sp,
+                                lineHeight = 22.sp
+                            )
+                        }
                     }
                 }
             }
@@ -293,6 +305,7 @@ private fun SideBubble(
             BubbleAvatar(m, speaker, myName)
         }
     }
+    if (reading && link != null) ShareLinkReader(link) { reading = false }
 }
 
 @Composable

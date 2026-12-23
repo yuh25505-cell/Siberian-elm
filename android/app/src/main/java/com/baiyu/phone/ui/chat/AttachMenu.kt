@@ -19,6 +19,7 @@ fun AttachMenu(
 ) {
     var tarot by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf(false) }
+    var link by remember { mutableStateOf(false) }
     if (tarot) {
         TarotDialog(onClose = onDismiss)
         return
@@ -27,9 +28,14 @@ fun AttachMenu(
         ChatSearchDialog(onClose = onDismiss)
         return
     }
+    if (link) {
+        ShareLinkDialog(onClose = onDismiss)
+        return
+    }
     val actions = buildList {
         add(AppleAction("照片", onClick = onPhoto))
         add(AppleAction("语音", onClick = onVoice))
+        add(AppleAction("分享链接") { link = true })
         if (isGroup) {
             add(AppleAction("红包", onClick = onRedPacket))
             add(AppleAction("投票", onClick = onPoll))
