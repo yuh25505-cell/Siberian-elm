@@ -1,5 +1,10 @@
 package com.baiyu.phone.ui.chat
 
+import java.io.File
+import com.baiyu.phone.data.settings.ChatLookStore
+import coil.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -225,61 +230,75 @@ fun ChatScreen(
             )
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        LazyColumn(
-            state = listState,
-            reverseLayout = true,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(count = items.itemCount, key = items.itemKey { it.id }) { index ->
-                items[index]?.let { m ->
-                    val speaker = if (isGroup && m.role == "assistant") {
-                        members[m.sender]?.let {
-                            Speaker(meta.nick(it.id, it.name), it.avatarPath, roleTags(meta, it.id), it.id)
-                        } ?: Speaker("成员", "")
-                    } else {
-                        null
-                    }
-                    Box(
-                        Modifier.fillMaxWidth().background(
-                            if (m.id == flashId) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else Color.Transparent
-                        )
-                    ) {
-                        MessageBubble(
-                            m = m,
-                            selecting = selecting,
-                            selected = m.id in picked,
-                            onTap = { picked = if (m.id in picked) picked - m.id else picked + m.id },
-                            onLongPress = {
-                                if (!selecting && m.status != MessageStatus.PENDING) menuMsg = m
-                            },
-                            onTransferTap = {
-                                val info = TransferCodec.decode(m.extra)
-                                if (m.role == "assistant" && info != null && !info.refund &&
-                                    info.status == TransferStatus.PENDING
-                                ) {
-                                    transferMsg = m
-                                }
-                            },
-                            speaker = speaker,
-                            onInviteTap = { if (m.role == "assistant" && m.extra == "pending") inviteMsg = m },
-                            myName = myName,
-                            onPacketTap = { tapPacket(m) },
-                            onAvatarTap = { if (speaker != null && speaker.id.isNotBlank()) patMember = speaker.id to speaker.name },
-                            onPollVote = { choice ->
-                                val p = PollCodec.decode(m.extra)
-                                if (p != null) {
-                                    if (p.closed) pollResult = p else vm.votePoll(m, choice)
-                                }
-                            },
-                            onPollFooter = {
-                                val p = PollCodec.decode(m.extra)
-                                if (p != null) {
-                                    if (p.closed) pollResult = p else pollEnd = m
-                                }
+        val looks by ChatLookStore.get(app).value.collectAsStateWithLifecycle()
+        val wallpaper = looks.backgroundOf(cid)
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (wallpaper.isNotBlank()) {
+                AsyncImage(
+                    model = File(wallpaper),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            CompositionLocalProvider(LocalChatLook provides looks.of(cid)) {
+                LazyColumn(
+                    state = listState,
+                    reverseLayout = true,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(count = items.itemCount, key = items.itemKey { it.id }) { index ->
+                        items[index]?.let { m ->
+                            val speaker = if (isGroup && m.role == "assistant") {
+                                members[m.sender]?.let {
+                                    Speaker(meta.nick(it.id, it.name), it.avatarPath, roleTags(meta, it.id), it.id)
+                                } ?: Speaker("成员", "")
+                            } else {
+                                null
                             }
-                        )
+                            Box(
+                                Modifier.fillMaxWidth().background(
+                                    if (m.id == flashId) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else Color.Transparent
+                                )
+                            ) {
+                                MessageBubble(
+                                    m = m,
+                                    selecting = selecting,
+                                    selected = m.id in picked,
+                                    onTap = { picked = if (m.id in picked) picked - m.id else picked + m.id },
+                                    onLongPress = {
+                                        if (!selecting && m.status != MessageStatus.PENDING) menuMsg = m
+                                    },
+                                    onTransferTap = {
+                                        val info = TransferCodec.decode(m.extra)
+                                        if (m.role == "assistant" && info != null && !info.refund &&
+                                            info.status == TransferStatus.PENDING
+                                        ) {
+                                            transferMsg = m
+                                        }
+                                    },
+                                    speaker = speaker,
+                                    onInviteTap = { if (m.role == "assistant" && m.extra == "pending") inviteMsg = m },
+                                    myName = myName,
+                                    onPacketTap = { tapPacket(m) },
+                                    onAvatarTap = { if (speaker != null && speaker.id.isNotBlank()) patMember = speaker.id to speaker.name },
+                                    onPollVote = { choice ->
+                                        val p = PollCodec.decode(m.extra)
+                                        if (p != null) {
+                                            if (p.closed) pollResult = p else vm.votePoll(m, choice)
+                                        }
+                                    },
+                                    onPollFooter = {
+                                        val p = PollCodec.decode(m.extra)
+                                        if (p != null) {
+                                            if (p.closed) pollResult = p else pollEnd = m
+                                        }
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
             }

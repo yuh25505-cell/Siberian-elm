@@ -204,16 +204,20 @@ private fun SideBubble(
         if (m.type == MessageType.TEXT) LocationCodec.decode(m.content) else null
     }
     var reading by remember { mutableStateOf(false) }
+    val look = LocalChatLook.current
+    val theme = chatTheme(look.theme)
+    val size = look.fontSize
     val background = when {
         pictureOnly -> Color.Transparent
         link != null || location != null -> colors.surface
-        isUser -> colors.primary
-        else -> colors.surface
+        isUser -> theme?.mine ?: colors.primary
+        else -> theme?.other ?: colors.surface
     }
     val textColor = when {
-        isUser -> Color.White
+        link != null || location != null -> if (isUser) Color.White else colors.onSurface
+        isUser -> theme?.mineText ?: Color.White
         m.status == MessageStatus.ERROR -> colors.error
-        else -> colors.onSurface
+        else -> theme?.otherText ?: colors.onSurface
     }
     val quote = remember(m.extra, m.type) {
         if (m.type == MessageType.TEXT) QuoteCodec.decode(m.extra) else null
@@ -288,7 +292,7 @@ private fun SideBubble(
                         Text(
                             text = "[表情] ${m.content}",
                             color = textColor,
-                            fontSize = 16.sp
+                            fontSize = size.sp
                         )
                     }
                     else -> if (link != null) {
@@ -301,8 +305,8 @@ private fun SideBubble(
                             Text(
                                 text = m.content.ifEmpty { "…" },
                                 color = textColor,
-                                fontSize = 16.sp,
-                                lineHeight = 22.sp
+                                fontSize = size.sp,
+                                lineHeight = (size + 6).sp
                             )
                         }
                     }
@@ -341,13 +345,14 @@ private fun QuoteBlock(q: Quote, color: Color) {
 @Composable
 private fun Revealable(title: String, detail: String, open: Boolean, color: Color) {
     Column {
-        Text(text = title, color = color, fontSize = 16.sp)
+        val size = LocalChatLook.current.fontSize
+        Text(text = title, color = color, fontSize = size.sp)
         if (open) {
             Text(
                 text = detail,
                 color = color,
-                fontSize = 15.sp,
-                lineHeight = 21.sp,
+                fontSize = (size - 1).sp,
+                lineHeight = (size + 5).sp,
                 modifier = Modifier.padding(top = 6.dp)
             )
         }
