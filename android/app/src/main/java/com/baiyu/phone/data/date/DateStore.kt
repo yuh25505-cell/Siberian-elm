@@ -2,6 +2,7 @@ package com.baiyu.phone.data.date
 
 import android.content.Context
 import com.baiyu.phone.BaiyuApp
+import com.baiyu.phone.data.music.MusicStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
@@ -85,10 +86,14 @@ class DateStore private constructor(private val context: Context) {
 
     fun deletePreset(id: String) = save(state.value.copy(presets = state.value.presets.filter { it.id != id }))
 
-    fun export(): JSONObject = encode(state.value)
+    /** 备份里顺带装上音乐曲库。 */
+    fun export(): JSONObject = encode(state.value).put("music", MusicStore.get(context).export())
 
     /** 导入备份覆盖：备份里没有就清空。 */
-    fun restore(o: JSONObject?) = save(if (o == null) DateState() else decode(o))
+    fun restore(o: JSONObject?) {
+        MusicStore.get(context).restore(o?.optJSONObject("music"))
+        save(if (o == null) DateState() else decode(o))
+    }
 
     private fun save(s: DateState) {
         state.value = s

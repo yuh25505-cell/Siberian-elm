@@ -1,0 +1,122 @@
+package com.baiyu.phone.data.music
+
+import android.content.Context
+import android.net.Uri
+import android.util.Base64
+import com.baiyu.phone.common.newId
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+/** 一首歌。local 为 true 时 url 是应用里保存的文件名，否则是网络链接。 */
+data class Track(val id: String, val name: String, val artist: String, val url: String, val local: Boolean)
+
+data class MusicState(val tracks: List<Track> = emptyList(), val volume: Float = 1f)
+
+/** “一起听”曲库。备份时随约会数据一起进出。 */
+class MusicStore private constructor(private val context: Context) {
+    private val prefs = context.getSharedPreferences("music_app", Context.MODE_PRIVATE)
+    private val dir = File(context.filesDir, "music")
+    private val state = MutableStateFlow(read())
+    val value: StateFlow<MusicState> = state
+
+    /** 播放器要用的地址。 */
+    fun source(t: Track): String = if (t.local) File(dir, t.url).absolutePath else t.url
+
+    fun addUrl(name: String, artist: String, url: String) =
+        save(state.value.copy(tracks = state.value.tracks + Track(newId(), name, artist, url, false)))
+
+    /** 把选中的本地歌曲复制进应用。超过 20MB 或读不出来返回 false。要在后台线程调用。 */
+    fun addFile(uri: Uri, name: String, artist: String): Boolean {
+        val id = newId()
+        val file = File(dir, id)
+        val ok = runCatching {
+            dir.mkdirs()
+            context.contentResolver.openInputStream(uri)!!.use { input -> file.outputStream().use { input.copyTo(it) } }
+            file.length() in 1..MAX_BYTES
+        }.getOrDefault(false)
+        if (!ok) {
+            file.delete()
+            return false
+        }
+        save(state.value.copy(tracks = state.value.tracks + Track(id, name, artist, id, true)))
+        return true
+    }
+
+    fun delete(t: Track) {
+        if (t.local) File(dir, t.url).delete()
+        save(state.value.copy(tracks = state.value.tracks.filter { it.id != t.id }))
+    }
+
+    fun setVolume(v: Float) = save(state.value.copy(volume = v.coerceIn(0f, 1f)))
+
+    /** 备份：本地歌曲连文件内容一起带走。 */
+    fun export(): JSONObject {
+        val o = encode(state.value)
+        val arr = o.getJSONArray("tracks")
+        for (i in 0 until arr.length()) {
+            val t = arr.getJSONObject(i)
+            if (!t.optBoolean("local")) continue
+            val file = File(dir, t.optString("url"))
+            if (file.exists()) t.put("data", Base64.encodeToString(file.readBytes(), Base64.NO_WRAP))
+        }
+        return o
+    }
+
+    /** 导入备份覆盖：原来的歌全部清掉，备份里没有就是空的。 */
+    fun restore(o: JSONObject?) {
+        dir.deleteRecursively()
+        if (o == null) {
+            save(MusicState())
+            return
+        }
+        dir.mkdirs()
+        val arr = o.optJSONArray("tracks") ?: JSONArray()
+        for (i in 0 until arr.length()) {
+            val t = arr.optJSONObject(i) ?: continue
+            val data = t.optString("data")
+            if (t.optBoolean("local") && data.isNotEmpty()) {
+                runCatching { File(dir, File(t.optString("url")).name).writeBytes(Base64.decode(data, Base64.NO_WRAP)) }
+            }
+        }
+        save(decode(o))
+    }
+
+    private fun save(s: MusicState) {
+        state.value = s
+        prefs.edit().putString("data", encode(s).toString()).apply()
+    }
+
+    private fun read(): MusicState {
+        val raw = prefs.getString("data", null) ?: return MusicState()
+        return runCatching { decode(JSONObject(raw)) }.getOrDefault(MusicState())
+    }
+
+    private fun encode(s: MusicState): JSONObject {
+        val tracks = s.tracks.map {
+            JSONObject().put("id", it.id).put("name", it.name).put("artist", it.artist).put("url", it.url).put("local", it.local)
+        }
+        return JSONObject().put("tracks", JSONArray(tracks)).put("volume", s.volume.toDouble())
+    }
+
+    private fun decode(o: JSONObject): MusicState {
+        val arr = o.optJSONArray("tracks") ?: JSONArray()
+        val tracks = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.map {
+            Track(it.optString("id"), it.optString("name"), it.optString("artist"), it.optString("url"), it.optBoolean("local"))
+        }
+        return MusicState(tracks, o.optDouble("volume", 1.0).toFloat())
+    }
+
+    companion object {
+        private const val MAX_BYTES = 20L * 1024 * 1024
+
+        @Volatile
+        private var instance: MusicStore? = null
+
+        fun get(ctx: Context): MusicStore = instance ?: synchronized(this) {
+            instance ?: MusicStore(ctx.applicationContext).also { instance = it }
+        }
+    }
+}

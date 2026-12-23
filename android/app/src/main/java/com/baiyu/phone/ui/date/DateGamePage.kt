@@ -75,6 +75,9 @@ internal fun DateGamePage(sceneName: String, ch: CharacterEntity, onExit: () -> 
     var started by remember { mutableStateOf(false) }
     var passion by remember { mutableStateOf(false) }
     var busyText by remember { mutableStateOf("对方正在思考…") }
+    val bgm = remember { BgmPlayer() }
+    var music by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) { onDispose { bgm.stop() } }
 
     suspend fun loadRole(): DateRole {
         val myName = ch.myName.ifBlank { "我" }
@@ -91,6 +94,7 @@ internal fun DateGamePage(sceneName: String, ch: CharacterEntity, onExit: () -> 
     }
 
     fun finish(finalStory: String) {
+        bgm.stop()
         val (rating, type) = ratingOf(values.romance, values.lust, values.completion)
         val full = history.toList() + if (finalStory.isBlank()) emptyList() else listOf("【旁白】: $finalStory")
         val r = DateRecord(newId(), ch.id, ch.name, sceneName, rating, type, full, System.currentTimeMillis())
@@ -233,6 +237,15 @@ internal fun DateGamePage(sceneName: String, ch: CharacterEntity, onExit: () -> 
                             .clickable { reroll() }.padding(horizontal = 14.dp, vertical = 6.dp),
                     )
                 }
+                Text(
+                    "音乐",
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(50))
+                        .background(Color.Black.copy(alpha = 0.35f))
+                        .clickable { music = true }.padding(horizontal = 14.dp, vertical = 6.dp),
+                )
                 Spacer(Modifier.weight(1f))
                 Column(horizontalAlignment = Alignment.End) {
                     Hearts("浪漫", values.romance, Color(0xFFFF8FAB))
@@ -286,6 +299,7 @@ internal fun DateGamePage(sceneName: String, ch: CharacterEntity, onExit: () -> 
         }
     }
 
+    if (music) DateBgmDialog(bgm) { music = false }
     if (ending) {
         AppleDialog(
             title = "结束约会",
