@@ -46,6 +46,7 @@ import java.util.Locale
 
 private val sentenceRegex = Regex("[^。！？\\s][^。！？]*[。！？]?")
 private const val CHOICE = "【你的选择】: "
+private const val PASSION_START = "故事自然发展"
 private const val WALLPAPER =
     ", vertical, phone wallpaper, cinematic lighting, masterpiece, best quality, beautiful anime style art"
 
@@ -72,6 +73,8 @@ internal fun DateGamePage(sceneName: String, ch: CharacterEntity, onExit: () -> 
     var custom by remember { mutableStateOf(false) }
     var summary by remember { mutableStateOf<DateRecord?>(null) }
     var started by remember { mutableStateOf(false) }
+    var passion by remember { mutableStateOf(false) }
+    var busyText by remember { mutableStateOf("对方正在思考…") }
 
     suspend fun loadRole(): DateRole {
         val myName = ch.myName.ifBlank { "我" }
@@ -108,25 +111,40 @@ internal fun DateGamePage(sceneName: String, ch: CharacterEntity, onExit: () -> 
         scope.launch {
             try {
                 val r = role ?: loadRole().also { role = it }
+
+                // 推进一轮：请求成功了才改历史和界面；返回 true 表示约会还在继续
+                suspend fun step(act: String?, keep: Int, usePassion: Boolean): Boolean {
+                    val hist = history.take(keep) + if (act != null) listOf(CHOICE + act) else emptyList()
+                    val t = runner.next(cfg, r, sceneName, values, hist, act, usePassion)
+                    while (history.size > keep) history.removeAt(history.lastIndex)
+                    if (act != null) history.add(CHOICE + act)
+                    values = t.values
+                    if (t.over && (usePassion || t.values.completion >= 100)) {
+                        finish(t.story)
+                        return false
+                    }
+                    history.add("【旁白】: ${t.story}")
+                    sentences = sentenceRegex.findAll(t.story).map { it.value }.toList().ifEmpty { listOf(t.story) }
+                    idx = 0
+                    choices = t.choices
+                    spriteName = t.sprite
+                    return true
+                }
+
                 // 重新生成：退回到做这次选择之前；成功了才真的换掉旧剧情
                 var keep = history.size
                 if (redo) {
                     if (keep > 0) keep--
                     if (keep > 0 && history[keep - 1].startsWith(CHOICE)) keep--
                 }
-                val hist = history.take(keep) + if (action != null) listOf(CHOICE + action) else emptyList()
-                val t = runner.next(cfg, r, sceneName, values, hist, action)
-                while (history.size > keep) history.removeAt(history.lastIndex)
-                if (action != null) history.add(CHOICE + action)
-                values = t.values
-                if (t.over && t.values.completion >= 100) {
-                    finish(t.story)
-                } else {
-                    history.add("【旁白】: ${t.story}")
-                    sentences = sentenceRegex.findAll(t.story).map { it.value }.toList().ifEmpty { listOf(t.story) }
-                    idx = 0
-                    choices = t.choices
-                    spriteName = t.sprite
+                val going = step(action, keep, passion)
+                // 激情值满了：接着进入激情剧情（和网页版一样，直接接上）
+                if (going && !passion && values.lust >= 100) {
+                    passion = true
+                    busyText = "气氛变得有些不一样了…"
+                    lastAction = PASSION_START
+                    lastRedo = false
+                    step(PASSION_START, history.size, true)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -134,6 +152,7 @@ internal fun DateGamePage(sceneName: String, ch: CharacterEntity, onExit: () -> 
                 error = "剧情加载失败，AI可能开小差了…\n(${e.message})"
             } finally {
                 busy = false
+                busyText = "对方正在思考…"
             }
         }
     }
@@ -246,7 +265,7 @@ internal fun DateGamePage(sceneName: String, ch: CharacterEntity, onExit: () -> 
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     val err = error
                     when {
-                        busy -> Text("对方正在思考…", color = Color.White.copy(alpha = 0.7f), fontSize = 16.sp)
+                        busy -> Text(busyText, color = Color.White.copy(alpha = 0.7f), fontSize = 16.sp)
                         err != null -> Text(err, color = Color(0xFFFF8A80), fontSize = 15.sp, lineHeight = 22.sp)
                         sentences.isNotEmpty() -> Text(sentences[idx.coerceIn(0, last)], color = Color.White, fontSize = 17.sp, lineHeight = 26.sp)
                     }
