@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -25,6 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -82,6 +84,7 @@ fun ChatScreen(
     val stickerCategories by vm.stickerCategories.collectAsStateWithLifecycle()
     val summaryDue by vm.summaryDue.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
+    val flashId = rememberChatJump(cid, listState, items)
     val relations by RelationStore.get(app).value.collectAsStateWithLifecycle()
     val relation = relations.of(cid)
     val friend = isGroup || relation.status == Relation.FRIEND
@@ -238,40 +241,46 @@ fun ChatScreen(
                     } else {
                         null
                     }
-                    MessageBubble(
-                        m = m,
-                        selecting = selecting,
-                        selected = m.id in picked,
-                        onTap = { picked = if (m.id in picked) picked - m.id else picked + m.id },
-                        onLongPress = {
-                            if (!selecting && m.status != MessageStatus.PENDING) menuMsg = m
-                        },
-                        onTransferTap = {
-                            val info = TransferCodec.decode(m.extra)
-                            if (m.role == "assistant" && info != null && !info.refund &&
-                                info.status == TransferStatus.PENDING
-                            ) {
-                                transferMsg = m
+                    Box(
+                        Modifier.fillMaxWidth().background(
+                            if (m.id == flashId) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else Color.Transparent
+                        )
+                    ) {
+                        MessageBubble(
+                            m = m,
+                            selecting = selecting,
+                            selected = m.id in picked,
+                            onTap = { picked = if (m.id in picked) picked - m.id else picked + m.id },
+                            onLongPress = {
+                                if (!selecting && m.status != MessageStatus.PENDING) menuMsg = m
+                            },
+                            onTransferTap = {
+                                val info = TransferCodec.decode(m.extra)
+                                if (m.role == "assistant" && info != null && !info.refund &&
+                                    info.status == TransferStatus.PENDING
+                                ) {
+                                    transferMsg = m
+                                }
+                            },
+                            speaker = speaker,
+                            onInviteTap = { if (m.role == "assistant" && m.extra == "pending") inviteMsg = m },
+                            myName = myName,
+                            onPacketTap = { tapPacket(m) },
+                            onAvatarTap = { if (speaker != null && speaker.id.isNotBlank()) patMember = speaker.id to speaker.name },
+                            onPollVote = { choice ->
+                                val p = PollCodec.decode(m.extra)
+                                if (p != null) {
+                                    if (p.closed) pollResult = p else vm.votePoll(m, choice)
+                                }
+                            },
+                            onPollFooter = {
+                                val p = PollCodec.decode(m.extra)
+                                if (p != null) {
+                                    if (p.closed) pollResult = p else pollEnd = m
+                                }
                             }
-                        },
-                        speaker = speaker,
-                        onInviteTap = { if (m.role == "assistant" && m.extra == "pending") inviteMsg = m },
-                        myName = myName,
-                        onPacketTap = { tapPacket(m) },
-                        onAvatarTap = { if (speaker != null && speaker.id.isNotBlank()) patMember = speaker.id to speaker.name },
-                        onPollVote = { choice ->
-                            val p = PollCodec.decode(m.extra)
-                            if (p != null) {
-                                if (p.closed) pollResult = p else vm.votePoll(m, choice)
-                            }
-                        },
-                        onPollFooter = {
-                            val p = PollCodec.decode(m.extra)
-                            if (p != null) {
-                                if (p.closed) pollResult = p else pollEnd = m
-                            }
-                        }
-                    )
+                        )
+                    }
                 }
             }
         }
