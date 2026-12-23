@@ -30,6 +30,7 @@ import java.io.File
 /** 角色设定里的“通话”一组：可视化通话开关，打开后可以给对方画面和我的画面各选一张图。 */
 @Composable
 fun CallSettingsSection(vm: CharacterEditViewModel) {
+    PersonaLibrarySection(vm)
     val charPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) vm.pickCallImage(true, uri)
     }

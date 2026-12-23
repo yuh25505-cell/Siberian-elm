@@ -8,10 +8,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-/** picks：谁用了哪个头像框、我在每个聊天里的头像；frames：自己上传的头像框。 */
+/** picks：谁用了哪个头像框、我在每个聊天里的头像；frames：自己上传的头像框；personas：我的人设库。 */
 data class Looks(
     val picks: Map<String, String> = emptyMap(),
-    val frames: List<String> = emptyList()
+    val frames: List<String> = emptyList(),
+    val personas: List<String> = emptyList()
 )
 
 /** 头像与头像框。头像框的值是网址（内置）或图片路径（自己上传），空字符串表示“无”。 */
@@ -33,6 +34,8 @@ class LookStore private constructor(ctx: Context) {
         deleteIfUnused(path)
     }
 
+    fun setPersonas(list: List<String>) = save(state.value.copy(personas = list))
+
     /** 备份导出：图片换成备份里的编号，已经删掉的角色不带。 */
     fun export(refs: FileRefs, ids: Set<String>): JSONObject {
         val picks = JSONObject()
@@ -42,6 +45,7 @@ class LookStore private constructor(ctx: Context) {
         val frames = JSONArray()
         state.value.frames.forEach { frames.put(refs.ref(it)) }
         return JSONObject().put("picks", picks).put("frames", frames)
+            .put("personas", JSONArray(state.value.personas))
     }
 
     /** 导入备份覆盖：备份里没有就清空。 */
@@ -54,7 +58,11 @@ class LookStore private constructor(ctx: Context) {
         o?.optJSONArray("frames")?.let { a ->
             for (i in 0 until a.length()) file(a.optString(i)).takeIf { it.isNotBlank() }?.let { frames.add(it) }
         }
-        return Looks(picks, frames)
+        val personas = ArrayList<String>()
+        o?.optJSONArray("personas")?.let { a ->
+            for (i in 0 until a.length()) personas.add(a.optString(i))
+        }
+        return Looks(picks, frames, personas)
     }
 
     private fun deleteIfUnused(path: String) {
@@ -68,6 +76,7 @@ class LookStore private constructor(ctx: Context) {
         val picks = JSONObject()
         v.picks.forEach { (k, p) -> picks.put(k, p) }
         val json = JSONObject().put("picks", picks).put("frames", JSONArray(v.frames))
+            .put("personas", JSONArray(v.personas))
         prefs.edit().putString("data", json.toString()).apply()
     }
 
