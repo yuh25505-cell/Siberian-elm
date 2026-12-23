@@ -21,6 +21,8 @@ internal fun AddSongFlow(open: Boolean, onClose: () -> Unit) {
     val store = remember { MusicStore.get(context) }
     val scope = rememberCoroutineScope()
 
+    var askWord by remember { mutableStateOf(false) }
+    var word by remember { mutableStateOf<String?>(null) }
     var askUrl by remember { mutableStateOf(false) }
     var url by remember { mutableStateOf<String?>(null) }
     var file by remember { mutableStateOf<Uri?>(null) }
@@ -49,6 +51,10 @@ internal fun AddSongFlow(open: Boolean, onClose: () -> Unit) {
         AppleDialog(
             title = "添加歌曲",
             actions = listOf(
+                AppleAction("搜索歌曲") {
+                    onClose()
+                    askWord = true
+                },
                 AppleAction("网络链接") {
                     onClose()
                     askUrl = true
@@ -62,6 +68,19 @@ internal fun AddSongFlow(open: Boolean, onClose: () -> Unit) {
             onDismiss = onClose,
         )
     }
+    if (askWord) {
+        AppleInputDialog(
+            title = "搜索歌曲",
+            initial = "",
+            confirmText = "搜索",
+            onConfirm = {
+                askWord = false
+                if (it.isNotBlank()) word = it.trim()
+            },
+            onDismiss = { askWord = false },
+        )
+    }
+    word?.let { SongResults(it, store) { word = null } }
     if (askUrl) {
         AppleInputDialog(
             title = "歌曲链接",
