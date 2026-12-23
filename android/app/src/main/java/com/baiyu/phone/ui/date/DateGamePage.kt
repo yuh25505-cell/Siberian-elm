@@ -15,11 +15,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.room.withTransaction
+import coil.compose.AsyncImage
 import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.common.newId
 import com.baiyu.phone.data.date.DateRecord
@@ -35,6 +37,7 @@ import com.baiyu.phone.net.ChatClient
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.AppleInputDialog
+import com.baiyu.phone.ui.phone.rememberPhoneImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -166,8 +169,13 @@ internal fun DateGamePage(sceneName: String, ch: CharacterEntity, onExit: () -> 
     BackHandler { if (summary == null) ending = true }
 
     val (c1, c2) = sceneColors(sceneName)
+    val backdrop = rememberPhoneImage(store.value.value.background)
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(c1, c2)))) {
-        Text(sceneEmoji(sceneName), fontSize = 120.sp, modifier = Modifier.align(Alignment.Center).padding(bottom = 140.dp))
+        if (backdrop != null) {
+            AsyncImage(backdrop, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        } else {
+            Text(sceneEmoji(sceneName), fontSize = 120.sp, modifier = Modifier.align(Alignment.Center).padding(bottom = 140.dp))
+        }
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.25f), Color.Transparent, Color.Black.copy(alpha = 0.6f)))

@@ -25,11 +25,13 @@ data class DateRecord(
     val timestamp: Long,
 )
 
+/** background 是自定义约会背景图（图片转成的文字），空表示用默认渐变色。 */
 data class DateState(
     val scenes: List<DateScene> = emptyList(),
     val records: List<DateRecord> = emptyList(),
     val prompt: String = "",
     val bookIds: List<String> = emptyList(),
+    val background: String = "",
 )
 
 /** 约会大作战的全部数据（场景、约会记录、设置）。备份时跟设置一起进出。全应用只用一份，用 get 取。 */
@@ -46,7 +48,8 @@ class DateStore private constructor(private val context: Context) {
 
     fun deleteRecord(id: String) = save(state.value.copy(records = state.value.records.filter { it.id != id }))
 
-    fun setSettings(prompt: String, bookIds: List<String>) = save(state.value.copy(prompt = prompt, bookIds = bookIds))
+    fun setSettings(prompt: String, bookIds: List<String>, background: String) =
+        save(state.value.copy(prompt = prompt, bookIds = bookIds, background = background))
 
     fun export(): JSONObject = encode(state.value)
 
@@ -73,7 +76,7 @@ class DateStore private constructor(private val context: Context) {
                 .put("story", JSONArray(it.story)).put("timestamp", it.timestamp)
         }
         return JSONObject().put("scenes", JSONArray(scenes)).put("records", JSONArray(records))
-            .put("prompt", s.prompt).put("books", JSONArray(s.bookIds))
+            .put("prompt", s.prompt).put("books", JSONArray(s.bookIds)).put("background", s.background)
     }
 
     private fun decode(o: JSONObject) = DateState(
@@ -91,6 +94,7 @@ class DateStore private constructor(private val context: Context) {
         },
         o.optString("prompt"),
         o.optJSONArray("books")?.let { a -> List(a.length()) { a.optString(it) } } ?: emptyList(),
+        o.optString("background"),
     )
 
     private fun objects(a: JSONArray?) = if (a == null) emptyList() else List(a.length()) { a.getJSONObject(it) }
