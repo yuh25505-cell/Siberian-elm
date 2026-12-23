@@ -1,5 +1,6 @@
 package com.baiyu.phone.ui.date
 
+import android.net.Uri
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -17,12 +18,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.baiyu.phone.data.date.DateScene
+import kotlin.math.abs
 
-/** 场景列表：两列海报卡片，每张卡一组渐变色和一个大表情，点一下选人邀约，长按删除。 */
+/** 场景的 AI 图片网址。同一个场景每次拼出来一样，所以图不会变；没有描述就返回空。 */
+internal fun dateImageUrl(scene: DateScene?, suffix: String = ""): String {
+    if (scene == null || scene.imagePrompt.isBlank()) return ""
+    val prompt = Uri.encode(scene.imagePrompt + suffix)
+    val seed = abs(scene.id.hashCode() % 100000)
+    return "https://image.pollinations.ai/prompt/$prompt?width=1024&height=640&nologo=true&model=flux&seed=$seed"
+}
+
+/** 场景列表：两列海报卡片，AI配图（图没出来时是渐变色和大表情），点一下选人邀约，长按删除。 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun DateListPage(
@@ -72,6 +84,8 @@ internal fun DateListPage(
                             .combinedClickable(onClick = { onPick(s) }, onLongClick = { onDelete(s) }),
                     ) {
                         Text(sceneEmoji(s.name), fontSize = 52.sp, modifier = Modifier.align(Alignment.TopCenter).padding(top = 22.dp))
+                        val url = dateImageUrl(s)
+                        if (url.isNotEmpty()) AsyncImage(url, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
                         Column(
                             Modifier.align(Alignment.BottomStart).fillMaxWidth()
                                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f))))

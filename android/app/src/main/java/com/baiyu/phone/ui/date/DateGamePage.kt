@@ -46,6 +46,8 @@ import java.util.Locale
 
 private val sentenceRegex = Regex("[^。！？\\s][^。！？]*[。！？]?")
 private const val CHOICE = "【你的选择】: "
+private const val WALLPAPER =
+    ", vertical, phone wallpaper, cinematic lighting, masterpiece, best quality, beautiful anime style art"
 
 /** 约会进行页：像视觉小说——上面是数值，下面是对白框，点一下翻下一句，最后一句出现选项。 */
 @Composable
@@ -172,12 +174,18 @@ internal fun DateGamePage(sceneName: String, ch: CharacterEntity, onExit: () -> 
 
     val (c1, c2) = sceneColors(sceneName)
     val backdrop = rememberPhoneImage(store.value.value.background)
+    val aiBackdrop = dateImageUrl(store.value.value.scenes.firstOrNull { it.name == sceneName }, WALLPAPER)
     val sprite = DateStore.activeSprites().firstOrNull { it.description == spriteName }
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(c1, c2)))) {
         if (backdrop != null) {
             AsyncImage(backdrop, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        } else if (sprite == null) {
-            Text(sceneEmoji(sceneName), fontSize = 120.sp, modifier = Modifier.align(Alignment.Center).padding(bottom = 140.dp))
+        } else {
+            if (sprite == null) {
+                Text(sceneEmoji(sceneName), fontSize = 120.sp, modifier = Modifier.align(Alignment.Center).padding(bottom = 140.dp))
+            }
+            if (aiBackdrop.isNotEmpty()) {
+                AsyncImage(aiBackdrop, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
         }
         if (sprite != null) DateSpriteLayer(sprite)
         Box(
