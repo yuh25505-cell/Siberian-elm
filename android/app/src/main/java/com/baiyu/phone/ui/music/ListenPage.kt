@@ -37,12 +37,17 @@ import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.FramedAvatar
 import java.util.Locale
 
-/** 聊天里的“一起听”页面。返回后音乐继续放，结束才停。 */
+/** 聊天里的“一起听”页面。 */
 @Composable
 internal fun ListenPage(onClose: () -> Unit) {
+    ListenFor(remember { AppState.openChatId.orEmpty() }, onClose)
+}
+
+/** 和指定角色一起听。返回后音乐继续放，结束才停。 */
+@Composable
+internal fun ListenFor(cid: String, onClose: () -> Unit) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val store = remember { MusicStore.get(app) }
-    val cid = remember { AppState.openChatId.orEmpty() }
     remember { ListenSession.open(store, cid) }
 
     val state by store.value.collectAsState()

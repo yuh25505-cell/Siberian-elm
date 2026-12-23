@@ -22,10 +22,10 @@ import androidx.compose.ui.unit.sp
 import com.baiyu.phone.data.lovers.LoversStore
 import com.baiyu.phone.data.lovers.Share
 import com.baiyu.phone.data.music.MusicStore
-import com.baiyu.phone.data.music.Track
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.AppleProgressDialog
+import com.baiyu.phone.ui.music.ListenFor
 import com.baiyu.phone.ui.music.ListenSession
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -73,7 +73,7 @@ fun ShareWall(shares: List<Share>, onDelete: (Share) -> Unit) {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     var viewing by remember { mutableStateOf<Share?>(null) }
-    var listening by remember { mutableStateOf<Track?>(null) }
+    var listening by remember { mutableStateOf<String?>(null) }
     var searching by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
 
@@ -98,7 +98,7 @@ fun ShareWall(shares: List<Share>, onDelete: (Share) -> Unit) {
             } else {
                 ListenSession.open(music, chatId)
                 ListenSession.play(ready)
-                listening = ready
+                listening = chatId
             }
         }
     }
@@ -138,18 +138,7 @@ fun ShareWall(shares: List<Share>, onDelete: (Share) -> Unit) {
             actions = if (s.kind == "song") listOf(close, AppleAction("播放") { viewing = null; listen(s) }) else listOf(close)
         )
     }
-    listening?.let { t ->
-        AppleDialog(
-            title = "🎵 ${t.name}",
-            message = if (ListenSession.failed) "播放失败" else t.artist,
-            onDismiss = { listening = null },
-            actions = listOf(
-                AppleAction(if (ListenSession.playing) "暂停" else "继续") { ListenSession.toggle() },
-                AppleAction("停止", AppleAction.Style.Destructive) { ListenSession.end(); listening = null },
-                AppleAction("收起", AppleAction.Style.Bold) { listening = null }
-            )
-        )
-    }
+    listening?.let { id -> ListenFor(id) { listening = null } }
     if (searching) AppleProgressDialog("正在找歌…")
     if (failed) AppleDialog(
         title = "没找到能播放的版本",
