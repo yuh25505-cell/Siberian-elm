@@ -132,6 +132,7 @@ object ChatExtras {
                 append("- **更换头像**: `{\"type\": \"change_avatar\", \"name\": \"头像名\"}`(头像名需在头像库列表中)\n")
             }
             append(CoupleAvatar.prompt(ctx, cid))
+            append(PetFlow.prompt(ctx, cid))
 
             append("\n- **更新状态**: `{\"type\": \"update_status\", \"status_text\": \"正在做的事\"}`\n")
             append(SpaceActions.prompt(SpaceStore.get(ctx).value.value, cid, name))
@@ -184,6 +185,7 @@ object ChatExtras {
         count += MusicChat.apply(ctx, cid, name, items)
         count += changeAvatar(ctx, cid, name, items)
         count += CoupleAvatar.apply(ctx, cid, name, items)
+        count += PetFlow.apply(ctx, cid, name, items)
         if (items.any { it.optString("type") == "block_user" }) {
             RelationStore.get(ctx).set(cid, Relation.BLOCKED_BY_AI)
             count++
