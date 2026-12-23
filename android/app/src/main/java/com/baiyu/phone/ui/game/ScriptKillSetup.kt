@@ -21,6 +21,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.baiyu.phone.BaiyuApp
+import com.baiyu.phone.data.kk.KkStore
+import com.baiyu.phone.domain.game.ScriptKillLibrary
 
 internal val Case = Color(0xFFA2845E)
 
@@ -29,17 +31,28 @@ internal fun ScriptKillSetup(vm: ScriptKillViewModel) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val all by remember { app.db.characterDao().all() }.collectAsState(emptyList())
     val singles = all.filter { !it.isGroup }
+    val monitors by remember { KkStore.get(app).monitors }.collectAsState()
+    val scripts = vm.scripts + ScriptKillLibrary.list(monitors).map { ScriptKillLibrary.toScript(it) }
     var scriptId by rememberSaveable { mutableStateOf(vm.scripts.first().id) }
     var free by rememberSaveable { mutableStateOf(false) }
     var picked by rememberSaveable { mutableStateOf(listOf<String>()) }
-    val script = vm.scripts.first { it.id == scriptId }
+    var managing by rememberSaveable { mutableStateOf(false) }
+    val script = scripts.firstOrNull { it.id == scriptId } ?: scripts.first()
+
+    if (managing) {
+        ScriptKillManager(onClose = { managing = false })
+        return
+    }
 
     BackHandler { vm.quit() }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().navigationBarsPadding().padding(16.dp)) {
-        Text("剧本杀", color = MaterialTheme.colorScheme.onBackground, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("剧本杀", color = MaterialTheme.colorScheme.onBackground, fontSize = 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text("剧本库", color = Case, fontSize = 17.sp, modifier = Modifier.clickable { managing = true }.padding(8.dp))
+        }
         LazyRow(Modifier.padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(vm.scripts, key = { it.id }) { s ->
-                val on = s.id == scriptId
+            items(scripts, key = { it.id }) { s ->
+                val on = s.id == script.id
                 val color = if (on) Color.White else MaterialTheme.colorScheme.onSurface
                 Column(
                     Modifier.size(width = 136.dp, height = 168.dp).clip(RoundedCornerShape(10.dp))
@@ -72,7 +85,11 @@ internal fun ScriptKillSetup(vm: ScriptKillViewModel) {
             }
         }
         CaseButton("开始游戏 ${singles.count { it.id in picked }}/${script.roles.size - 1}", Modifier.fillMaxWidth()) {
-            vm.start(script, singles.filter { it.id in picked }, free)
+            if (script.roles.none { it.isKiller }) {
+                vm.message = "这个剧本还没有设置凶手"
+            } else {
+                vm.start(script, singles.filter { it.id in picked }, free)
+            }
         }
     }
 }
