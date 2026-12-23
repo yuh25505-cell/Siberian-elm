@@ -1,6 +1,9 @@
 package com.baiyu.phone.ui.call
 
+import android.Manifest
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -61,6 +64,9 @@ fun CallScreen(s: CallState, chat: CharacterEntity?, byId: Map<String, Character
     val visual = !s.group && chat?.visualCall == true
     var typing by remember { mutableStateOf(false) }
     var swapped by remember { mutableStateOf(false) }
+    var camera by remember { mutableStateOf(false) }
+    var front by remember { mutableStateOf(true) }
+    val askCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { camera = it }
     val timer = rememberTimer(s.startedAt)
     val textColor = if (visual) Color.White else MaterialTheme.colorScheme.onBackground
     BackHandler { calls.setMinimized(true) }
@@ -72,7 +78,11 @@ fun CallScreen(s: CallState, chat: CharacterEntity?, byId: Map<String, Character
         Box(Modifier.fillMaxSize()) {
             if (visual) {
                 val main = if (swapped) chat?.userCallImage.orEmpty() else chat?.charCallImage.orEmpty()
-                CallImage(main, if (swapped) "我" else s.title, Modifier.fillMaxSize())
+                if (swapped && camera) {
+                    CameraView(front, Modifier.fillMaxSize())
+                } else {
+                    CallImage(main, if (swapped) "我" else s.title, Modifier.fillMaxSize())
+                }
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f)))
             }
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
@@ -88,10 +98,21 @@ fun CallScreen(s: CallState, chat: CharacterEntity?, byId: Map<String, Character
                 if (visual) {
                     Row(Modifier.fillMaxWidth().padding(end = 16.dp), horizontalArrangement = Arrangement.End) {
                         val pip = if (swapped) chat?.charCallImage.orEmpty() else chat?.userCallImage.orEmpty()
-                        CallImage(
-                            pip, if (swapped) s.title else "我",
-                            Modifier.size(width = 96.dp, height = 128.dp).clip(RoundedCornerShape(12.dp)).clickable { swapped = !swapped }
-                        )
+                        val pipModifier = Modifier.size(width = 96.dp, height = 128.dp)
+                            .clip(RoundedCornerShape(12.dp)).clickable { swapped = !swapped }
+                        if (!swapped && camera) {
+                            CameraView(front, pipModifier)
+                        } else {
+                            CallImage(pip, if (swapped) s.title else "我", pipModifier)
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(end = 8.dp), horizontalArrangement = Arrangement.End) {
+                        if (camera) {
+                            TextButton(onClick = { front = !front }) { Text("翻转", color = Color.White) }
+                        }
+                        TextButton(onClick = { if (camera) camera = false else askCamera.launch(Manifest.permission.CAMERA) }) {
+                            Text(if (camera) "关摄像头" else "开摄像头", color = Color.White)
+                        }
                     }
                 } else {
                     PeopleRow(s, byId)

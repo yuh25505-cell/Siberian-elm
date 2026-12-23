@@ -16,7 +16,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = buildNumber
-        versionName = "4.3.$buildNumber"
+        versionName = "4.4.$buildNumber"
     }
 
     signingConfigs {
