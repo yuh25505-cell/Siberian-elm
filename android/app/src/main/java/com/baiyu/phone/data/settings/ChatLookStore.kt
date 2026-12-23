@@ -11,7 +11,9 @@ import java.io.File
 data class ChatLook(
     val theme: String = "",
     val fontSize: Int = DEFAULT_SIZE,
-    val background: String = ""
+    val background: String = "",
+    /** 页面模板原文，空 = 默认模板。 */
+    val template: String = ""
 ) {
     companion object {
         const val DEFAULT_SIZE = 16
@@ -72,6 +74,7 @@ class ChatLookStore private constructor(ctx: Context) {
         .put("theme", look.theme)
         .put("fontSize", look.fontSize)
         .put("background", background)
+        .put("template", look.template)
 
     private fun parse(o: JSONObject?, file: (String) -> String): ChatLooks {
         if (o == null) return ChatLooks()
@@ -82,7 +85,8 @@ class ChatLookStore private constructor(ctx: Context) {
                 chats[id] = ChatLook(
                     v.optString("theme"),
                     v.optInt("fontSize", ChatLook.DEFAULT_SIZE).coerceIn(ChatLook.MIN_SIZE, ChatLook.MAX_SIZE),
-                    file(v.optString("background"))
+                    file(v.optString("background")),
+                    v.optString("template")
                 )
             }
         }

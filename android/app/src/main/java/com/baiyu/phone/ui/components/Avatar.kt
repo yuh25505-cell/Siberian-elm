@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
@@ -19,11 +20,11 @@ import java.io.File
 
 /** 圆形头像：有图显示图，没图显示名字第一个字。 */
 @Composable
-fun Avatar(path: String, name: String, size: Dp, modifier: Modifier = Modifier) {
+fun Avatar(path: String, name: String, size: Dp, modifier: Modifier = Modifier, shape: Shape = CircleShape) {
     Box(
         modifier = modifier
             .size(size)
-            .clip(CircleShape)
+            .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center
     ) {

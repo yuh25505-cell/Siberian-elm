@@ -2,6 +2,7 @@ package com.baiyu.phone.ui.chat
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -207,17 +208,23 @@ private fun SideBubble(
     val look = LocalChatLook.current
     val theme = chatTheme(look.theme)
     val size = look.fontSize
+    val template = LocalPageTemplate.current
+    val styled = if (isUser) template.mine.bubble else template.other.bubble
+    val templateFill = styled.fill?.current()
+    val templateText = styled.text?.current()
+    val borderColor = styled.borderColor?.current()
+    val corner = RoundedCornerShape((styled.radius ?: 18).dp)
     val background = when {
         pictureOnly -> Color.Transparent
         link != null || location != null -> colors.surface
-        isUser -> theme?.mine ?: colors.primary
-        else -> theme?.other ?: colors.surface
+        isUser -> templateFill ?: theme?.mine ?: colors.primary
+        else -> templateFill ?: theme?.other ?: colors.surface
     }
     val textColor = when {
         link != null || location != null -> if (isUser) Color.White else colors.onSurface
-        isUser -> theme?.mineText ?: Color.White
+        isUser -> templateText ?: theme?.mineText ?: Color.White
         m.status == MessageStatus.ERROR -> colors.error
-        else -> theme?.otherText ?: colors.onSurface
+        else -> templateText ?: theme?.otherText ?: colors.onSurface
     }
     val quote = remember(m.extra, m.type) {
         if (m.type == MessageType.TEXT) QuoteCodec.decode(m.extra) else null
@@ -255,8 +262,15 @@ private fun SideBubble(
             Box(
                 modifier = Modifier
                     .widthIn(max = 250.dp)
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(corner)
                     .background(background)
+                    .then(
+                        if (pictureOnly || (styled.borderWidth ?: 0) == 0) {
+                            Modifier
+                        } else {
+                            Modifier.border((styled.borderWidth ?: 0).dp, borderColor ?: colors.outlineVariant, corner)
+                        }
+                    )
                     .combinedClickable(
                         onClick = { if (link != null && !selecting) reading = true else onTap() },
                         onLongClick = onLongPress

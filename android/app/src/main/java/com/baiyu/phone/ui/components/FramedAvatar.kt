@@ -6,9 +6,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
@@ -30,9 +32,16 @@ private fun loader(ctx: Context): ImageLoader = gifLoader ?: ImageLoader.Builder
 
 /** 带头像框的头像。框比头像略大并稍微上移，比例同网页版。 */
 @Composable
-fun FramedAvatar(path: String, name: String, size: Dp, frame: String, modifier: Modifier = Modifier) {
+fun FramedAvatar(
+    path: String,
+    name: String,
+    size: Dp,
+    frame: String,
+    modifier: Modifier = Modifier,
+    shape: Shape = CircleShape
+) {
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
-        Avatar(path, name, size)
+        Avatar(path, name, size, shape = shape)
         FrameOverlay(frame, size)
     }
 }

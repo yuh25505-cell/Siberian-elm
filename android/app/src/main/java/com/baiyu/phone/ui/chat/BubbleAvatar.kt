@@ -1,5 +1,7 @@
 package com.baiyu.phone.ui.chat
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -18,23 +20,27 @@ fun BubbleAvatar(m: MessageEntity, speaker: Speaker?, myName: String, modifier: 
     val app = LocalContext.current.applicationContext as BaiyuApp
     val looks by LookStore.get(app).value.collectAsStateWithLifecycle()
     val cid = m.characterId
+    val template = LocalPageTemplate.current
+    val style = if (m.role == "user") template.mine.avatar else template.other.avatar
+    val size = (style.size ?: 36).dp
+    val shape = style.radius?.let { RoundedCornerShape(it.dp) } ?: CircleShape
     when {
         m.role == "user" -> FramedAvatar(
-            looks.picks[LookStore.myAvatar(cid)].orEmpty(), myName, 36.dp,
-            looks.picks[LookStore.myFrame(cid)].orEmpty(), modifier
+            looks.picks[LookStore.myAvatar(cid)].orEmpty(), myName, size,
+            looks.picks[LookStore.myFrame(cid)].orEmpty(), modifier, shape
         )
         speaker != null -> FramedAvatar(
-            speaker.avatarPath, speaker.name, 36.dp,
+            speaker.avatarPath, speaker.name, size,
             looks.picks[LookStore.memberFrame(cid, speaker.id)]
                 ?: looks.picks[LookStore.aiFrame(speaker.id)].orEmpty(),
-            modifier
+            modifier, shape
         )
         else -> {
             val flow = remember(cid) { app.db.characterDao().observe(cid) }
             val c by flow.collectAsStateWithLifecycle(initialValue = null)
             FramedAvatar(
-                c?.avatarPath.orEmpty(), c?.name.orEmpty(), 36.dp,
-                looks.picks[LookStore.aiFrame(cid)].orEmpty(), modifier
+                c?.avatarPath.orEmpty(), c?.name.orEmpty(), size,
+                looks.picks[LookStore.aiFrame(cid)].orEmpty(), modifier, shape
             )
         }
     }
