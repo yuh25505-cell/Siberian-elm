@@ -12,17 +12,23 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.baiyu.phone.BaiyuApp
 
 /** 结算、对局记录、选角色发送，都在这一页里切换。 */
 @Composable
 internal fun ScriptKillResult(vm: ScriptKillViewModel) {
+    val app = LocalContext.current.applicationContext as BaiyuApp
+    val all by remember { app.db.characterDao().all() }.collectAsState(emptyList())
     var mode by remember { mutableStateOf("result") }
-    val others = vm.players.filter { !it.isUser }
-    var chosen by remember { mutableStateOf(others.map { it.id }) }
+    // NPC 没有自己的聊天窗口，不能发复盘
+    val others = vm.players.filter { p -> !p.isUser && all.any { it.id == p.id } }
+    var chosen by remember { mutableStateOf(vm.players.filter { !it.isUser }.map { it.id }) }
+    val sending = chosen.filter { id -> others.any { it.id == id } }
 
     BackHandler { if (mode == "result") vm.quit() else mode = "result" }
     Column(
@@ -63,10 +69,10 @@ internal fun ScriptKillResult(vm: ScriptKillViewModel) {
         }
         when (mode) {
             "share" -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                CaseButton(if (chosen.size == others.size) "全不选" else "全选", Modifier.weight(1f)) {
-                    chosen = if (chosen.size == others.size) emptyList() else others.map { it.id }
+                CaseButton(if (sending.size == others.size) "全不选" else "全选", Modifier.weight(1f)) {
+                    chosen = if (sending.size == others.size) emptyList() else others.map { it.id }
                 }
-                CaseButton("发送", Modifier.weight(1f), chosen.isNotEmpty()) { vm.share(chosen) }
+                CaseButton("发送", Modifier.weight(1f), sending.isNotEmpty()) { vm.share(sending) }
             }
             "record" -> CaseButton("回到结算", Modifier.fillMaxWidth()) { mode = "result" }
             else -> {
@@ -75,7 +81,7 @@ internal fun ScriptKillResult(vm: ScriptKillViewModel) {
                     modifier = Modifier.fillMaxWidth().clickable { mode = "record" }.padding(6.dp),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    CaseButton("发送复盘到聊天", Modifier.weight(1f)) { mode = "share" }
+                    if (others.isNotEmpty()) CaseButton("发送复盘到聊天", Modifier.weight(1f)) { mode = "share" }
                     CaseButton("返回大厅", Modifier.weight(1f)) { vm.quit() }
                 }
             }

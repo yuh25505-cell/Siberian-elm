@@ -23,7 +23,6 @@ import com.baiyu.phone.data.memory.Memory
 import com.baiyu.phone.data.memory.MemoryStore
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
-import com.baiyu.phone.ui.components.AppleInputDialog
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -35,9 +34,10 @@ fun MemoriesScreen() {
     val store = remember { MemoryStore.get(context) }
     val all by store.items.collectAsState()
     val format = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA).apply { isLenient = false } }
+    val full = remember { SimpleDateFormat("yyyy年M月d日EEEE HH:mm", Locale.CHINA) }
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     var adding by remember { mutableStateOf(false) }
-    var title by remember { mutableStateOf<String?>(null) }
+    var warning by remember { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf<Memory?>(null) }
     val colors = MaterialTheme.colorScheme
 
@@ -54,7 +54,7 @@ fun MemoriesScreen() {
         }
         if (shown.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("暂无回忆", color = colors.onSurfaceVariant)
+                Text("这里还没有共同的回忆和约定呢~", color = colors.onSurfaceVariant)
             }
         } else LazyColumn(contentPadding = PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(shown, key = { it.id }) { m ->
@@ -67,7 +67,7 @@ fun MemoriesScreen() {
                         val s = (m.target - now) / 1000
                         Text(m.text, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
                         Text("${s / 86400}天 ${s / 3600 % 24}时 ${s / 60 % 60}分 ${s % 60}秒", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = colors.onSurface)
-                        Text(format.format(m.target), fontSize = 12.sp, color = colors.onSurfaceVariant)
+                        Text("目标时间: ${full.format(m.target)}", fontSize = 12.sp, color = colors.onSurfaceVariant)
                     } else {
                         val head = when {
                             m.target > 0 -> "[约定达成] ${m.text}"
@@ -86,27 +86,37 @@ fun MemoriesScreen() {
         }
     }
 
-    if (adding) AppleInputDialog(
-        title = "约定标题", initial = "", confirmText = "下一步", multiline = false,
-        onConfirm = { adding = false; if (it.isNotBlank()) title = it.trim() },
+    if (adding) CountdownDialog(
+        onSave = { title, date, time ->
+            if (title.isEmpty() || date.isEmpty() || time.isEmpty()) {
+                warning = "请填写完整的约定标题和日期！"
+            } else {
+                val at = runCatching { format.parse("$date $time")?.time }.getOrNull()
+                if (at == null || at <= System.currentTimeMillis()) {
+                    warning = "请输入一个有效的、未来的日期！"
+                } else {
+                    store.add(title, author = "我", target = at)
+                    adding = false
+                }
+            }
+        },
         onDismiss = { adding = false }
     )
 
-    title?.let { name ->
-        AppleInputDialog(
-            title = "日期与时间", initial = format.format(now + 86_400_000L), confirmText = "保存", multiline = false,
-            onConfirm = { v ->
-                val at = runCatching { format.parse(v.trim())?.time }.getOrNull()
-                if (at != null && at > now) { store.add(name, target = at); title = null }
-            },
-            onDismiss = { title = null }
+    warning?.let { text ->
+        AppleDialog(
+            title = "提示",
+            message = text,
+            onDismiss = { warning = null },
+            actions = listOf(AppleAction("好", AppleAction.Style.Bold) { warning = null })
         )
     }
 
     deleting?.let { m ->
+        val countdown = m.target > now
         AppleDialog(
-            title = "删除记录",
-            message = "确定要删除这条记录吗？",
+            title = if (countdown) "删除约定" else "删除记录",
+            message = if (countdown) "确定要删除这个约定吗？" else "确定要删除这条记录吗？",
             onDismiss = { deleting = null },
             actions = listOf(
                 AppleAction("取消") { deleting = null },

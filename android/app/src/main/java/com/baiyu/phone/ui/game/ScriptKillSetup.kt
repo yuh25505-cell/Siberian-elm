@@ -30,7 +30,7 @@ internal val Case = Color(0xFFA2845E)
 internal fun ScriptKillSetup(vm: ScriptKillViewModel) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val all by remember { app.db.characterDao().all() }.collectAsState(emptyList())
-    val singles = all.filter { !it.isGroup }
+    val candidates = gamePlayers(all)
     val monitors by remember { KkStore.get(app).monitors }.collectAsState()
     val scripts = vm.scripts + ScriptKillLibrary.list(monitors).map { ScriptKillLibrary.toScript(it) }
     var scriptId by rememberSaveable { mutableStateOf(vm.scripts.first().id) }
@@ -78,17 +78,17 @@ internal fun ScriptKillSetup(vm: ScriptKillViewModel) {
             }
         }
         LazyColumn(Modifier.weight(1f).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(singles, key = { it.id }) { c ->
-                PlayerRow(c.avatarPath, c.name, c.id in picked) {
+            items(candidates, key = { it.first.id }) { (c, label) ->
+                PlayerRow(c.avatarPath, label, c.id in picked) {
                     picked = if (c.id in picked) picked - c.id else picked + c.id
                 }
             }
         }
-        CaseButton("开始游戏 ${singles.count { it.id in picked }}/${script.roles.size - 1}", Modifier.fillMaxWidth()) {
+        CaseButton("开始游戏 ${candidates.count { it.first.id in picked }}/${script.roles.size - 1}", Modifier.fillMaxWidth()) {
             if (script.roles.none { it.isKiller }) {
                 vm.message = "这个剧本还没有设置凶手"
             } else {
-                vm.start(script, singles.filter { it.id in picked }, free)
+                vm.start(script, candidates.map { it.first }.filter { it.id in picked }, free)
             }
         }
     }
