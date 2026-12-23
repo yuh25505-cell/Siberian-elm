@@ -97,6 +97,7 @@ fun MessageBubble(
                 MessageType.RECALLED, MessageType.PAT, MessageType.NARRATIVE, MessageType.SYSTEM, MessageType.STATUS ->
                     CenterNotice(m.content, tap, onLongPress)
                 MessageType.LOVERS_INVITE -> InviteCard(m, { if (selecting) onTap() else onInviteTap() }, onLongPress)
+                MessageType.WAIMAI -> WaimaiRow(m, speaker, myName, selecting, onTap, onLongPress)
                 MessageType.OFFLINE -> OfflineCard(m.content, tap, onLongPress)
                 MessageType.KK_ITEM -> Row(
                     Modifier.fillMaxWidth(),

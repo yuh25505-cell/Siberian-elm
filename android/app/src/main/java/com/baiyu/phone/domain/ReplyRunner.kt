@@ -23,6 +23,7 @@ import com.baiyu.phone.domain.reply.ReplyParser
 import com.baiyu.phone.domain.reply.TransferAction
 import com.baiyu.phone.domain.reply.TransferCodec
 import com.baiyu.phone.domain.reply.TransferStatus
+import com.baiyu.phone.domain.reply.WaimaiCodec
 import com.baiyu.phone.net.ChatClient
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -116,7 +117,7 @@ class ReplyRunner(
         val history = HistoryFormatter.format(rows, members.associate { it.id to it.name })
         val system = GroupPromptBuilder.system(group, members, stickers.map { it.name }.distinct()) +
             RedPacketPrompt.BLOCK + RedPacketCodec.statusBlock(rows) + PollPrompt.BLOCK +
-            GroupAdminPrompt.block(group, members)
+            WaimaiCodec.GROUP_PROMPT + GroupAdminPrompt.block(group, members)
 
         val id = newId()
         val t0 = System.currentTimeMillis()
@@ -155,6 +156,9 @@ class ReplyRunner(
         val dao = db.messageDao()
         val meta = GroupMeta.decode(group.groupMeta)
         callHook(cid, parsed, members)
+        val answered = WaimaiCodec.apply(db, rows, parsed.waimai) { a ->
+            members.firstOrNull { it.name == a.name }?.let { it.name to it.id }
+        }
         val prepared = parsed.bubbles.mapNotNull { b ->
             val who = if (b.name.isBlank()) {
                 members.first()
@@ -170,13 +174,14 @@ class ReplyRunner(
             val voted = if (parsed.votes.isEmpty()) 0 else polls.applyVotes(cid, parsed.votes, members)
             val managed = if (parsed.groupOps.isEmpty()) 0 else admins.applyAi(cid, parsed.groupOps, t0 + 1)
             val called = parsed.callRequest != null || parsed.callJoins.isNotEmpty()
-            if (grabbed > 0 || voted > 0 || managed > 0 || called || commented > 0) {
+            if (grabbed > 0 || voted > 0 || managed > 0 || called || commented > 0 || answered > 0) {
                 dao.delete(pendingId)
                 return when {
                     grabbed > 0 -> "有成员领取了红包"
                     voted > 0 -> "有成员参与了投票"
                     managed > 0 -> "群管理有变动"
                     commented > 0 -> "有成员评论了帖子"
+                    answered > 0 -> "有成员回应了代付请求"
                     else -> "发起了群视频"
                 }
             }
@@ -246,11 +251,12 @@ class ReplyRunner(
             .map { if (offline && it.type == MessageType.TEXT) it.copy(type = MessageType.OFFLINE) else it }
         val preview: String
         if (bubbles.isEmpty()) {
-            if (parsed.actions.isNotEmpty() || parsed.callRequest != null || noted > 0) {
+            if (parsed.actions.isNotEmpty() || parsed.waimai.isNotEmpty() || parsed.callRequest != null || noted > 0) {
                 dao.delete(pendingId)
                 preview = when {
                     parsed.callRequest != null -> "发起了视频通话"
                     parsed.actions.isNotEmpty() -> "已处理你的转账"
+                    parsed.waimai.isNotEmpty() -> "已回应代付请求"
                     else -> "有新动态"
                 }
             } else {
@@ -281,6 +287,7 @@ class ReplyRunner(
             )
         }
         applyActions(cid, parsed.actions, t0 + bubbles.size + 2)
+        WaimaiCodec.apply(db, rows, parsed.waimai) { character.name to "" }
         parsed.callRequest?.let { onCall(cid, it.name.ifBlank { character.name }, emptyList()) }
         return preview
     }

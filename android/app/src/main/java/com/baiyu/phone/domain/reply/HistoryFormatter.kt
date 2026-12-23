@@ -54,6 +54,7 @@ object HistoryFormatter {
             MessageType.RECALLED -> "user" to recalledNotice(m)
             MessageType.PAT -> "user" to m.extra.ifBlank { "[系统提示：${m.content}]" }
             MessageType.TRANSFER -> transfer(m, ts)
+            MessageType.WAIMAI -> waimai(m, ts)
             MessageType.RED_PACKET -> redPacket(m, ts)
             MessageType.POLL -> poll(m, ts)
             MessageType.HINT -> "user" to m.content
@@ -61,6 +62,23 @@ object HistoryFormatter {
             MessageType.KK_ITEM -> m.role to (ts + m.content)
             MessageType.LOVERS_INVITE -> m.role to (ts + invite(m))
             else -> null
+        }
+    }
+
+    /** 外卖代付：用户发起且还没处理的，让AI用时间戳回应；处理完的告诉AI结果。 */
+    private fun waimai(m: MessageEntity, ts: String): Pair<String, String>? {
+        val w = WaimaiCodec.decode(m.extra) ?: return null
+        val what = "商品是“${m.content}”，金额是 ${WaimaiCodec.money(w.amount)} 元"
+        val state = when (w.status) {
+            WaimaiCodec.PAID -> "已由 ${w.paidBy} 付款。"
+            WaimaiCodec.REJECTED -> "已被拒绝。"
+            else -> ""
+        }
+        return if (m.role == "user") {
+            val ask = state.ifEmpty { "请你决策并使用 waimai_response 指令回应。" }
+            "user" to "$ts[系统提示：用户于时间戳 ${m.createdAt} 发起了外卖代付请求，$what。$ask]"
+        } else {
+            "assistant" to "$ts[发起了外卖代付请求（时间戳 ${m.createdAt}），$what。${state.ifEmpty { "等待付款。" }}]"
         }
     }
 

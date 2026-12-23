@@ -27,7 +27,7 @@ data class PollVote(val name: String, val pollTs: Long, val choice: String)
 /** AI主动打来视频通话（单聊是对方，群聊是某个成员，name 是成员本名，可能为空）。不产生气泡，交给通话功能弹来电。 */
 data class CallRequest(val name: String)
 
-/** 一次回复解析后的结果：若干条气泡 + 角色的心声（没有就是 null）+ 对转账的回应 + 群里抢红包 + 群里投票 + 群管理指令 + 打来的通话 + 群通话里加入的成员名。 */
+/** 一次回复解析后的结果：若干条气泡 + 角色的心声（没有就是 null）+ 对转账的回应 + 群里抢红包 + 群里投票 + 群管理指令 + 打来的通话 + 群通话里加入的成员名 + 对外卖代付的回应。 */
 data class ParsedReply(
     val bubbles: List<Bubble>,
     val innerVoice: String?,
@@ -36,5 +36,6 @@ data class ParsedReply(
     val votes: List<PollVote> = emptyList(),
     val groupOps: List<GroupOp> = emptyList(),
     val callRequest: CallRequest? = null,
-    val callJoins: List<String> = emptyList()
+    val callJoins: List<String> = emptyList(),
+    val waimai: List<WaimaiAction> = emptyList()
 )

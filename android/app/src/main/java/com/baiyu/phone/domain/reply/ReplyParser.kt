@@ -13,7 +13,7 @@ import org.json.JSONObject
  * 1. 去掉代码块标记，取第一个 { 到最后一个 }，按 {chatResponse, innerVoice} 解析
  * 2. 不行就当数组解析，再不行就把里面所有独立的 {...} 都捞出来
  * 3. 都不行，整段当一条文字
- * 收款/拒收转账的指令不变成气泡，单独收进 actions。
+ * 收款/拒收转账的指令不变成气泡，单独收进 actions；回应外卖代付的指令收进 waimai。
  * 群聊（group = true）：每条指令里的 name 是发言的成员本名，记进气泡的 name；
  * 发红包变成红包气泡，发起投票变成投票气泡；抢红包（open_red_packet）、投票（vote）不变成气泡，
  * 分别收进 opens 和 votes；群管理指令（踢人、禁言、解禁、设管理员、设头衔、改公告）收进 groupOps。
@@ -45,12 +45,22 @@ object ReplyParser {
         val votes = ArrayList<PollVote>()
         val ops = ArrayList<GroupOp>()
         val joins = ArrayList<String>()
+        val waimai = ArrayList<WaimaiAction>()
         var call: CallRequest? = null
         val bubbles = (items ?: emptyList()).mapNotNull { item ->
             val action = toAction(item)
             val kind = (item as? JSONObject)?.optString("type").orEmpty()
             if (action != null) {
                 actions.add(action)
+                null
+            } else if (kind == "waimai_response") {
+                val o = item as JSONObject
+                val state = o.optString("status")
+                if (state == WaimaiCodec.PAID || state == WaimaiCodec.REJECTED) {
+                    waimai.add(
+                        WaimaiAction(o.optLong("for_timestamp"), state == WaimaiCodec.PAID, o.optString("name").trim())
+                    )
+                }
                 null
             } else if (kind == "video_call_request" || kind == "group_call_request") {
                 call = CallRequest((item as JSONObject).optString("name").trim())
@@ -83,7 +93,7 @@ object ReplyParser {
                 toBubble(item, characterName, false)
             }
         }
-        return ParsedReply(bubbles, if (group) null else inner, actions, opens, votes, ops, call, joins)
+        return ParsedReply(bubbles, if (group) null else inner, actions, opens, votes, ops, call, joins, waimai)
     }
 
     private fun cut(raw: String): String {
@@ -197,6 +207,15 @@ object ReplyParser {
                 val amount = Math.round(item.optDouble("amount", 0.0) * 100) / 100.0
                 if (amount >= 0.01) {
                     Bubble(MessageType.TRANSFER, item.optString("note").trim(), TransferCodec.encode(amount))
+                } else {
+                    null
+                }
+            }
+            "waimai_request" -> {
+                val product = item.optString("productInfo").trim()
+                val amount = Math.round(item.optDouble("amount", 0.0) * 100) / 100.0
+                if (product.isNotEmpty() && amount >= 0.01) {
+                    Bubble(MessageType.WAIMAI, product, WaimaiCodec.create(amount))
                 } else {
                     null
                 }
