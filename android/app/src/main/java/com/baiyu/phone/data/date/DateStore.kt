@@ -27,9 +27,10 @@ data class DateRecord(
 data class DateState(
     val scenes: List<DateScene> = emptyList(),
     val records: List<DateRecord> = emptyList(),
+    val prompt: String = "",
 )
 
-/** 约会大作战的全部数据（场景、约会记录）。备份时跟设置一起进出。全应用只用一份，用 get 取。 */
+/** 约会大作战的全部数据（场景、约会记录、设置）。备份时跟设置一起进出。全应用只用一份，用 get 取。 */
 class DateStore private constructor(ctx: Context) {
     private val prefs = ctx.getSharedPreferences("date_app", Context.MODE_PRIVATE)
     private val state = MutableStateFlow(read())
@@ -42,6 +43,8 @@ class DateStore private constructor(ctx: Context) {
     fun addRecord(r: DateRecord) = save(state.value.copy(records = listOf(r) + state.value.records))
 
     fun deleteRecord(id: String) = save(state.value.copy(records = state.value.records.filter { it.id != id }))
+
+    fun setPrompt(text: String) = save(state.value.copy(prompt = text))
 
     fun export(): JSONObject = encode(state.value)
 
@@ -67,7 +70,7 @@ class DateStore private constructor(ctx: Context) {
                 .put("sceneName", it.sceneName).put("rating", it.rating).put("ratingType", it.ratingType)
                 .put("story", JSONArray(it.story)).put("timestamp", it.timestamp)
         }
-        return JSONObject().put("scenes", JSONArray(scenes)).put("records", JSONArray(records))
+        return JSONObject().put("scenes", JSONArray(scenes)).put("records", JSONArray(records)).put("prompt", s.prompt)
     }
 
     private fun decode(o: JSONObject) = DateState(
@@ -83,6 +86,7 @@ class DateStore private constructor(ctx: Context) {
                 it.optLong("timestamp"),
             )
         },
+        o.optString("prompt"),
     )
 
     private fun objects(a: JSONArray?) = if (a == null) emptyList() else List(a.length()) { a.getJSONObject(it) }
@@ -94,5 +98,8 @@ class DateStore private constructor(ctx: Context) {
         fun get(ctx: Context): DateStore = instance ?: synchronized(this) {
             instance ?: DateStore(ctx.applicationContext).also { instance = it }
         }
+
+        /** 给拿不到 Context 的地方用：约会页面打开后一定已经建好。 */
+        fun customPrompt(): String = instance?.value?.value?.prompt.orEmpty()
     }
 }

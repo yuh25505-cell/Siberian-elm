@@ -1,5 +1,6 @@
 package com.baiyu.phone.domain.date
 
+import com.baiyu.phone.data.date.DateStore
 import com.baiyu.phone.data.settings.ApiConfig
 import com.baiyu.phone.net.ChatClient
 import org.json.JSONArray
@@ -81,12 +82,14 @@ class DateRunner(private val client: ChatClient) {
         val wb = if (role.worldBooks.isBlank()) "" else "\n# 核心世界观设定 (你必须严格遵守)\n${role.worldBooks}\n"
         val recent = "\n# 最近聊天记录摘要 (这是你们约会前的对话，供你参考)\n${role.recentChat}\n"
         val action = userAction ?: "start"
+        val custom = DateStore.customPrompt()
         val system = """
 # 角色扮演：恋爱互动小说游戏引擎
 你现在是一个顶级的恋爱互动小说游戏引擎。你的任务是根据用户选择，推动一个浪漫约会故事的发展。
 ## 故事背景
 - **你的角色**: 你将扮演角色“${role.name}”。
 - **你的角色人设**: ${role.persona}
+$custom
 - **用户的人设**: ${role.myPersona}
 - **约会场景**: $sceneName
 $wb

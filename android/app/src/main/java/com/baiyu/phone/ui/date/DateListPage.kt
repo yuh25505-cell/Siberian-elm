@@ -2,6 +2,7 @@ package com.baiyu.phone.ui.date
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -10,7 +11,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,15 +35,23 @@ internal fun DateListPage(
     onCustom: () -> Unit,
     onHistory: () -> Unit,
 ) {
+    var settings by remember { mutableStateOf(false) }
+    if (settings) {
+        DateSettingsPage { settings = false }
+        return
+    }
     val gen: Pair<String, () -> Unit> = if (generating) ("构思中…" to {}) else ("AI策划" to onGenerate)
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
         DateHeader("约会大作战", right = listOf("记录" to onHistory, "自拟" to onCustom, gen))
-        Text(
-            "钱包 ¥${"%.2f".format(balance)}",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 14.sp,
-            modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp),
-        )
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 8.dp)) {
+            Text(
+                "钱包 ¥${"%.2f".format(balance)}",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 14.sp,
+                modifier = Modifier.weight(1f),
+            )
+            Text("设置", color = Rose, fontSize = 15.sp, modifier = Modifier.clickable { settings = true })
+        }
         if (scenes.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(top = 60.dp), contentAlignment = Alignment.TopCenter) {
                 Text("还没有约会场景，点右上角“AI策划”试试吧", color = MaterialTheme.colorScheme.onSurfaceVariant)
