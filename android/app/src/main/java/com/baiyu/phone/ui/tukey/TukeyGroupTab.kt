@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -40,9 +41,14 @@ import com.baiyu.phone.data.entity.CharacterEntity
 import com.baiyu.phone.data.tukey.TUKEY_DEFAULT_AVATAR
 import com.baiyu.phone.data.tukey.TukeyMember
 import com.baiyu.phone.data.tukey.TukeyRecord
+import com.baiyu.phone.data.tukey.TukeyReply
 import com.baiyu.phone.data.tukey.TukeyState
 import com.baiyu.phone.ui.components.AppleAction
+import com.baiyu.phone.domain.tukey.TukeyReplyRunner
+import com.baiyu.phone.net.ChatClient
 import com.baiyu.phone.ui.components.AppleDialog
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -58,7 +64,27 @@ internal fun TukeyGroupTab(ts: TukeyState) {
     var dissolve by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<TukeyRecord?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
+    var generating by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val runner = remember { TukeyReplyRunner(app.tukey, ChatClient()) }
     val group = ts.group
+
+    /** 让群成员给这几笔记账写评论；同一时间只跑一次。 */
+    fun runReply(list: List<TukeyRecord>) {
+        if (list.isEmpty() || generating) return
+        generating = true
+        scope.launch {
+            try {
+                runner.reply(list, app.apiSettings.config.value)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                message = "回复生成失败：${e.message ?: "未知错误"}"
+            } finally {
+                generating = false
+            }
+        }
+    }
 
     if (group == null) {
         Column(
@@ -83,8 +109,8 @@ internal fun TukeyGroupTab(ts: TukeyState) {
     } else {
         val records = remember(ts.records) { ts.records.sortedBy { it.timestamp } }
         val listState = rememberLazyListState()
-        LaunchedEffect(records.size) {
-            if (records.isNotEmpty()) listState.scrollToItem(records.lastIndex)
+        LaunchedEffect(records.size, ts.replies.size, generating) {
+            if (records.isNotEmpty()) listState.scrollToItem(records.size + if (generating) 1 else 0)
         }
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
@@ -112,7 +138,30 @@ internal fun TukeyGroupTab(ts: TukeyState) {
                 } else {
                     LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                         items(records, key = { it.id }) { r ->
-                            RecordRow(ts, r) { deleting = r }
+                            Column {
+                                RecordRow(ts, r) { deleting = r }
+                                val replies = ts.replies.filter { it.recordId == r.id }
+                                if (replies.isNotEmpty()) {
+                                    ReplyBlock(ts, replies, generating) {
+                                        app.tukey.clearReplies(r.id)
+                                        runReply(listOf(r))
+                                    }
+                                }
+                            }
+                        }
+                        if (generating) {
+                            item {
+                                Text(
+                                    text = "成员们正在赶来的路上...",
+                                    fontSize = 14.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .padding(start = 56.dp, top = 6.dp, bottom = 6.dp)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                                )
+                            }
                         }
                         item { Spacer(Modifier.height(100.dp)) }
                     }
@@ -125,7 +174,11 @@ internal fun TukeyGroupTab(ts: TukeyState) {
     }
 
     if (manager) GroupManager(ts) { manager = false }
-    if (editor) RecordEditor(ts) { editor = false }
+    if (editor) {
+        RecordEditor(ts, onClose = { editor = false }, onSaved = {
+            runReply(runner.dueRecords(app.tukey.value.value))
+        })
+    }
 
     if (menu) {
         AppleDialog(
@@ -165,7 +218,7 @@ internal fun TukeyGroupTab(ts: TukeyState) {
             actions = listOf(
                 AppleAction("取消") { deleting = null },
                 AppleAction("删除", AppleAction.Style.Destructive) {
-                    app.tukey.deleteRecord(r.id)
+                    deleteTukeyRecord(app, ts, r)
                     deleting = null
                 }
             ),
@@ -227,6 +280,42 @@ private fun RecordRow(ts: TukeyState, r: TukeyRecord, onLongPress: () -> Unit) {
         }
         Spacer(Modifier.width(8.dp))
         TukeyImage(ts.settings.avatar, 36.dp, fallback = TUKEY_DEFAULT_AVATAR)
+    }
+}
+
+/** 某一笔记账下面，群成员的评论，最后一个“重生成”按钮。 */
+@Composable
+private fun ReplyBlock(ts: TukeyState, replies: List<TukeyReply>, generating: Boolean, onReroll: () -> Unit) {
+    val members = ts.group?.members.orEmpty()
+    Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 4.dp)) {
+        replies.forEach { reply ->
+            val member = members.firstOrNull { it.id == reply.charId } ?: return@forEach
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.Top) {
+                TukeyImage(member.avatar, 36.dp, fallback = TUKEY_DEFAULT_AVATAR)
+                Column(Modifier.padding(start = 8.dp)) {
+                    Text(member.name, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        text = reply.content,
+                        fontSize = 15.sp,
+                        modifier = Modifier
+                            .padding(top = 2.dp)
+                            .widthIn(max = 260.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+                }
+            }
+        }
+        Text(
+            text = if (generating) "⏳ 生成中..." else "↻ 重生成",
+            fontSize = 12.sp,
+            color = TukeyAccent,
+            modifier = Modifier
+                .padding(start = 44.dp, top = 2.dp)
+                .clickable(enabled = !generating, onClick = onReroll)
+                .padding(vertical = 4.dp)
+        )
     }
 }
 

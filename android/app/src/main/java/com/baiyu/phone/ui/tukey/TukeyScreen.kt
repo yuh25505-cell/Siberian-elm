@@ -33,11 +33,12 @@ import com.baiyu.phone.BaiyuApp
 
 private enum class Tab(val label: String, val glyph: String) {
     WALLET("钱包", "👛"),
+    REPORTS("报表", "📊"),
     GROUP("群聊", "💬"),
     SETTINGS("设置", "⚙️")
 }
 
-/** 兔兔记账：底部三个页签（钱包 / 记账群聊 / 设置），没有返回键，用系统左滑返回。 */
+/** 兔兔记账：底部四个页签（钱包 / 报表 / 记账群聊 / 设置），没有返回键，用系统左滑返回。 */
 @Composable
 fun TukeyScreen() {
     val app = LocalContext.current.applicationContext as BaiyuApp
@@ -53,6 +54,7 @@ fun TukeyScreen() {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (tab) {
                 Tab.WALLET -> TukeyWalletTab(ts)
+                Tab.REPORTS -> TukeyReportsTab(ts)
                 Tab.GROUP -> TukeyGroupTab(ts)
                 Tab.SETTINGS -> TukeySettingsTab(ts)
             }

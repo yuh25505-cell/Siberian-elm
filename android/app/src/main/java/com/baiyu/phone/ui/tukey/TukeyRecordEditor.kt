@@ -47,7 +47,7 @@ import java.util.Locale
 /** 记一笔：支出/收入切换、选分类（可自定义）、金额、账户、时间、备注。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun RecordEditor(ts: TukeyState, onClose: () -> Unit) {
+internal fun RecordEditor(ts: TukeyState, onClose: () -> Unit, onSaved: () -> Unit = {}) {
     val ctx = LocalContext.current
     val app = ctx.applicationContext as BaiyuApp
     var type by remember { mutableStateOf("expense") }
@@ -103,8 +103,9 @@ internal fun RecordEditor(ts: TukeyState, onClose: () -> Unit) {
                 } else if (account == null) {
                     error = "请先在“钱包”页面添加一个账户！"
                 } else {
-                    app.tukey.addRecord(type, amt, selected.name, remarks.trim(), account.id, time)
+                    saveTukeyRecord(app, ts, type, amt, selected.name, remarks.trim(), account.id, time)
                     onClose()
+                    onSaved()
                 }
             }
         )
