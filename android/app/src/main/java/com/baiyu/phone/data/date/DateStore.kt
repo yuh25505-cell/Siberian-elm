@@ -1,6 +1,7 @@
 package com.baiyu.phone.data.date
 
 import android.content.Context
+import com.baiyu.phone.BaiyuApp
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
@@ -28,11 +29,12 @@ data class DateState(
     val scenes: List<DateScene> = emptyList(),
     val records: List<DateRecord> = emptyList(),
     val prompt: String = "",
+    val bookIds: List<String> = emptyList(),
 )
 
 /** 约会大作战的全部数据（场景、约会记录、设置）。备份时跟设置一起进出。全应用只用一份，用 get 取。 */
-class DateStore private constructor(ctx: Context) {
-    private val prefs = ctx.getSharedPreferences("date_app", Context.MODE_PRIVATE)
+class DateStore private constructor(private val context: Context) {
+    private val prefs = context.getSharedPreferences("date_app", Context.MODE_PRIVATE)
     private val state = MutableStateFlow(read())
     val value: StateFlow<DateState> = state
 
@@ -44,7 +46,7 @@ class DateStore private constructor(ctx: Context) {
 
     fun deleteRecord(id: String) = save(state.value.copy(records = state.value.records.filter { it.id != id }))
 
-    fun setPrompt(text: String) = save(state.value.copy(prompt = text))
+    fun setSettings(prompt: String, bookIds: List<String>) = save(state.value.copy(prompt = prompt, bookIds = bookIds))
 
     fun export(): JSONObject = encode(state.value)
 
@@ -70,7 +72,8 @@ class DateStore private constructor(ctx: Context) {
                 .put("sceneName", it.sceneName).put("rating", it.rating).put("ratingType", it.ratingType)
                 .put("story", JSONArray(it.story)).put("timestamp", it.timestamp)
         }
-        return JSONObject().put("scenes", JSONArray(scenes)).put("records", JSONArray(records)).put("prompt", s.prompt)
+        return JSONObject().put("scenes", JSONArray(scenes)).put("records", JSONArray(records))
+            .put("prompt", s.prompt).put("books", JSONArray(s.bookIds))
     }
 
     private fun decode(o: JSONObject) = DateState(
@@ -87,9 +90,19 @@ class DateStore private constructor(ctx: Context) {
             )
         },
         o.optString("prompt"),
+        o.optJSONArray("books")?.let { a -> List(a.length()) { a.optString(it) } } ?: emptyList(),
     )
 
     private fun objects(a: JSONArray?) = if (a == null) emptyList() else List(a.length()) { a.getJSONObject(it) }
+
+    private suspend fun extraPrompt(): String {
+        val s = state.value
+        if (s.bookIds.isEmpty()) return s.prompt
+        val books = (context as BaiyuApp).db.worldBookDao().getByIds(s.bookIds)
+            .joinToString("\n") { "[${it.name}]: ${it.content}" }
+        if (books.isBlank()) return s.prompt
+        return s.prompt + "\n# 核心世界观设定 (你必须严格遵守)\n" + books
+    }
 
     companion object {
         @Volatile
@@ -99,7 +112,7 @@ class DateStore private constructor(ctx: Context) {
             instance ?: DateStore(ctx.applicationContext).also { instance = it }
         }
 
-        /** 给拿不到 Context 的地方用：约会页面打开后一定已经建好。 */
-        fun customPrompt(): String = instance?.value?.value?.prompt.orEmpty()
+        /** 专属提示词加额外世界书。约会页面打开后一定已经建好。 */
+        suspend fun customPrompt(): String = instance?.extraPrompt().orEmpty()
     }
 }
