@@ -72,6 +72,27 @@ class TukeyStore(ctx: Context, private val avatars: AvatarStore) {
         )
     }
 
+    // ---------- 群里的 AI 回复 ----------
+
+    /** 给这些记账存上成员的回复，并把这些记账标成“已回复”。replies 里每项是 成员编号 对 回复内容。 */
+    fun addReplies(recordIds: List<String>, replies: List<Pair<String, String>>) {
+        val s = state.value
+        val ids = recordIds.toSet()
+        val added = recordIds.flatMap { rid -> replies.map { (cid, text) -> TukeyReply(newId(), rid, cid, text) } }
+        save(
+            s.copy(
+                replies = s.replies + added,
+                records = s.records.map { if (it.id in ids) it.copy(isRepliedTo = true) else it }
+            )
+        )
+    }
+
+    /** 重生成之前，先把这笔旧的回复清掉。 */
+    fun clearReplies(recordId: String) {
+        val s = state.value
+        save(s.copy(replies = s.replies.filter { it.recordId != recordId }))
+    }
+
     // ---------- 群聊 ----------
 
     private fun copyAvatar(path: String): String {
