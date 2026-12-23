@@ -259,12 +259,15 @@ private fun SideBubble(
                     )
             ) {
                 when (m.type) {
-                    MessageType.VOICE -> Revealable(
-                        title = "▶  ${(m.content.length / 3).coerceIn(1, 60)}″",
-                        detail = m.content,
-                        open = open,
-                        color = textColor
-                    )
+                    MessageType.VOICE -> {
+                        Revealable(
+                            title = "▶  ${(m.content.length / 3).coerceIn(1, 60)}″",
+                            detail = m.content,
+                            open = open,
+                            color = textColor
+                        )
+                        VoicePlayback(m, open)
+                    }
                     MessageType.IMAGE -> if (realPhoto) {
                         StickerImage(m.extra, 200.dp, Modifier.clip(RoundedCornerShape(16.dp)))
                     } else {
