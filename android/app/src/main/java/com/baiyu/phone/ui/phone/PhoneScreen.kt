@@ -18,6 +18,7 @@ import androidx.lifecycle.viewModelScope
 import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.data.entity.CharacterEntity
 import com.baiyu.phone.data.entity.MessageType
+import com.baiyu.phone.domain.NpcCodec
 import com.baiyu.phone.domain.phone.PhoneData
 import com.baiyu.phone.domain.phone.PhoneSection
 import com.baiyu.phone.domain.phone.objects
@@ -37,6 +38,8 @@ fun PhoneScreen(vm: KkViewModel) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val all by vm.store.monitors.collectAsStateWithLifecycle()
     val everyone by remember { app.db.characterDao().all() }.collectAsState(emptyList())
+    // 专属 NPC 取最新保存的那份
+    val npcs = NpcCodec.decode((everyone.firstOrNull { it.id == c.id } ?: c).groupMeta.orEmpty())
     // 和查岗共用存放处，键名前加 phone_，这样会一起进备份
     val key = "phone_${c.id}"
     val data = all[key] ?: JSONObject()
@@ -70,9 +73,15 @@ fun PhoneScreen(vm: KkViewModel) {
                 val ids = c.linkedWorldBookIds.split(",").map { it.trim() }.filter { it.isNotEmpty() }
                 val world = if (ids.isEmpty()) "" else app.db.worldBookDao().getByIds(ids)
                     .joinToString("\n") { "[${it.name}]: ${it.content}" }
-                val extra = if (targets.isEmpty()) "" else
-                    "\n\n# 指定生成指令\n必须为下面每一位角色各生成一段独立对话，不能遗漏，也不能编造其他人，contactName 用这里的名字：\n" +
-                        targets.joinToString("\n") { "- ${it.name}: ${it.aiPersona}" }
+                val extra = when {
+                    targets.isNotEmpty() ->
+                        "\n\n# 指定生成指令\n必须为下面每一位角色各生成一段独立对话，不能遗漏，也不能编造其他人，contactName 用这里的名字：\n" +
+                            targets.joinToString("\n") { "- ${it.name}: ${it.aiPersona}" }
+                    s == PhoneSection.CHATS && npcs.isNotEmpty() ->
+                        "\n\n# 你的专属NPC好友列表\n这些人是你的好朋友。你必须为列表中的每一个人都生成一段与你的对话，contactName 用这里的名字：\n" +
+                            npcs.joinToString("\n") { "- ${it.name}: ${it.persona}" }
+                    else -> ""
+                }
                 val prompt = PhoneData.prompt(s, c.name, c.aiPersona, myName, world, recent, latest()) + extra
                 val raw = ChatClient().complete(cfg.copy(temperature = 0.9f), "", listOf("user" to prompt))
                 val new = JSONObject(raw.substring(raw.indexOf('{'), raw.lastIndexOf('}') + 1))
@@ -119,7 +128,9 @@ fun PhoneScreen(vm: KkViewModel) {
     }
 
     if (picking) PhoneTargetDialog(
-        options = everyone.filter { !it.isGroup && it.id != c.id },
+        // 专属 NPC 排在前面，借用角色的数据格式放进名单
+        options = npcs.map { c.copy(id = it.id, name = it.name, aiPersona = it.persona, avatarPath = "") } +
+            everyone.filter { !it.isGroup && it.id != c.id },
         onDismiss = { picking = false },
     ) {
         picking = false
