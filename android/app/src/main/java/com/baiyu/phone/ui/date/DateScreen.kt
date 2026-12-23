@@ -129,23 +129,10 @@ fun DateScreen() {
     }
 
     paying?.let { (s, c) ->
-        AppleDialog(
-            title = "邀请“${c.name}”去「${s.name}」",
-            message = "预计花费 ¥${s.cost}，由你来付全款",
-            actions = listOf(
-                AppleAction("取消") { paying = null },
-                AppleAction("我来付全款", AppleAction.Style.Bold) {
-                    paying = null
-                    if (!app.wallet.spend(s.cost.toDouble())) {
-                        message = "你的钱包空空如也，无法支付这次约会的花费！"
-                    } else {
-                        picking = null
-                        playing = s.name to c
-                    }
-                },
-            ),
-            onDismiss = { paying = null },
-        )
+        DatePayDialog(s, c, onDismiss = { paying = null }, onFail = { message = it }) {
+            picking = null
+            playing = s.name to c
+        }
     }
     deleting?.let { s ->
         AppleDialog(
