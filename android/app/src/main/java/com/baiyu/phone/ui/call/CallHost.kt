@@ -1,10 +1,13 @@
 package com.baiyu.phone.ui.call
 
+import android.media.RingtoneManager
+import android.os.Build
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,6 +66,7 @@ fun CallHost(onOpenChat: (String) -> Unit) {
         }
         if (state == null) {
             invite?.let { inv ->
+                IncomingRingtone()
                 IncomingCall(inv, byId[inv.cid], onAccept = calls::accept, onDecline = calls::decline)
             }
         }
@@ -74,5 +78,19 @@ fun CallHost(onOpenChat: (String) -> Unit) {
                 actions = listOf(AppleAction("好", AppleAction.Style.Bold, calls::dismissNotice))
             )
         }
+    }
+}
+
+/** 来电界面在的时候响手机默认铃声，接听或挂断就停。静音模式下由系统决定不出声。 */
+@Composable
+private fun IncomingRingtone() {
+    val context = LocalContext.current
+    DisposableEffect(Unit) {
+        val ringtone = RingtoneManager.getRingtone(
+            context, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) ringtone?.isLooping = true
+        ringtone?.play()
+        onDispose { ringtone?.stop() }
     }
 }
