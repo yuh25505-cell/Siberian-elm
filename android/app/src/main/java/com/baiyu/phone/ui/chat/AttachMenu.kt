@@ -1,6 +1,7 @@
 package com.baiyu.phone.ui.chat
 
 import androidx.compose.runtime.*
+import com.baiyu.phone.ui.aurora.AuroraSetupDialog
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.music.ListenPage
@@ -24,6 +25,7 @@ fun AttachMenu(
     var npc by remember { mutableStateOf(false) }
     var listen by remember { mutableStateOf(false) }
     var location by remember { mutableStateOf(false) }
+    var aurora by remember { mutableStateOf(false) }
     if (tarot) {
         TarotDialog(onClose = onDismiss)
         return
@@ -48,12 +50,17 @@ fun AttachMenu(
         LocationDialog(onClose = onDismiss)
         return
     }
+    if (aurora) {
+        AuroraSetupDialog(onClose = onDismiss)
+        return
+    }
     val actions = buildList {
         add(AppleAction("照片", onClick = onPhoto))
         add(AppleAction("语音", onClick = onVoice))
         add(AppleAction("发送定位") { location = true })
         add(AppleAction("分享链接") { link = true })
         add(AppleAction("一起听") { listen = true })
+        add(AppleAction("漫游共赏") { aurora = true })
         if (isGroup) {
             add(AppleAction("红包", onClick = onRedPacket))
             add(AppleAction("投票", onClick = onPoll))

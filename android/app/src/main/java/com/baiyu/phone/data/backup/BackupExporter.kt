@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
 import com.baiyu.phone.data.AppDatabase
+import com.baiyu.phone.data.aurora.AuroraStore
 import com.baiyu.phone.data.date.DateStore
 import com.baiyu.phone.data.favorite.FavoriteStore
 import com.baiyu.phone.data.lovers.LoversStore
@@ -103,6 +104,7 @@ class BackupExporter(
             .put("lovers", LoversStore.get(ctx).export(db.characterDao().list().map { it.id }.toSet(), refs))
             .put("background", BackgroundStore.get(ctx).export())
             .put("relations", RelationStore.get(ctx).export(db.characterDao().list().map { it.id }.toSet()))
+            .put("aurora", AuroraStore.get(ctx).export())
         return JSONObject()
             .put("app", BackupFormat.APP)
             .put("format", BackupFormat.VERSION)

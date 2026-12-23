@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.room.withTransaction
 import com.baiyu.phone.data.AppDatabase
+import com.baiyu.phone.data.aurora.AuroraStore
 import com.baiyu.phone.data.date.DateStore
 import com.baiyu.phone.data.favorite.FavoriteStore
 import com.baiyu.phone.data.lovers.LoversStore
@@ -161,6 +162,7 @@ class BackupImporter(
         LoversStore.get(ctx).restore(settings?.optJSONObject("lovers"), file)
         BackgroundStore.get(ctx).restore(settings?.optJSONObject("background"))
         RelationStore.get(ctx).restore(settings?.optJSONObject("relations"))
+        AuroraStore.get(ctx).restore(settings?.optJSONArray("aurora"))
     }
 
     private suspend fun readMessages(src: File, file: (String) -> String) {

@@ -28,6 +28,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.baiyu.phone.data.settings.ThemeMode
+import com.baiyu.phone.ui.aurora.AuroraOverlay
 import com.baiyu.phone.ui.call.CallHost
 import com.baiyu.phone.ui.lock.LockOverlay
 import com.baiyu.phone.ui.nav.AppNav
@@ -83,6 +84,7 @@ class MainActivity : ComponentActivity() {
                             openChat = pendingChat.value,
                             onOpenChatHandled = { pendingChat.value = null }
                         )
+                        AuroraOverlay()
                         CallHost(onOpenChat = { pendingChat.value = it })
                         if (locked.value) {
                             LockOverlay(onUnlocked = { locked.value = false })

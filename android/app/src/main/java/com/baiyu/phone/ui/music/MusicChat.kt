@@ -6,6 +6,7 @@ import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.entity.MessageStatus
 import com.baiyu.phone.data.entity.MessageType
 import com.baiyu.phone.data.music.MusicStore
+import com.baiyu.phone.ui.aurora.AuroraSession
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -14,7 +15,10 @@ import org.json.JSONObject
 internal object MusicChat {
     private val scope = MainScope()
 
-    fun prompt(app: BaiyuApp, cid: String): String {
+    /** 发给角色的实时情景：一起听的歌，加上漫游共赏正在看的内容。 */
+    fun prompt(app: BaiyuApp, cid: String): String = music(app, cid) + AuroraSession.context()
+
+    private fun music(app: BaiyuApp, cid: String): String {
         if (ListenSession.chatId != cid) return ""
         val tracks = MusicStore.get(app).value.value.tracks
         val now = tracks.firstOrNull { it.id == ListenSession.currentId } ?: return ""
