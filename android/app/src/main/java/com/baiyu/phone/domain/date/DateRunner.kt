@@ -10,12 +10,13 @@ import java.io.IOException
 /** 约会进行中的状态：三个数值都是 0~100。 */
 data class DateValues(val romance: Int = 0, val lust: Int = 0, val completion: Int = 0)
 
-/** AI每一轮给回来的东西：一段故事、几个选项、数值变化、是不是该结束了。 */
+/** AI每一轮给回来的东西：一段故事、几个选项、数值变化、是不是该结束了、选中的立绘描述。 */
 data class DateTurn(
     val story: String,
     val choices: List<String>,
     val values: DateValues,
     val over: Boolean,
+    val sprite: String = "",
 )
 
 /** 开约会前要给AI看的人物资料。 */
@@ -83,6 +84,14 @@ class DateRunner(private val client: ChatClient) {
         val recent = "\n# 最近聊天记录摘要 (这是你们约会前的对话，供你参考)\n${role.recentChat}\n"
         val action = userAction ?: "start"
         val custom = DateStore.customPrompt()
+        val style = DateStore.customStyle().ifBlank {
+            "你的回复必须是【第三人称】的旁白，详细描绘场景、角色的动作、神态、心理活动以及对话。让用户感觉像在看小说。"
+        }
+        val sprites = DateStore.activeSprites()
+        val spriteContext = if (sprites.isEmpty()) "" else
+            "\n# 可用角色立绘\n你有一个立绘库，请根据当前情景选择一个最能表达角色“${role.name}”心情和动作的立绘描述。\n" +
+                sprites.joinToString("\n") { "- [描述: ${it.description}]" } + "\n"
+        val spriteField = if (sprites.isEmpty()) "" else "\"sprite\": \"【从上方列表中选择一个最合适的描述，并填在这里】\","
         val system = """
 # 角色扮演：恋爱互动小说游戏引擎
 你现在是一个顶级的恋爱互动小说游戏引擎。你的任务是根据用户选择，推动一个浪漫约会故事的发展。
@@ -92,6 +101,7 @@ class DateRunner(private val client: ChatClient) {
 $custom
 - **用户的人设**: ${role.myPersona}
 - **约会场景**: $sceneName
+$spriteContext
 $wb
 $recent
 ## 当前约会状态 (重要参考)
@@ -100,7 +110,7 @@ $recent
 - **约会完成度**: ${values.completion}%
 
 ## 核心规则
-1.  **沉浸式叙事**: 你的回复必须是【第三人称】的旁白，详细描绘场景、角色的动作、神态、心理活动以及对话。让用户感觉像在看小说。
+1.  **沉浸式叙事**: $style
 2.  **提供选择**: 在每段叙事后，你【必须】提供 2-4 个供用户选择的行动或对话选项。
 3.  **【【【智能评分铁律】】】**: 你【必须】根据当前的故事进展、用户的选择以及你的回应，对本次互动的“质量”进行评估，并给出三个数值的【增加值】。
     - "romance" (浪漫值): 如果互动是甜蜜、温馨或感人的，可以增加5-15分。
@@ -112,6 +122,7 @@ $recent
 4.  **【【【结束时机铁律】】】**: 当你认为故事已经发展到一个完美的、可以自然结束的节点时（例如：互相道别、回到家中），并且总完成度已接近100%，你【必须】将 "isDateOver" 字段设置为 true。
 5.  **【【【格式铁律】】】**: 你的回复【必须且只能】是一个严格的JSON对象，格式如下:
     {
+    $spriteField
     "story": "【这里是你的叙事内容...】",
     "choices": [
         "【选项1的文字描述】",
@@ -140,7 +151,8 @@ ${history.joinToString("\n")}
             (values.lust + (up?.optInt("lust") ?: 0)).coerceIn(0, 100),
             (values.completion + (up?.optInt("completion_increase") ?: 0)).coerceIn(0, 100),
         )
-        return DateTurn(story, choices, nv, o.optBoolean("isDateOver"))
+        val sprite = o.optString("sprite").trim().removeSurrounding("[", "]").removePrefix("描述:").trim()
+        return DateTurn(story, choices, nv, o.optBoolean("isDateOver"), sprite)
     }
 
     private fun clean(raw: String) = raw.replace(Regex("^```json\\s*|```$"), "").trim()

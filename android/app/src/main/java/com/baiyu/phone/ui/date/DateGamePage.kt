@@ -60,6 +60,7 @@ internal fun DateGamePage(sceneName: String, ch: CharacterEntity, onExit: () -> 
     var sentences by remember { mutableStateOf(emptyList<String>()) }
     var idx by remember { mutableStateOf(0) }
     var choices by remember { mutableStateOf(emptyList<String>()) }
+    var spriteName by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var lastAction by remember { mutableStateOf<String?>(null) }
@@ -123,6 +124,7 @@ internal fun DateGamePage(sceneName: String, ch: CharacterEntity, onExit: () -> 
                     sentences = sentenceRegex.findAll(t.story).map { it.value }.toList().ifEmpty { listOf(t.story) }
                     idx = 0
                     choices = t.choices
+                    spriteName = t.sprite
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -170,12 +172,14 @@ internal fun DateGamePage(sceneName: String, ch: CharacterEntity, onExit: () -> 
 
     val (c1, c2) = sceneColors(sceneName)
     val backdrop = rememberPhoneImage(store.value.value.background)
+    val sprite = DateStore.activeSprites().firstOrNull { it.description == spriteName }
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(c1, c2)))) {
         if (backdrop != null) {
             AsyncImage(backdrop, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        } else {
+        } else if (sprite == null) {
             Text(sceneEmoji(sceneName), fontSize = 120.sp, modifier = Modifier.align(Alignment.Center).padding(bottom = 140.dp))
         }
+        if (sprite != null) DateSpriteLayer(sprite)
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.25f), Color.Transparent, Color.Black.copy(alpha = 0.6f)))

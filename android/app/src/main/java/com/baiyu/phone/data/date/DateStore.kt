@@ -32,9 +32,13 @@ data class DateState(
     val prompt: String = "",
     val bookIds: List<String> = emptyList(),
     val background: String = "",
+    val style: String = "",
+    val spriteGroupId: String = "",
+    val spriteGroups: List<DateSpriteGroup> = emptyList(),
+    val presets: List<DatePreset> = emptyList(),
 )
 
-/** 约会大作战的全部数据（场景、约会记录、设置）。备份时跟设置一起进出。全应用只用一份，用 get 取。 */
+/** 约会大作战的全部数据（场景、约会记录、设置、立绘、预设）。备份时跟设置一起进出。全应用只用一份，用 get 取。 */
 class DateStore private constructor(private val context: Context) {
     private val prefs = context.getSharedPreferences("date_app", Context.MODE_PRIVATE)
     private val state = MutableStateFlow(read())
@@ -48,8 +52,38 @@ class DateStore private constructor(private val context: Context) {
 
     fun deleteRecord(id: String) = save(state.value.copy(records = state.value.records.filter { it.id != id }))
 
-    fun setSettings(prompt: String, bookIds: List<String>, background: String) =
-        save(state.value.copy(prompt = prompt, bookIds = bookIds, background = background))
+    fun setSettings(prompt: String, style: String, bookIds: List<String>, background: String, spriteGroupId: String) =
+        save(
+            state.value.copy(
+                prompt = prompt, style = style, bookIds = bookIds,
+                background = background, spriteGroupId = spriteGroupId,
+            )
+        )
+
+    fun saveSpriteGroup(group: DateSpriteGroup) {
+        val list = state.value.spriteGroups
+        val next = if (list.any { it.id == group.id }) list.map { if (it.id == group.id) group else it } else list + group
+        save(state.value.copy(spriteGroups = next))
+    }
+
+    fun deleteSpriteGroup(id: String) {
+        val s = state.value
+        save(
+            s.copy(
+                spriteGroups = s.spriteGroups.filter { it.id != id },
+                spriteGroupId = if (s.spriteGroupId == id) "" else s.spriteGroupId,
+                presets = s.presets.map { if (it.spriteGroupId == id) it.copy(spriteGroupId = "") else it },
+            )
+        )
+    }
+
+    fun savePreset(preset: DatePreset) {
+        val list = state.value.presets
+        val next = if (list.any { it.id == preset.id }) list.map { if (it.id == preset.id) preset else it } else list + preset
+        save(state.value.copy(presets = next))
+    }
+
+    fun deletePreset(id: String) = save(state.value.copy(presets = state.value.presets.filter { it.id != id }))
 
     fun export(): JSONObject = encode(state.value)
 
@@ -77,27 +111,31 @@ class DateStore private constructor(private val context: Context) {
         }
         return JSONObject().put("scenes", JSONArray(scenes)).put("records", JSONArray(records))
             .put("prompt", s.prompt).put("books", JSONArray(s.bookIds)).put("background", s.background)
+            .put("style", s.style).put("spriteGroupId", s.spriteGroupId)
+            .put("spriteGroups", JSONArray(s.spriteGroups.map { it.toJson() }))
+            .put("presets", JSONArray(s.presets.map { it.toJson() }))
     }
 
     private fun decode(o: JSONObject) = DateState(
-        objects(o.optJSONArray("scenes")).map {
+        scenes = jsonObjects(o.optJSONArray("scenes")).map {
             DateScene(it.optString("id"), it.optString("name"), it.optInt("cost"), it.optString("imagePrompt"))
         },
-        objects(o.optJSONArray("records")).map {
-            val story = it.optJSONArray("story")
+        records = jsonObjects(o.optJSONArray("records")).map {
             DateRecord(
                 it.optString("id"), it.optString("characterId"), it.optString("charName"),
                 it.optString("sceneName"), it.optString("rating"), it.optString("ratingType"),
-                if (story == null) emptyList() else List(story.length()) { i -> story.optString(i) },
+                jsonStrings(it.optJSONArray("story")),
                 it.optLong("timestamp"),
             )
         },
-        o.optString("prompt"),
-        o.optJSONArray("books")?.let { a -> List(a.length()) { a.optString(it) } } ?: emptyList(),
-        o.optString("background"),
+        prompt = o.optString("prompt"),
+        bookIds = jsonStrings(o.optJSONArray("books")),
+        background = o.optString("background"),
+        style = o.optString("style"),
+        spriteGroupId = o.optString("spriteGroupId"),
+        spriteGroups = jsonObjects(o.optJSONArray("spriteGroups")).map { spriteGroupOf(it) },
+        presets = jsonObjects(o.optJSONArray("presets")).map { presetOf(it) },
     )
-
-    private fun objects(a: JSONArray?) = if (a == null) emptyList() else List(a.length()) { a.getJSONObject(it) }
 
     private suspend fun extraPrompt(): String {
         val s = state.value
@@ -118,5 +156,13 @@ class DateStore private constructor(private val context: Context) {
 
         /** 专属提示词加额外世界书。约会页面打开后一定已经建好。 */
         suspend fun customPrompt(): String = instance?.extraPrompt().orEmpty()
+
+        fun customStyle(): String = instance?.state?.value?.style.orEmpty()
+
+        /** 当前选中的立绘组里的立绘，没选就是空的。 */
+        fun activeSprites(): List<DateSprite> {
+            val s = instance?.state?.value ?: return emptyList()
+            return s.spriteGroups.firstOrNull { it.id == s.spriteGroupId }?.sprites.orEmpty()
+        }
     }
 }
