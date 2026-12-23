@@ -32,6 +32,9 @@ internal object ListenSession {
     var pending by mutableStateOf(0L)
         private set
 
+    /** 当前播到第几秒。 */
+    fun position(): Double = if (ready) (player?.currentPosition ?: 0) / 1000.0 else 0.0
+
     fun open(music: MusicStore, id: String) {
         if (chatId != id) end()
         store = music

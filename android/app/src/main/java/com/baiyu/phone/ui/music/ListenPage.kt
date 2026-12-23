@@ -130,6 +130,7 @@ internal fun ListenPage(onClose: () -> Unit) {
                     )
                     Text(current?.artist ?: "…", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
                     if (ListenSession.failed) Text("播放失败", color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+                    current?.let { LyricLine(it) }
                 }
                 item {
                     Row(
