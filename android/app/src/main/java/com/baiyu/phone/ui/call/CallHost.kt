@@ -52,13 +52,13 @@ fun CallHost(onOpenChat: (String) -> Unit) {
             when {
                 s.phase == CallPhase.OUTGOING -> OutgoingCall(s, chat, onCancel = calls::cancelOutgoing)
                 s.minimized -> MinimizedCall(s, onRestore = { calls.setMinimized(false) })
-                else -> {
-                    CallScreen(s, chat, byId, calls)
-                    CallVoice(
-                        s, chat?.visualCall == true,
-                        Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                }
+                else -> CallScreen(s, chat, byId, calls)
+            }
+            if (s.phase != CallPhase.OUTGOING) {
+                CallVoice(
+                    s, chat?.visualCall == true, !s.minimized,
+                    Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp)
+                )
             }
         }
         if (state == null) {

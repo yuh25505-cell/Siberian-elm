@@ -6,6 +6,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.kk.KkStore
+import com.baiyu.phone.ui.call.voiceBody
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -26,17 +27,15 @@ internal fun VoicePlayback(m: MessageEntity, open: Boolean) {
     val ctx = LocalContext.current.applicationContext
     LaunchedEffect(m.id) {
         val cfg = KkStore.get(ctx).monitors.value["voice"] ?: return@LaunchedEffect
-        val voiceId = cfg.optJSONObject("ids")?.optString(m.sender.ifBlank { m.characterId }).orEmpty()
+        val speaker = m.sender.ifBlank { m.characterId }
+        val voiceId = cfg.optJSONObject("ids")?.optString(speaker).orEmpty()
         val text = m.content.replace(aside, "").trim()
         if (voiceId.isBlank() || cfg.optString("apiKey").isBlank() || text.isEmpty()) return@LaunchedEffect
         val player = MediaPlayer()
         try {
             val file = withContext(Dispatchers.IO) {
                 val host = if (cfg.optString("provider") == "io") "https://api.minimax.io" else "https://api.minimaxi.com"
-                val body = JSONObject()
-                    .put("model", cfg.optString("model").ifBlank { "speech-01-turbo" })
-                    .put("text", text)
-                    .put("voice_setting", JSONObject().put("voice_id", voiceId).put("speed", 1.0))
+                val body = voiceBody(cfg, speaker, voiceId, text)
                 val request = Request.Builder()
                     .url("$host/v1/t2a_v2?GroupId=${cfg.optString("groupId")}")
                     .header("Authorization", "Bearer ${cfg.optString("apiKey")}")
