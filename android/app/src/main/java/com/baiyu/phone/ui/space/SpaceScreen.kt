@@ -44,6 +44,7 @@ import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.data.entity.CharacterEntity
 import com.baiyu.phone.data.space.SpacePost
 import com.baiyu.phone.data.space.SpaceStore
+import com.baiyu.phone.domain.NpcCodec
 import com.baiyu.phone.domain.space.SpaceRunner
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
@@ -81,7 +82,9 @@ private fun SpaceScreen(onClose: () -> Unit) {
     var composing by remember { mutableStateOf<Compose?>(null) }
     var renaming by remember { mutableStateOf(false) }
     var clearing by remember { mutableStateOf(false) }
+    var summoning by remember { mutableStateOf<String?>(null) }
     val me = space.nickname.ifBlank { "我" }
+    val npcOwners = characters.filter { !it.isGroup && NpcCodec.decode(it.groupMeta).isNotEmpty() }
 
     val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         uri?.let { app.avatars.saveFromUri(it) }?.let { p -> store.update { it.copy(cover = p) } }
@@ -166,13 +169,32 @@ private fun SpaceScreen(onClose: () -> Unit) {
                     me = me,
                     busy = busy,
                     onReact = { SpaceRunner.react(app, post.id) },
-                    onEdit = { composing = Compose(shuoshuo = post.type == "shuoshuo", editing = post) }
+                    onEdit = { composing = Compose(shuoshuo = post.type == "shuoshuo", editing = post) },
+                    onSummon = {
+                        when {
+                            post.author != "user" -> SpaceRunner.summon(app, post.id, post.author)
+                            npcOwners.isEmpty() -> SpaceRunner.error.value = "当前没有任何角色拥有NPC库。"
+                            else -> summoning = post.id
+                        }
+                    }
                 )
             }
         }
     }
 
     composing?.let { SpaceComposer(it) { composing = null } }
+
+    summoning?.let { postId ->
+        AppleDialog(
+            title = "选择要召唤的NPC",
+            onDismiss = { summoning = null },
+            actions = listOf(
+                AppleAction("召唤所有人") { summoning = null; SpaceRunner.summon(app, postId, null) }
+            ) + npcOwners.map { owner ->
+                AppleAction("只召唤 ${owner.name} 的朋友") { summoning = null; SpaceRunner.summon(app, postId, owner.id) }
+            } + AppleAction("取消", AppleAction.Style.Bold) { summoning = null }
+        )
+    }
 
     if (renaming) {
         AppleInputDialog(

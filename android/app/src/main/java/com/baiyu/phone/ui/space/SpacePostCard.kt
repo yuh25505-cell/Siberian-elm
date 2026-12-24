@@ -48,7 +48,8 @@ fun SpacePostCard(
     me: String,
     busy: Boolean,
     onReact: () -> Unit,
-    onEdit: () -> Unit
+    onEdit: () -> Unit,
+    onSummon: () -> Unit
 ) {
     val context = LocalContext.current
     val store = SpaceStore.get(context)
@@ -179,6 +180,7 @@ fun SpacePostCard(
             onDismiss = { menu = false },
             actions = listOfNotNull(
                 if (busy) null else AppleAction("让好友来看看") { menu = false; onReact() },
+                if (busy || !post.commentsOn) null else AppleAction("召唤NPC评论") { menu = false; onSummon() },
                 if (keepText.isBlank()) null else AppleAction("收藏") {
                     menu = false
                     FavoriteStore.get(context).add("来自动态", name, keepText)

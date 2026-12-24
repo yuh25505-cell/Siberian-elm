@@ -1,12 +1,13 @@
 package com.baiyu.phone.ui.chat
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
@@ -31,6 +32,7 @@ import com.baiyu.phone.domain.Npc
 import com.baiyu.phone.domain.NpcCodec
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
+import com.baiyu.phone.ui.components.Avatar
 import com.baiyu.phone.ui.components.ScreenTopBar
 import kotlinx.coroutines.launch
 
@@ -79,12 +81,7 @@ internal fun NpcPage(onClose: () -> Unit) {
                                 .padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(
-                                Modifier.size(46.dp).clip(CircleShape).background(colors.primary.copy(alpha = 0.14f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(n.name.take(1), color = colors.primary, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                            }
+                            Avatar(n.avatar, n.name, 46.dp)
                             Column(Modifier.padding(start = 12.dp)) {
                                 Text(n.name, color = colors.onSurface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                                 if (n.persona.isNotBlank()) {
@@ -125,9 +122,14 @@ internal fun NpcPage(onClose: () -> Unit) {
 
 @Composable
 private fun NpcEditor(npc: Npc, onCancel: () -> Unit, onSave: (Npc) -> Unit) {
+    val app = LocalContext.current.applicationContext as BaiyuApp
     val colors = MaterialTheme.colorScheme
     var name by remember { mutableStateOf(npc.name) }
     var persona by remember { mutableStateOf(npc.persona) }
+    var avatar by remember { mutableStateOf(npc.avatar) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        uri?.let { app.avatars.saveFromUri(it) }?.let { avatar = it }
+    }
 
     @Composable
     fun field(value: String, hint: String, lines: Int, onChange: (String) -> Unit) {
@@ -161,6 +163,11 @@ private fun NpcEditor(npc: Npc, onCancel: () -> Unit, onSave: (Npc) -> Unit) {
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 18.dp, bottom = 10.dp)
                 )
+                Avatar(
+                    avatar, name.ifBlank { "＋" }, 72.dp,
+                    Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp)
+                        .clickable { picker.launch("image/*") }
+                )
                 field(name, "名字", 1) { name = it }
                 field(persona, "设定", 4) { persona = it }
                 HorizontalDivider(Modifier.padding(top = 12.dp))
@@ -171,7 +178,7 @@ private fun NpcEditor(npc: Npc, onCancel: () -> Unit, onSave: (Npc) -> Unit) {
                     VerticalDivider()
                     Box(
                         Modifier.weight(1f)
-                            .clickable(enabled = name.isNotBlank()) { onSave(Npc(npc.id, name.trim(), persona.trim())) }
+                            .clickable(enabled = name.isNotBlank()) { onSave(Npc(npc.id, name.trim(), persona.trim(), avatar)) }
                             .padding(vertical = 12.dp),
                         contentAlignment = Alignment.Center
                     ) {

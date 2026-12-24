@@ -9,6 +9,7 @@ import com.baiyu.phone.data.entity.StickerEntity
 import com.baiyu.phone.data.entity.WorldBookCategoryEntity
 import com.baiyu.phone.data.entity.WorldBookEntity
 import com.baiyu.phone.data.entity.DEFAULT_SUMMARY_PROMPT
+import com.baiyu.phone.domain.NpcCodec
 import org.json.JSONObject
 
 /** 每种数据和备份文件里的 JSON 互相转换。缺的项按默认值补，所以旧备份也能导入。 */
@@ -26,7 +27,8 @@ object BackupCodec {
         .put("summaryCount", c.summaryCount).put("summaryPrompt", c.summaryPrompt)
         .put("summaryLastAt", c.summaryLastAt).put("summaryDue", c.summaryDue)
         .put("isGroup", c.isGroup).put("members", c.members)
-        .put("groupAnnouncement", c.groupAnnouncement).put("groupMeta", c.groupMeta)
+        .put("groupAnnouncement", c.groupAnnouncement)
+        .put("groupMeta", NpcCodec.mapAvatars(c.groupMeta) { refs.ref(it) })
         .put("visualCall", c.visualCall)
         .put("charCallImage", refs.ref(c.charCallImage)).put("userCallImage", refs.ref(c.userCallImage))
         .put("replyMin", c.replyMin).put("replyMax", c.replyMax)
@@ -73,7 +75,7 @@ object BackupCodec {
         isGroup = o.optBoolean("isGroup", false),
         members = o.optString("members"),
         groupAnnouncement = o.optString("groupAnnouncement"),
-        groupMeta = o.optString("groupMeta"),
+        groupMeta = NpcCodec.mapAvatars(o.optString("groupMeta"), file),
         visualCall = o.optBoolean("visualCall", false),
         charCallImage = file(o.optString("charCallImage")),
         userCallImage = file(o.optString("userCallImage")),

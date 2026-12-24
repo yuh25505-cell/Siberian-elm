@@ -9,7 +9,7 @@ internal fun gamePlayers(all: List<CharacterEntity>): List<Pair<CharacterEntity,
         all.flatMap { owner ->
             NpcCodec.decode(owner.groupMeta).map { n ->
                 CharacterEntity(
-                    id = n.id, name = n.name, aiPersona = n.persona,
+                    id = n.id, name = n.name, aiPersona = n.persona, avatarPath = n.avatar,
                     updatedAt = owner.updatedAt, createdAt = owner.createdAt
                 ) to "${n.name}（NPC · ${owner.name}）"
             }

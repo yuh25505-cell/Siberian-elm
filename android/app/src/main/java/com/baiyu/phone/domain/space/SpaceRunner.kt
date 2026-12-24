@@ -8,6 +8,7 @@ import com.baiyu.phone.data.space.PostType
 import com.baiyu.phone.data.space.SpaceComment
 import com.baiyu.phone.data.space.SpacePost
 import com.baiyu.phone.data.space.SpaceStore
+import com.baiyu.phone.domain.NpcCodec
 import com.baiyu.phone.domain.weibo.WeiboJson
 import com.baiyu.phone.net.ChatClient
 import kotlinx.coroutines.CoroutineScope
@@ -56,6 +57,61 @@ $old
                 SpaceComment(newId(), it.optString("name"), it.optString("comment").trim(), it.optString("replyTo").trim())
             }
             p.copy(likes = (p.likes + likes).distinct(), comments = p.comments + comments)
+        }
+    }
+
+    /** 召唤 NPC 评论一条动态。ownerId 为空表示召唤所有角色的 NPC。 */
+    fun summon(app: BaiyuApp, postId: String, ownerId: String?) = start(app) { cfg, everyone ->
+        val store = SpaceStore.get(app)
+        val space = store.value.value
+        val post = space.posts.firstOrNull { it.id == postId } ?: return@start
+        val owner = everyone.firstOrNull { it.id == ownerId }
+        val pool = if (ownerId == null) everyone else listOfNotNull(owner)
+        val npcs = pool.flatMap { NpcCodec.decode(it.groupMeta) }.distinctBy { it.id }.shuffled().take(5)
+        check(npcs.isNotEmpty()) {
+            if (owner != null) "角色“${owner.name}”还没有自己的NPC朋友哦！" else "当前没有任何角色拥有NPC库。"
+        }
+        val author = if (post.author == "user") space.nickname.ifBlank { "我" }
+        else everyone.firstOrNull { it.id == post.author }?.name ?: "未知作者"
+        val content = post.text.ifBlank { post.desc }.ifBlank { "(图片动态)" }.take(150)
+        val old = post.comments.takeLast(3).joinToString("\n") { it.name + ": " + it.text }.ifBlank { "(暂无评论)" }
+        val relation = if (owner == null) "" else """
+# NPC归属与关系 (重要背景)
+- 你将要扮演的这些NPC都是角色“${owner.name}”的朋友或关联人物。
+- “${owner.name}”的人设是: ${owner.aiPersona}
+- 你在发表评论时，需要体现出你(作为NPC)与“${owner.name}”的关系，并以此视角来看待动态作者“$author”。
+"""
+        val list = npcs.joinToString("\n") { "- ${it.name} (人设: ${it.persona})" }
+        val prompt = """
+# 任务
+你是一个多角色扮演AI。现在有一条动态需要你扮演指定的NPC角色进行评论或回复。
+$relation
+# 动态信息
+- 作者: $author
+- 内容摘要: $content...
+- 最近的评论 (你可以回复他们):
+$old
+# 你需要扮演的NPC列表 (及他们的人设)
+$list
+# 核心规则
+1. 你【必须】从上面的NPC列表中，选择1到3个最合适的角色进行评论或回复。
+2. 评论/回复内容【必须】严格符合该NPC的人设和口吻，并与动态内容或已有评论相关。
+3. 你的回复【必须且只能】是一个严格的JSON数组，每个对象代表一条评论或回复。
+4. 格式: [{"commenterName": "NPC名字", "commentText": "评论内容", "replyTo": "(可选)被回复者名字"}]
+"""
+        val comments = WeiboJson.array(ChatClient().complete(cfg, "", listOf("user" to prompt)), "chatResponse")
+            .filter { it.optString("commenterName").isNotBlank() && it.optString("commentText").isNotBlank() }
+            .map {
+                SpaceComment(
+                    newId(), it.optString("commenterName"), it.optString("commentText").trim(),
+                    it.optString("replyTo").trim()
+                )
+            }
+        if (comments.isEmpty()) {
+            error.value = "NPC们似乎没什么想说的。"
+        } else {
+            store.updatePost(postId) { it.copy(comments = it.comments + comments) }
+            error.value = "NPC们评论成功！"
         }
     }
 
