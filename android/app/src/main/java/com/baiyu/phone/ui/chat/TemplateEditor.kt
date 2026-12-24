@@ -68,6 +68,7 @@ internal fun TemplateEditor(saved: String, onSave: (String) -> Unit, onClose: ()
     var confirmLeave by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf(false) }
     var showLibrary by remember { mutableStateOf(false) }
+    var showImages by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
     var asking by remember { mutableStateOf(false) }
     var writing by remember { mutableStateOf(false) }
@@ -87,6 +88,17 @@ internal fun TemplateEditor(saved: String, onSave: (String) -> Unit, onClose: ()
     } catch (e: Exception) {
         error = e.message
         false
+    }
+
+    /** 把一张图片装饰写进模板最后面，位置和大小可以接着改。 */
+    fun insertImage(name: String) {
+        val end = text.lastIndexOf("</页面>")
+        if (end < 0) {
+            notice = "模板里找不到 </页面>"
+        } else {
+            val line = "  <装饰 类型=\"图片\" 内容=\"$name\" x=\"40\" y=\"10\" 宽=\"80\" 高=\"80\"/>\n"
+            text = text.substring(0, end) + line + text.substring(end)
+        }
     }
 
     /** 让 AI 按要求改当前模板，写好后放进编辑框，用户点“保存”才生效。 */
@@ -170,10 +182,11 @@ internal fun TemplateEditor(saved: String, onSave: (String) -> Unit, onClose: ()
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(if (writing) "生成中…" else "AI 帮写", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    TextButton(onClick = { showLibrary = true }) { Text("我的模板", fontSize = 16.sp) }
-                    TextButton(onClick = { if (check(text)) naming = true }) { Text("存为模板", fontSize = 16.sp) }
-                    TextButton(onClick = { importer.launch("text/*") }) { Text("导入", fontSize = 16.sp) }
-                    TextButton(onClick = { exporter.launch("页面模板.txt") }) { Text("导出", fontSize = 16.sp) }
+                    TextButton(onClick = { showLibrary = true }) { Text("我的模板", fontSize = 15.sp) }
+                    TextButton(onClick = { if (check(text)) naming = true }) { Text("存为模板", fontSize = 15.sp) }
+                    TextButton(onClick = { showImages = true }) { Text("图片", fontSize = 15.sp) }
+                    TextButton(onClick = { importer.launch("text/*") }) { Text("导入", fontSize = 15.sp) }
+                    TextButton(onClick = { exporter.launch("页面模板.txt") }) { Text("导出", fontSize = 15.sp) }
                 }
             }
         }
@@ -211,6 +224,15 @@ internal fun TemplateEditor(saved: String, onSave: (String) -> Unit, onClose: ()
                 showLibrary = false
             },
             onClose = { showLibrary = false }
+        )
+    }
+    if (showImages) {
+        TemplateImages(
+            onInsert = {
+                showImages = false
+                insertImage(it)
+            },
+            onClose = { showImages = false }
         )
     }
     if (naming) {
