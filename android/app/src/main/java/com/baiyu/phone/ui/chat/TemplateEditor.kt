@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,6 +44,7 @@ import com.baiyu.phone.data.settings.ChatLookStore
 import com.baiyu.phone.data.settings.SavedTemplate
 import com.baiyu.phone.domain.template.DEFAULT_TEMPLATE
 import com.baiyu.phone.domain.template.parseTemplate
+import com.baiyu.phone.domain.template.writeTemplate
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.AppleInputDialog
@@ -50,6 +52,8 @@ import com.baiyu.phone.ui.components.GroupedList
 import com.baiyu.phone.ui.components.GroupedValueRow
 import com.baiyu.phone.ui.components.RowDivider
 import com.baiyu.phone.ui.components.ScreenTopBar
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.launch
 
 /** 整页编辑模板。写错了不保存，原来能用的样子不变。saved 为空表示正在用默认模板。 */
 @Composable
@@ -57,6 +61,7 @@ internal fun TemplateEditor(saved: String, onSave: (String) -> Unit, onClose: ()
     val context = LocalContext.current
     val app = context.applicationContext as BaiyuApp
     val store = remember { ChatLookStore.get(app) }
+    val scope = rememberCoroutineScope()
     val start = saved.ifBlank { DEFAULT_TEMPLATE }
     var text by rememberSaveable { mutableStateOf(start) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -64,6 +69,9 @@ internal fun TemplateEditor(saved: String, onSave: (String) -> Unit, onClose: ()
     var naming by remember { mutableStateOf(false) }
     var showLibrary by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
+    var asking by remember { mutableStateOf(false) }
+    var writing by remember { mutableStateOf(false) }
+    var aiError by remember { mutableStateOf<String?>(null) }
     val leave: () -> Unit = {
         if (text == start) {
             onClose()
@@ -79,6 +87,21 @@ internal fun TemplateEditor(saved: String, onSave: (String) -> Unit, onClose: ()
     } catch (e: Exception) {
         error = e.message
         false
+    }
+
+    /** 让 AI 按要求改当前模板，写好后放进编辑框，用户点“保存”才生效。 */
+    fun askAi(wish: String) {
+        writing = true
+        scope.launch {
+            try {
+                text = writeTemplate(app.apiSettings.config.value, text, wish)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                aiError = e.message ?: "请稍后再试"
+            }
+            writing = false
+        }
     }
 
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -123,6 +146,7 @@ internal fun TemplateEditor(saved: String, onSave: (String) -> Unit, onClose: ()
                 BasicTextField(
                     value = text,
                     onValueChange = { text = it },
+                    readOnly = writing,
                     textStyle = TextStyle(
                         color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 14.sp,
@@ -138,6 +162,13 @@ internal fun TemplateEditor(saved: String, onSave: (String) -> Unit, onClose: ()
                         .background(MaterialTheme.colorScheme.surface)
                         .padding(12.dp)
                 )
+                TextButton(
+                    onClick = {
+                        if (app.apiSettings.config.value.ready) asking = true else notice = "还没设置接口"
+                    },
+                    enabled = !writing,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (writing) "生成中…" else "AI 帮写", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     TextButton(onClick = { showLibrary = true }) { Text("我的模板", fontSize = 16.sp) }
                     TextButton(onClick = { if (check(text)) naming = true }) { Text("存为模板", fontSize = 16.sp) }
@@ -148,6 +179,30 @@ internal fun TemplateEditor(saved: String, onSave: (String) -> Unit, onClose: ()
         }
     }
 
+    if (asking) {
+        AppleInputDialog(
+            title = "想要什么样子",
+            initial = "",
+            confirmText = "生成",
+            multiline = true,
+            onConfirm = {
+                val wish = it.trim()
+                if (wish.isNotEmpty()) {
+                    asking = false
+                    askAi(wish)
+                }
+            },
+            onDismiss = { asking = false }
+        )
+    }
+    aiError?.let {
+        AppleDialog(
+            title = "没写成",
+            message = it,
+            onDismiss = { aiError = null },
+            actions = listOf(AppleAction("好") { aiError = null })
+        )
+    }
     if (showLibrary) {
         TemplateLibrary(
             store = store,
