@@ -32,6 +32,7 @@ import com.baiyu.phone.service.ReplyService
 import com.baiyu.phone.net.ChatClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class BaiyuApp : Application() {
@@ -57,6 +58,7 @@ class BaiyuApp : Application() {
     }
     val backup: BackupRunner by lazy {
         BackupRunner(
+            this,
             BackupExporter(this, db, apiSettings, themeSettings, wallet, desktop, fonts, tukey, weibo),
             BackupImporter(this, db, avatars, apiSettings, themeSettings, wallet, desktop, fonts, tukey, weibo)
         )
@@ -79,6 +81,13 @@ class BaiyuApp : Application() {
             stickers.cleanOrphans()
         }
         BackgroundTicker(this).start()
+        // 云备份的自动上传：软件开着的时候每分钟看一下到没到间隔
+        CoroutineScope(Dispatchers.IO).launch {
+            while (true) {
+                delay(60_000)
+                backup.autoUpload()
+            }
+        }
     }
 
     companion object {

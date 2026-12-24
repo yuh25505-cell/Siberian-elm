@@ -16,6 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -26,6 +28,7 @@ fun FieldRow(
     label: String,
     value: String,
     keyboardType: KeyboardType = KeyboardType.Text,
+    secret: Boolean = false,
     onChange: (String) -> Unit
 ) {
     Row(
@@ -40,6 +43,7 @@ fun FieldRow(
             value = value,
             onValueChange = onChange,
             singleLine = true,
+            visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
             keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
             textStyle = TextStyle(
                 color = MaterialTheme.colorScheme.onSurface,

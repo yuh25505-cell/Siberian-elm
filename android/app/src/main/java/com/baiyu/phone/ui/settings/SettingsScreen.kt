@@ -38,6 +38,12 @@ fun SettingsScreen(
     var background by rememberSaveable { mutableStateOf(false) }
     var passerby by rememberSaveable { mutableStateOf(false) }
     var sounds by rememberSaveable { mutableStateOf(false) }
+    var cloud by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = cloud) { cloud = false }
+    if (cloud) {
+        CloudBackupPage()
+        return
+    }
     BackHandler(enabled = background) { background = false }
     if (background) {
         BackgroundPage()
@@ -79,6 +85,9 @@ fun SettingsScreen(
             }
             ImageCompressSection()
             BackupSection()
+            GroupedList {
+                GroupedRow(text = "GitHub 云备份", onClick = { cloud = true })
+            }
             PartialBackupSection()
         }
     }

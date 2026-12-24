@@ -63,7 +63,6 @@ private suspend fun cleanOrphans(app: BaiyuApp): Int {
 @Composable
 fun BackupSection() {
     val app = LocalContext.current.applicationContext as BaiyuApp
-    val state by app.backup.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var pending by rememberSaveable { mutableStateOf<Uri?>(null) }
     // 0 不弹窗，1 第一次确认，2 第二次确认
@@ -156,6 +155,14 @@ fun BackupSection() {
         )
     }
 
+    BackupStateDialogs()
+}
+
+/** 备份进行中和完成后的弹窗，本地备份和云备份共用。 */
+@Composable
+internal fun BackupStateDialogs() {
+    val app = LocalContext.current.applicationContext as BaiyuApp
+    val state by app.backup.state.collectAsStateWithLifecycle()
     when (val s = state) {
         is BackupState.Working -> AppleProgressDialog(s.text)
         is BackupState.Done -> AppleDialog(
