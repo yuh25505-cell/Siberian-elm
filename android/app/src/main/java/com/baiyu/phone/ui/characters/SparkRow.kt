@@ -42,6 +42,9 @@ private data class Spark(
     }
 }
 
+/** 我发过消息的日子、今天和累计的消息条数（双方都算）。 */
+private class Stats(val talked: Set<LocalDate>, val today: Int, val total: Int)
+
 /** 续火花：天数按起算日之后我发消息的日子算。只在单聊显示。 */
 @Composable
 internal fun SparkRow(cid: String) {
@@ -52,18 +55,25 @@ internal fun SparkRow(cid: String) {
     val spark = Spark.decode(looks.sparks[cid])
     var askDays by remember { mutableStateOf(false) }
     var askRule by remember { mutableStateOf(false) }
-    val talked by produceState<Set<LocalDate>?>(null, cid) {
+    var showIntimacy by remember { mutableStateOf(false) }
+    val loaded by produceState<Stats?>(null, cid) {
         value = withContext(Dispatchers.IO) {
             val chat = app.characters.get(cid)
             if (chat == null || chat.isGroup) return@withContext null
             val zone = ZoneId.systemDefault()
-            app.db.messageDao().recentAll(cid, Int.MAX_VALUE)
-                .filter { it.role == "user" }
-                .map { Instant.ofEpochMilli(it.createdAt).atZone(zone).toLocalDate() }
-                .toSet()
+            val now = LocalDate.now(zone)
+            val said = app.db.messageDao().recentAll(cid, Int.MAX_VALUE)
+                .filter { it.role == "user" || it.role == "assistant" }
+                .map { it.role to Instant.ofEpochMilli(it.createdAt).atZone(zone).toLocalDate() }
+            Stats(
+                said.filter { it.first == "user" }.map { it.second }.toSet(),
+                said.count { it.second == now },
+                said.size
+            )
         }
     }
-    val days = talked ?: return
+    val stats = loaded ?: return
+    val count = streak(stats.talked, spark, LocalDate.now())
 
     fun save(s: Spark) = store.setSpark(cid, s.encode())
 
@@ -73,7 +83,6 @@ internal fun SparkRow(cid: String) {
             save(if (looks.sparks[cid] == null) Spark(on = it) else spark.copy(on = it))
         }
         if (spark.on) {
-            val count = streak(days, spark, LocalDate.now())
             RowDivider()
             GroupedValueRow("火花", if (count == null) "已熄灭" else "🔥 $count 天") {}
             RowDivider()
@@ -83,6 +92,12 @@ internal fun SparkRow(cid: String) {
                 askRule = true
             }
         }
+        RowDivider()
+        GroupedValueRow("亲密关系", "") { showIntimacy = true }
+    }
+
+    if (showIntimacy) {
+        IntimacyPanel(if (spark.on) count ?: 0 else 0, stats.today, stats.total) { showIntimacy = false }
     }
 
     if (askDays) {
