@@ -7,6 +7,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -37,11 +41,16 @@ fun MessageMenu(
     onSelect: () -> Unit
 ) {
     val app = LocalContext.current.applicationContext as BaiyuApp
+    var editing by remember { mutableStateOf(false) }
+    if (editing) {
+        MessageEditorDialog(m, onDone = onDismiss)
+        return
+    }
     val normal = m.status == MessageStatus.DONE &&
         m.type in setOf(MessageType.TEXT, MessageType.VOICE, MessageType.IMAGE, MessageType.STICKER)
     val actions = buildList {
         if (normal) {
-            add(AppleAction("编辑消息", onClick = onEdit))
+            add(AppleAction("编辑消息") { editing = true })
             add(AppleAction("复制文本", onClick = onCopy))
             add(AppleAction("撤回", onClick = onRecall))
             add(AppleAction("引用", onClick = onQuote))

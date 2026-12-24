@@ -18,6 +18,7 @@ import com.baiyu.phone.data.settings.ApiConfig
 import com.baiyu.phone.data.settings.ApiSettingsStore
 import com.baiyu.phone.data.settings.BackgroundStore
 import com.baiyu.phone.data.settings.ChatLookStore
+import com.baiyu.phone.data.settings.CheckpointStore
 import com.baiyu.phone.data.settings.CoupleStore
 import com.baiyu.phone.data.settings.DesktopStore
 import com.baiyu.phone.data.settings.FontStore
@@ -171,6 +172,7 @@ class BackupImporter(
         RelationStore.get(ctx).restore(settings?.optJSONObject("relations"))
         ChatLookStore.get(ctx).restore(settings?.optJSONObject("chatLook"), file)
         AuroraStore.get(ctx).restore(settings?.optJSONArray("aurora"))
+        CheckpointStore.get(ctx).restore(settings?.optJSONObject("checkpoints"), file)
     }
 
     private suspend fun readMessages(src: File, file: (String) -> String) {

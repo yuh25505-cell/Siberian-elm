@@ -28,6 +28,11 @@ fun AttachMenu(
     var aurora by remember { mutableStateOf(false) }
     var waimai by remember { mutableStateOf(false) }
     var pet by remember { mutableStateOf(false) }
+    var timeline by remember { mutableStateOf(false) }
+    if (timeline) {
+        TimelinePage(onClose = onDismiss)
+        return
+    }
     if (tarot) {
         TarotDialog(onClose = onDismiss)
         return
@@ -84,6 +89,7 @@ fun AttachMenu(
         }
         add(AppleAction("塔罗占卜") { tarot = true })
         add(AppleAction("查找聊天记录") { search = true })
+        add(AppleAction("时间轴/存档") { timeline = true })
         add(AppleAction(if (isGroup) "群视频通话" else "视频通话", onClick = onCall))
         add(AppleAction("取消", AppleAction.Style.Bold, onDismiss))
     }

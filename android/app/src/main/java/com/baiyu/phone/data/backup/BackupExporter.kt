@@ -15,6 +15,7 @@ import com.baiyu.phone.data.game.LudoBankStore
 import com.baiyu.phone.data.settings.ApiSettingsStore
 import com.baiyu.phone.data.settings.BackgroundStore
 import com.baiyu.phone.data.settings.ChatLookStore
+import com.baiyu.phone.data.settings.CheckpointStore
 import com.baiyu.phone.data.settings.CoupleStore
 import com.baiyu.phone.data.settings.DesktopStore
 import com.baiyu.phone.data.settings.FontStore
@@ -113,6 +114,7 @@ class BackupExporter(
             .put("relations", RelationStore.get(ctx).export(db.characterDao().list().map { it.id }.toSet()))
             .put("chatLook", ChatLookStore.get(ctx).export(refs, db.characterDao().list().map { it.id }.toSet()))
             .put("aurora", AuroraStore.get(ctx).export())
+            .put("checkpoints", CheckpointStore.get(ctx).export(refs, db.characterDao().list().map { it.id }.toSet()))
         return JSONObject()
             .put("app", BackupFormat.APP)
             .put("format", BackupFormat.VERSION)
