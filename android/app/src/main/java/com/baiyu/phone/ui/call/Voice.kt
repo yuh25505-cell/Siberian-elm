@@ -75,8 +75,8 @@ internal fun voiceBody(cfg: JSONObject, cid: String, voiceId: String, text: Stri
     return body
 }
 
-/** 向 MiniMax 要语音，存成临时文件。 */
-private fun synth(ctx: Context, cfg: JSONObject, cid: String, voiceId: String, text: String): File {
+/** 向 MiniMax 要语音，存成临时文件。通话和聊天语音条共用，name 用来区分文件，免得互相覆盖。 */
+internal fun synth(ctx: Context, cfg: JSONObject, cid: String, voiceId: String, text: String, name: String = "voice"): File {
     val host = if (cfg.optString("provider") == "io") "https://api.minimax.io" else "https://api.minimaxi.com"
     val body = voiceBody(cfg, cid, voiceId, text)
     val request = Request.Builder()
@@ -88,7 +88,7 @@ private fun synth(ctx: Context, cfg: JSONObject, cid: String, voiceId: String, t
     val hex = result.optJSONObject("data")?.optString("audio").orEmpty()
     if (hex.isEmpty()) error(result.optJSONObject("base_resp")?.optString("status_msg") ?: "没有拿到声音")
     val bytes = ByteArray(hex.length / 2) { hex.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
-    return File(ctx.cacheDir, "voice.mp3").apply { writeBytes(bytes) }
+    return File(ctx.cacheDir, "$name.mp3").apply { writeBytes(bytes) }
 }
 
 /**
