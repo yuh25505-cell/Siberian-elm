@@ -17,6 +17,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,13 +26,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.baiyu.phone.common.AppState
 import com.baiyu.phone.data.entity.MessageEntity
-import com.baiyu.phone.domain.reply.InnerVoice
+import com.baiyu.phone.data.settings.ChatLookStore
+import com.baiyu.phone.data.settings.VoiceStyle
 import com.baiyu.phone.domain.reply.InnerVoiceCodec
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
@@ -39,12 +45,17 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** 心声弹窗：默认显示最新一条（服装/行为/心声/坏心思），右上角“历史”查看全部并可清空。 */
+/** 心声弹窗：默认显示最新一条（服装/行为/心声/坏心思），右上角“历史”查看全部并可清空，“样式”改标题和颜色。 */
 @Composable
 fun InnerVoiceDialog(items: List<MessageEntity>, onClear: () -> Unit, onDismiss: () -> Unit) {
     var history by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf(false) }
     val fmt = remember { SimpleDateFormat("M月d日 HH:mm", Locale.CHINA) }
+    val context = LocalContext.current
+    val cid = remember { AppState.openChatId.orEmpty() }
+    val looks by ChatLookStore.get(context).value.collectAsState()
+    val style = remember(looks) { VoiceStyle.decode(looks.of(cid).voice) }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
@@ -65,6 +76,8 @@ fun InnerVoiceDialog(items: List<MessageEntity>, onClear: () -> Unit, onDismiss:
                 if (!history) {
                     Text("关闭", fontSize = 17.sp, color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.clickable(onClick = onDismiss))
+                    Text("样式", fontSize = 17.sp, color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.clickable { editing = true })
                     Text("历史", fontSize = 17.sp, color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.clickable { history = true })
                 } else {
@@ -92,31 +105,19 @@ fun InnerVoiceDialog(items: List<MessageEntity>, onClear: () -> Unit, onDismiss:
                     )
                 } else if (!history) {
                     BubbleAvatar(items.first(), null, "", Modifier.align(Alignment.CenterHorizontally).padding(bottom = 10.dp))
-                    InnerVoiceBlock(items.first())
+                    VoiceCard(items.first(), style, Color.Transparent)
                 } else {
                     items.forEach { m ->
                         Box(Modifier.padding(bottom = 12.dp)) {
-                            Column(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(MaterialTheme.colorScheme.background)
-                                    .padding(12.dp)
-                            ) {
-                                Text(
-                                    fmt.format(Date(m.createdAt)),
-                                    fontSize = 14.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(bottom = 8.dp)
-                                )
-                                InnerVoiceBlock(m)
-                            }
+                            VoiceCard(m, style, MaterialTheme.colorScheme.background, fmt.format(Date(m.createdAt)))
                         }
                     }
                 }
             }
         }
     }
+
+    if (editing) VoiceStyleEditor(cid) { editing = false }
 
     if (confirmClear) {
         AppleDialog(
@@ -135,29 +136,52 @@ fun InnerVoiceDialog(items: List<MessageEntity>, onClear: () -> Unit, onDismiss:
     }
 }
 
+/** 一张心声卡片：选了卡片颜色时，文字按底色深浅自动用黑或白。 */
 @Composable
-private fun InnerVoiceBlock(m: MessageEntity) {
-    val v = remember(m.content) { InnerVoiceCodec.decode(m.content) }
-    if (v == null) {
-        Text(m.content, fontSize = 15.sp, lineHeight = 22.sp)
-        return
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        VoiceField("服装", v.clothing, Color(0xFFE57373))
-        VoiceField("行为", v.behavior, Color(0xFF81C784))
-        VoiceField("心声", v.thoughts, Color(0xFF64B5F6))
-        VoiceField("坏心思", v.naughty, Color(0xFFBA68C8))
+private fun VoiceCard(m: MessageEntity, style: VoiceStyle, plain: Color, time: String = "") {
+    val surface = MaterialTheme.colorScheme.surface
+    val custom = style.card.isNotBlank()
+    val background = if (custom) hexColor(style.card, plain).copy(alpha = style.alpha) else plain
+    val text = if (!custom) MaterialTheme.colorScheme.onSurface
+    else if (background.compositeOver(surface).luminance() > 0.4f) Color.Black else Color.White
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(background)
+            .padding(12.dp)
+    ) {
+        if (time.isNotEmpty()) {
+            Text(time, fontSize = 14.sp, color = text.copy(alpha = 0.6f), modifier = Modifier.padding(bottom = 8.dp))
+        }
+        InnerVoiceBlock(m, style, text)
     }
 }
 
 @Composable
-private fun VoiceField(label: String, text: String, color: Color) {
+private fun InnerVoiceBlock(m: MessageEntity, style: VoiceStyle, textColor: Color) {
+    val v = remember(m.content) { InnerVoiceCodec.decode(m.content) }
+    if (v == null) {
+        Text(m.content, fontSize = 15.sp, lineHeight = 22.sp, color = textColor)
+        return
+    }
+    val values = listOf(v.clothing, v.behavior, v.thoughts, v.naughty)
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        style.items.forEachIndexed { i, item ->
+            VoiceField(item.label, values[i], hexColor(item.color, textColor), textColor)
+        }
+    }
+}
+
+@Composable
+private fun VoiceField(label: String, text: String, color: Color, textColor: Color) {
     Column {
         Text(label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = color)
         Text(
             text.ifBlank { "—" },
             fontSize = 15.sp,
             lineHeight = 22.sp,
+            color = textColor,
             modifier = Modifier.padding(top = 4.dp)
         )
     }

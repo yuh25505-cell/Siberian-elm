@@ -13,7 +13,9 @@ data class ChatLook(
     val fontSize: Int = DEFAULT_SIZE,
     val background: String = "",
     /** 页面模板原文，空 = 默认模板。 */
-    val template: String = ""
+    val template: String = "",
+    /** 心声样式（VoiceStyle 的编码），空 = 默认。 */
+    val voice: String = ""
 ) {
     companion object {
         const val DEFAULT_SIZE = 16
@@ -75,6 +77,7 @@ class ChatLookStore private constructor(ctx: Context) {
         .put("fontSize", look.fontSize)
         .put("background", background)
         .put("template", look.template)
+        .put("voice", look.voice)
 
     private fun parse(o: JSONObject?, file: (String) -> String): ChatLooks {
         if (o == null) return ChatLooks()
@@ -86,7 +89,8 @@ class ChatLookStore private constructor(ctx: Context) {
                     v.optString("theme"),
                     v.optInt("fontSize", ChatLook.DEFAULT_SIZE).coerceIn(ChatLook.MIN_SIZE, ChatLook.MAX_SIZE),
                     file(v.optString("background")),
-                    v.optString("template")
+                    v.optString("template"),
+                    v.optString("voice")
                 )
             }
         }
@@ -117,5 +121,9 @@ class ChatLookStore private constructor(ctx: Context) {
         fun get(ctx: Context): ChatLookStore = instance ?: synchronized(this) {
             instance ?: ChatLookStore(ctx.applicationContext).also { instance = it }
         }
+
+        /** 给拼提示词用：应用启动时已经建好，这里不用再传 Context。 */
+        fun voiceOf(cid: String): VoiceStyle =
+            VoiceStyle.decode(instance?.value?.value?.of(cid)?.voice.orEmpty())
     }
 }

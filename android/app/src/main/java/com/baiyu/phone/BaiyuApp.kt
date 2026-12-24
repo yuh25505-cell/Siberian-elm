@@ -13,6 +13,7 @@ import com.baiyu.phone.data.repo.ChatRepository
 import com.baiyu.phone.data.repo.StickerRepository
 import com.baiyu.phone.data.repo.WorldBookRepository
 import com.baiyu.phone.data.settings.ApiSettingsStore
+import com.baiyu.phone.data.settings.ChatLookStore
 import com.baiyu.phone.data.settings.DesktopStore
 import com.baiyu.phone.data.settings.FontStore
 import com.baiyu.phone.data.settings.ThemeSettingsStore
@@ -65,6 +66,7 @@ class BaiyuApp : Application() {
         super.onCreate()
         ChatExtras.init(this)
         MemoryStore.get(this)
+        ChatLookStore.get(this)
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_WORKING, "正在回复", NotificationManager.IMPORTANCE_LOW)

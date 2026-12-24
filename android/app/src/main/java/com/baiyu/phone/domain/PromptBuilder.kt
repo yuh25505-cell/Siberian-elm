@@ -2,6 +2,8 @@ package com.baiyu.phone.domain
 
 import com.baiyu.phone.data.entity.CharacterEntity
 import com.baiyu.phone.data.entity.WorldBookEntity
+import com.baiyu.phone.data.settings.ChatLookStore
+import com.baiyu.phone.data.settings.VoiceStyle
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -23,7 +25,7 @@ object PromptBuilder {
         val time = SimpleDateFormat("yyyy年M月d日 EEEE HH:mm", Locale.CHINA).format(Date(now))
         return buildString {
             append(part1(c, books, summaries))
-            append(part2(c.replyMin, c.replyMax))
+            append(part2(c.replyMin, c.replyMax, ChatLookStore.voiceOf(c.id)))
             append(part3(time))
             append(part4(stickers))
         }
@@ -96,7 +98,9 @@ object PromptBuilder {
         append("\n")
     }
 
-    private fun part2(min: Int, max: Int) = """
+    private fun part2(min: Int, max: Int, voice: VoiceStyle): String {
+        val v = voice.filled().items
+        return """
 ### **【第二部分：输出格式铁律】**
 
 你的每一次回复都【**必须**】是一个**单一且完整**的JSON对象。绝对禁止返回JSON数组或纯文本。
@@ -113,10 +117,10 @@ object PromptBuilder {
 **3. "innerVoice" 键:**
 - **类型**: JSON对象 {}。
 - **必含字段**:
-    - "clothing": (字符串) 对应标签【服装】。指令：详细描述你当前从头到脚的全身服装。
-    - "behavior": (字符串) 对应标签【行为】。指令：描述你当前符合聊天情景的细微动作或表情。
-    - "thoughts": (字符串) 对应标签【心声】。指令：描述你此刻丰富、细腻的内心真实想法（50字左右）。
-    - "naughtyThoughts": (字符串) 对应标签【坏心思】。指令：描述你此刻与情境相关的腹黑或色色的坏心思，必须符合人设。
+    - "clothing": (字符串) 对应标签【${v[0].label}】。指令：${v[0].prompt}
+    - "behavior": (字符串) 对应标签【${v[1].label}】。指令：${v[1].prompt}
+    - "thoughts": (字符串) 对应标签【${v[2].label}】。指令：${v[2].prompt}
+    - "naughtyThoughts": (字符串) 对应标签【${v[3].label}】。指令：${v[3].prompt}
 
 **4. 标准输出格式示例:**
 {
@@ -135,6 +139,7 @@ object PromptBuilder {
 }
 
 """
+    }
 
     private fun part3(time: String) = """
 ### **【第三部分：核心对话规则】**
