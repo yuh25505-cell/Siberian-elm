@@ -6,6 +6,9 @@ object MessageType {
     const val VOICE = "voice_message"
     const val STICKER = "sticker"
     const val IMAGE = "ai_image"
+
+    /** NovelAI 生成的图片。content 是 AI 写的英文提示词，extra 是图片路径。 */
+    const val NAI_IMAGE = "naiimag"
     const val RECALLED = "recalled_message"
     const val PAT = "pat_message"
     const val NARRATIVE = "narrative"

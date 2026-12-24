@@ -7,7 +7,7 @@ object BubblePreview {
     fun of(type: String, content: String): String = when (type) {
         MessageType.VOICE -> "[语音]"
         MessageType.STICKER -> "[表情]"
-        MessageType.IMAGE -> "[图片]"
+        MessageType.IMAGE, MessageType.NAI_IMAGE -> "[图片]"
         MessageType.TRANSFER -> "[转账]"
         MessageType.WAIMAI -> "[外卖代付]"
         MessageType.RED_PACKET -> "[红包]"

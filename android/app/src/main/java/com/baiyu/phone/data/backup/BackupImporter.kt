@@ -19,6 +19,7 @@ import com.baiyu.phone.data.settings.ApiSettingsStore
 import com.baiyu.phone.data.settings.BackgroundStore
 import com.baiyu.phone.data.settings.ChatLookStore
 import com.baiyu.phone.data.settings.CheckpointStore
+import com.baiyu.phone.data.settings.CloudStore
 import com.baiyu.phone.data.settings.CoupleStore
 import com.baiyu.phone.data.settings.DesktopStore
 import com.baiyu.phone.data.settings.FontStore
@@ -150,6 +151,7 @@ class BackupImporter(
         avatars.keepOnly(newPaths.toSet())
         val settings = s.data.optJSONObject("settings")
         applySettings(settings)
+        CloudStore.get(ctx).restore(settings?.optJSONObject("cloud"))
         desktop.restore(settings?.optJSONObject("desktop"), file)
         fonts.restore(settings?.optJSONObject("fonts"), file)
         tukey.restore(settings?.optJSONObject("tukey"), file)

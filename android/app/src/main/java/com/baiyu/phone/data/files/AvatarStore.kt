@@ -3,6 +3,7 @@ package com.baiyu.phone.data.files
 import android.content.Context
 import android.net.Uri
 import com.baiyu.phone.common.newId
+import com.baiyu.phone.data.settings.LookStore
 import java.io.File
 
 /** 头像图片的存取：选好的图复制进应用自己的文件夹，数据库里只记路径。 */
@@ -15,6 +16,9 @@ class AvatarStore(private val ctx: Context) {
             val input = ctx.contentResolver.openInputStream(uri) ?: return null
             val target = File(dir, newId())
             input.use { src -> target.outputStream().use { out -> src.copyTo(out) } }
+            val quality = LookStore.uploadQuality(ctx)
+            // 压缩失败就保留原图
+            if (quality < 100) runCatching { compressImageFile(target, quality) }
             target.absolutePath
         } catch (e: Exception) {
             null
