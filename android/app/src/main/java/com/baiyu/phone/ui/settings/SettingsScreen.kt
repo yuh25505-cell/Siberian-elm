@@ -79,6 +79,7 @@ fun SettingsScreen(
             }
             ImageCompressSection()
             BackupSection()
+            PartialBackupSection()
         }
     }
 
