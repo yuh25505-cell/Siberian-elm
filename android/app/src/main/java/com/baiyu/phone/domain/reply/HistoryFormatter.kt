@@ -50,6 +50,7 @@ object HistoryFormatter {
                     else -> "[图片：${m.content}]"
                 }
                 )
+            MessageType.NAI_IMAGE -> m.role to (ts + "[NovelAI图片: ${m.content}]")
             MessageType.NARRATIVE -> m.role to (ts + "[旁白：${m.content}]")
             MessageType.RECALLED -> "user" to recalledNotice(m)
             MessageType.PAT -> "user" to m.extra.ifBlank { "[系统提示：${m.content}]" }

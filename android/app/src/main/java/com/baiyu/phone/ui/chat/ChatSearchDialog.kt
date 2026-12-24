@@ -164,7 +164,7 @@ internal fun ChatSearchDialog(onClose: () -> Unit) {
                         }
                         val content = when (m.type) {
                             MessageType.STICKER -> "[表情]"
-                            MessageType.IMAGE -> "[图片]"
+                            MessageType.IMAGE, MessageType.NAI_IMAGE -> "[图片]"
                             else -> m.content
                         }
                         Row(

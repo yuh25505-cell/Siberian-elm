@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -23,11 +24,14 @@ import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.entity.MessageStatus
 import com.baiyu.phone.data.entity.MessageType
 import com.baiyu.phone.data.favorite.FavoriteStore
+import com.baiyu.phone.domain.NaiDraw
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
+import com.baiyu.phone.ui.components.AppleProgressDialog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlin.coroutines.cancellation.CancellationException
 
 /** 长按消息弹出的菜单：编辑消息、复制文本、撤回、引用、收藏、进入多选。 */
 @Composable
@@ -42,6 +46,22 @@ fun MessageMenu(
 ) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     var editing by remember { mutableStateOf(false) }
+    var drawing by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    if (drawing) {
+        AppleProgressDialog("正在重绘")
+        return
+    }
+    failed?.let { text ->
+        AppleDialog(
+            title = "重绘失败",
+            message = text,
+            actions = listOf(AppleAction("好", AppleAction.Style.Bold, onDismiss)),
+            onDismiss = onDismiss
+        )
+        return
+    }
     if (editing) {
         MessageEditorDialog(m, onDone = onDismiss)
         return
@@ -57,6 +77,23 @@ fun MessageMenu(
             if (m.type == MessageType.TEXT || m.type == MessageType.VOICE) {
                 add(AppleAction("收藏") { favorite(app, m); onDismiss() })
             }
+        } else if (m.type == MessageType.NAI_IMAGE && m.status == MessageStatus.DONE) {
+            add(AppleAction("重新生成图片") {
+                drawing = true
+                scope.launch {
+                    try {
+                        val cid = m.characterId
+                        app.db.messageDao().setExtra(m.id, NaiDraw(app).image(cid, m.content))
+                        onDismiss()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        failed = e.message ?: "网络出错"
+                        drawing = false
+                    }
+                }
+            })
+            add(AppleAction("撤回", onClick = onRecall))
         } else if (m.status == MessageStatus.ERROR) {
             add(AppleAction("复制文本", onClick = onCopy))
         }

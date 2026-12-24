@@ -126,7 +126,8 @@ object BackupCodec {
         .put("sender", m.sender)
 
     private fun hasFile(type: String, role: String, extra: String) =
-        type == MessageType.STICKER || (type == MessageType.IMAGE && role == "user" && extra.isNotEmpty())
+        type == MessageType.STICKER || (type == MessageType.IMAGE && role == "user" && extra.isNotEmpty()) ||
+            (type == MessageType.NAI_IMAGE && extra.isNotEmpty())
 
     fun message(o: JSONObject, file: (String) -> String): MessageEntity {
         val type = o.optString("type", MessageType.TEXT)

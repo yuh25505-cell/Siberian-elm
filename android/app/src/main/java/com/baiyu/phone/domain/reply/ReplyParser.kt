@@ -180,6 +180,7 @@ object ReplyParser {
                 ?.let { Bubble(MessageType.STICKER, it) }
             "ai_image" -> item.optString("description").trim().takeIf { it.isNotEmpty() }
                 ?.let { Bubble(MessageType.IMAGE, it) }
+            "naiimag" -> Bubble(MessageType.NAI_IMAGE, item.optString("prompt").trim().ifEmpty { "a beautiful scene" })
             "share_link" -> item.optString("title").trim().takeIf { it.isNotEmpty() }?.let { title ->
                 val link = ShareLink(
                     title,
