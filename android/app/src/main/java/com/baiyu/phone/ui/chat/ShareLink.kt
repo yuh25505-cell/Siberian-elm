@@ -63,6 +63,10 @@ internal object ShareLinkCodec {
 /** 聊天气泡里的链接卡片。 */
 @Composable
 internal fun ShareLinkBody(l: ShareLink) {
+    if (isGiftCard(l)) {
+        GiftCardBody(l)
+        return
+    }
     val colors = MaterialTheme.colorScheme
     Column(Modifier.width(220.dp)) {
         Text(l.title, color = colors.onSurface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
