@@ -14,7 +14,7 @@ object PostType {
 
 data class SpaceComment(val id: String, val name: String, val text: String, val replyTo: String = "")
 
-/** author："user" 或角色编号。text：公开文字。image：图片；desc：图片描述或文字图内容。visibleTo：只给这些分组看，空就是所有人。 */
+/** author："user" 或角色编号。text：公开文字。image：图片；more：第二张起的图片；desc：图片描述或文字图内容。visibleTo：只给这些分组看，空就是所有人。 */
 data class SpacePost(
     val id: String,
     val author: String,
@@ -26,7 +26,8 @@ data class SpacePost(
     val commentsOn: Boolean = true,
     val likes: List<String> = emptyList(),
     val comments: List<SpaceComment> = emptyList(),
-    val visibleTo: List<String> = emptyList()
+    val visibleTo: List<String> = emptyList(),
+    val more: List<String> = emptyList()
 )
 
 data class Album(val id: String, val name: String, val photos: List<String> = emptyList())
@@ -55,7 +56,7 @@ data class Space(
 
     /** 用到的本地图片文件。 */
     fun files(): Set<String> =
-        (listOf(avatar, cover) + posts.map { it.image } + albums.flatMap { it.photos })
+        (listOf(avatar, cover) + posts.flatMap { listOf(it.image) + it.more } + albums.flatMap { it.photos })
             .filter { it.isNotBlank() && !it.startsWith("http") }
             .toSet()
 }
@@ -72,6 +73,7 @@ object SpaceJson {
                 JSONObject().put("id", p.id).put("author", p.author).put("type", p.type).put("text", p.text)
                     .put("image", ref(p.image)).put("desc", p.desc).put("at", p.at).put("commentsOn", p.commentsOn)
                     .put("likes", JSONArray(p.likes)).put("comments", comments).put("visibleTo", JSONArray(p.visibleTo))
+                    .put("more", JSONArray(p.more.map(ref)))
             )
         }
         val albums = JSONArray()
@@ -106,7 +108,8 @@ object SpaceJson {
                     comments = objects(p.optJSONArray("comments")).map {
                         SpaceComment(it.optString("id"), it.optString("name"), it.optString("text"), it.optString("replyTo"))
                     },
-                    visibleTo = strings(p.optJSONArray("visibleTo"))
+                    visibleTo = strings(p.optJSONArray("visibleTo")),
+                    more = strings(p.optJSONArray("more")).map(file).filter { it.isNotBlank() }
                 )
             },
             unread = o.optInt("unread"),

@@ -64,6 +64,7 @@ object PromptBuilder {
             append("      \"content\": \"（这里写你的大段叙事内容...）\"\n    }\n  ],\n")
             append("  \"innerVoice\": {\n    \"clothing\": \"...\",\n    \"behavior\": \"...\",\n")
             append("    \"thoughts\": \"...\",\n    \"naughtyThoughts\": \"...\"\n  }\n}\n\n")
+            append(ChatExtras.offlineDraw(c.id))
             append("现在，请根据用户的最后一句话，开始你的表演。")
         }
     }

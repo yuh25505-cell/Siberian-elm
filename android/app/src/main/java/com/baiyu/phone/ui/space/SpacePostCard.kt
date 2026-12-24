@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -79,11 +80,23 @@ fun SpacePostCard(
         }
         if (post.text.isNotBlank()) Text(post.text, fontSize = 16.sp, lineHeight = 23.sp)
         if (post.type == PostType.IMAGE && post.image.isNotBlank()) {
-            AsyncImage(
-                imageModel(post.image), null,
-                Modifier.fillMaxWidth().heightIn(max = 320.dp).clip(RoundedCornerShape(12.dp)),
-                contentScale = ContentScale.Crop
-            )
+            if (post.more.isEmpty()) {
+                AsyncImage(
+                    imageModel(post.image), null,
+                    Modifier.fillMaxWidth().heightIn(max = 320.dp).clip(RoundedCornerShape(12.dp)),
+                    contentScale = ContentScale.Crop
+                )
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    (listOf(post.image) + post.more).forEach {
+                        AsyncImage(
+                            imageModel(it), null,
+                            Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(12.dp)),
+                            contentScale = ContentScale.Crop
+                        )
+                    }
+                }
+            }
         }
         if (post.type == PostType.TEXT_IMAGE) {
             Text(

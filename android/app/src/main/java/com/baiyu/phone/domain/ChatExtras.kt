@@ -12,8 +12,11 @@ import com.baiyu.phone.data.kk.KkStore
 import com.baiyu.phone.data.lovers.LoversStore
 import com.baiyu.phone.data.memory.MemoryStore
 import com.baiyu.phone.data.settings.LookStore
+import com.baiyu.phone.data.settings.Nai
 import com.baiyu.phone.data.settings.Relation
 import com.baiyu.phone.data.settings.RelationStore
+import com.baiyu.phone.data.space.PostType
+import com.baiyu.phone.data.space.SpacePost
 import com.baiyu.phone.data.space.SpaceStore
 import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.data.taobao.TaobaoStore
@@ -36,6 +39,8 @@ object ChatExtras {
     /** 一次回复里做了什么。accept 不为 null 表示对方回应了情侣空间邀请，reply 是他附带说的话。 */
     data class Noted(val count: Int = 0, val accept: Boolean? = null, val reply: String = "")
 
+    private const val NAI_POST = "naiimag"
+
     fun hasSpace(cid: String): Boolean = app?.let { cid in LoversStore.get(it).spaces.value } ?: false
 
     fun openSpace(cid: String) {
@@ -57,6 +62,19 @@ object ChatExtras {
         val prefix = avatarKey(cid, "")
         return picks.filter { it.key.startsWith(prefix) && it.value.isNotBlank() }
             .mapKeys { it.key.removePrefix(prefix) }
+    }
+
+    /** 线下模式“每轮自动生图”的开关，存在 LookStore 里，跟着备份走。 */
+    fun offlineDrawKey(cid: String) = "offnai:$cid"
+
+    /** 线下模式开了自动生图时，拼到线下提示词里。 */
+    fun offlineDraw(cid: String): String {
+        val ctx = app ?: return ""
+        if (!Nai.load(ctx).enabled || LookStore.get(ctx).value.value.picks[offlineDrawKey(cid)] != "1") return ""
+        return "\n\n# 生图指令\n" +
+            "生图开关已开启。你【必须】在 \"chatResponse\" 数组中包含一个图片生成对象。\n" +
+            "- 格式: {\"type\": \"naiimag\", \"prompt\": \"1girl, ... (详细的英文描述tags)\"}\n" +
+            "- 内容: 提取当前剧情的视觉画面（地点、光线、动作、表情、穿着）。\n\n"
     }
 
     fun prompt(cid: String, name: String): String {
@@ -136,6 +154,10 @@ object ChatExtras {
 
             append("\n- **更新状态**: `{\"type\": \"update_status\", \"status_text\": \"正在做的事\"}`\n")
             append(SpaceActions.prompt(SpaceStore.get(ctx).value.value, cid, name))
+            if (Nai.load(ctx).enabled) {
+                append("- 发布NovelAI真实图片动态: {\"type\": \"qzone_post\", \"postType\": \"naiimag\", \"publicText\": \"(可选)动态的配文\", \"prompt\": \"详细的英文描述词...\"}，")
+                append("想发两张图时 prompt 写成数组 [\"图片1详细英文描述\", \"图片2详细英文描述\"]\n")
+            }
             append(MusicChat.prompt(ctx as BaiyuApp, cid))
 
             append("\n- **最终手段**: 仅当对话让你感到严重不适、被冒犯或关系破裂时，才可使用 `{\"type\": \"block_user\"}` 拉黑用户。这是一个严肃操作。\n")
@@ -178,7 +200,11 @@ object ChatExtras {
             }
         }
         count += LoversActions.apply(LoversStore.get(ctx), cid, items)
-        count += SpaceActions.apply(SpaceStore.get(ctx), cid, name, items)
+        val (drawn, others) = items.partition {
+            it.optString("type") == "qzone_post" && it.optString("postType") == NAI_POST
+        }
+        count += SpaceActions.apply(SpaceStore.get(ctx), cid, name, others)
+        count += naiPosts(ctx as BaiyuApp, cid, drawn)
         count += comment(ctx, items) { name }
         count += WeiboChatActions.apply((ctx as BaiyuApp).weibo, cid, name, avatar, items)
         count += pay(ctx, cid, items)
@@ -196,6 +222,44 @@ object ChatExtras {
             answer?.let { it.optString("decision") == "accept" },
             answer?.optString("responseText")?.trim().orEmpty()
         )
+    }
+
+    /** 角色发 NovelAI 图片动态：后台画好（最多两张）再发出去；画失败也照样发，文字里写明原因。 */
+    private fun naiPosts(app: BaiyuApp, cid: String, posts: List<JSONObject>): Int {
+        if (!Nai.load(app).enabled) return 0
+        var count = 0
+        posts.forEach { o ->
+            val list = o.optJSONArray("prompt")
+            val prompts = (
+                if (list != null) (0 until list.length()).map { list.optString(it) }
+                else listOf(o.optString("prompt"))
+                ).map { it.trim() }.filter { it.isNotEmpty() }.take(2)
+            if (prompts.isEmpty()) return@forEach
+            count++
+            CoroutineScope(Dispatchers.Main).launch {
+                val draw = NaiDraw(app)
+                val paths = mutableListOf<String>()
+                var failed = ""
+                for (p in prompts) {
+                    try {
+                        paths.add(draw.image(cid, p))
+                    } catch (e: Exception) {
+                        failed = e.message ?: "网络出错"
+                    }
+                }
+                val words = o.optString("publicText").trim()
+                val text = if (failed.isEmpty()) words else "$words\n[图片生成失败: $failed]".trim()
+                val post = SpacePost(
+                    newId(), cid, if (paths.isEmpty()) PostType.SHUOSHUO else PostType.IMAGE, text,
+                    image = paths.firstOrNull().orEmpty(),
+                    desc = if (paths.isEmpty()) "" else prompts.joinToString("\n"),
+                    at = System.currentTimeMillis(),
+                    more = paths.drop(1)
+                )
+                SpaceStore.get(app).update { s -> s.copy(posts = listOf(post) + s.posts, unread = s.unread + 1) }
+            }
+        }
+        return count
     }
 
     /** 角色从头像库里挑一张换上：复制一份当新头像（以后删库里的图不影响），聊天里留一条提示。 */

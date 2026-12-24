@@ -32,8 +32,11 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.baiyu.phone.BaiyuApp
+import com.baiyu.phone.data.settings.LookStore
+import com.baiyu.phone.data.settings.Nai
 import com.baiyu.phone.data.settings.Relation
 import com.baiyu.phone.data.settings.RelationStore
+import com.baiyu.phone.domain.ChatExtras
 import com.baiyu.phone.domain.RelationFlow
 import com.baiyu.phone.ui.chat.ChatLookSection
 import com.baiyu.phone.ui.components.AppleAction
@@ -70,6 +73,8 @@ fun CharacterEditScreen(
     var showCouple by remember { mutableStateOf(false) }
     var confirmBlock by remember { mutableStateOf(false) }
     val relations by RelationStore.get(app).value.collectAsStateWithLifecycle()
+    val looks by LookStore.get(app).value.collectAsStateWithLifecycle()
+    val naiOn = remember { Nai.load(app).enabled }
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) vm.pickAvatar(uri)
     }
@@ -136,6 +141,13 @@ fun CharacterEditScreen(
                     FieldBlock("文风要求", vm.offlineStyle, minLines = 3) { vm.offlineStyle = it }
                     RowDivider()
                     FieldRow("回复字数", vm.offlineWords, KeyboardType.Number) { vm.offlineWords = it }
+                    if (!vm.isNew && naiOn) {
+                        RowDivider()
+                        val key = ChatExtras.offlineDrawKey(id)
+                        GroupedSwitchRow("每轮自动生图", looks.picks[key] == "1") {
+                            LookStore.get(app).pick(key, if (it) "1" else "")
+                        }
+                    }
                 }
             }
             GroupedList {
