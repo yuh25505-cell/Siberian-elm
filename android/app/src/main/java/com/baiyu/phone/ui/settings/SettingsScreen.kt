@@ -37,6 +37,7 @@ fun SettingsScreen(
     val mode by app.themeSettings.mode.collectAsStateWithLifecycle()
     var background by rememberSaveable { mutableStateOf(false) }
     var passerby by rememberSaveable { mutableStateOf(false) }
+    var sounds by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = background) { background = false }
     if (background) {
         BackgroundPage()
@@ -59,6 +60,8 @@ fun SettingsScreen(
                 GroupedRow(text = "通话记录", onClick = onOpenCallRecords)
                 RowDivider()
                 GroupedRow(text = "后台活动", onClick = { background = true })
+                RowDivider()
+                GroupedRow(text = "铃声和提示音", onClick = { sounds = true })
             }
             GroupedList {
                 GroupedRow(text = "我的表情") { onOpenStickers(StickerKind.USER) }
@@ -79,4 +82,5 @@ fun SettingsScreen(
     }
 
     if (passerby) PasserbyLibraryDialog { passerby = false }
+    if (sounds) SoundDialog { sounds = false }
 }

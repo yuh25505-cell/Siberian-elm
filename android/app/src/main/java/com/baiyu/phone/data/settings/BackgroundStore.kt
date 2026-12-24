@@ -14,6 +14,7 @@ data class BackgroundConfig(
 
 class BackgroundStore private constructor(ctx: Context) {
     private val prefs = ctx.getSharedPreferences("background", Context.MODE_PRIVATE)
+    private val sounds = SoundStore.get(ctx)
     private val state = MutableStateFlow(
         decode(runCatching { JSONObject(prefs.getString("data", "{}").orEmpty()) }.getOrNull())
     )
@@ -24,10 +25,14 @@ class BackgroundStore private constructor(ctx: Context) {
         prefs.edit().putString("data", encode(c).toString()).apply()
     }
 
-    fun export(): JSONObject = encode(state.value)
+    /** 备份里顺带带上铃声和提示音。 */
+    fun export(): JSONObject = encode(state.value).put("sounds", sounds.export())
 
     /** 导入备份：整份覆盖，备份里没有就回到默认。 */
-    fun restore(o: JSONObject?) = save(decode(o))
+    fun restore(o: JSONObject?) {
+        save(decode(o))
+        sounds.restore(o?.optJSONObject("sounds"))
+    }
 
     private fun encode(c: BackgroundConfig): JSONObject {
         val levels = JSONObject()

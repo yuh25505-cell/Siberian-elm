@@ -61,6 +61,7 @@ class ReplyService : Service() {
             val result = runner.run(cid, config) ?: return@launch
             // 后台行动的提示只用这一次，免得以后聊天时AI还照着做
             app.db.messageDao().delete("bg_$cid")
+            Sounds.message(app)
             if (AppState.openChatId != cid) {
                 val dao = app.db.characterDao()
                 notifier.done(cid, dao.get(cid)?.name ?: "白榆", result)
