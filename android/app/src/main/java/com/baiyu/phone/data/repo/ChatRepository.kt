@@ -195,6 +195,34 @@ class ChatRepository(private val db: AppDatabase, private val wallet: WalletStor
         refreshPreview(cid)
     }
 
+    /**
+     * 编辑并拆分：第一段改在原消息上（类型不变），后面的每段变成紧跟在后面的新文字消息，发送人和原消息一样。
+     * 原消息之后的聊天整体往后挨几毫秒，给新消息腾位置（网页版也是重新分配时间）。
+     */
+    suspend fun editMany(cid: String, m: MessageEntity, texts: List<String>) {
+        val first = texts.firstOrNull() ?: return
+        val rest = texts.drop(1)
+        if (rest.isEmpty()) {
+            edit(cid, m.id, first)
+            return
+        }
+        db.withTransaction {
+            messageDao.sinceDone(cid, m.createdAt).forEach {
+                messageDao.save(it.copy(createdAt = it.createdAt + rest.size))
+            }
+            messageDao.setContent(m.id, first)
+            rest.forEachIndexed { i, t ->
+                messageDao.save(
+                    MessageEntity(
+                        newId(), cid, m.role, t, MessageStatus.DONE, m.createdAt + i + 1,
+                        MessageType.TEXT, "", m.sender
+                    )
+                )
+            }
+        }
+        refreshPreview(cid)
+    }
+
     suspend fun delete(cid: String, ids: Collection<String>) {
         ids.chunked(500).forEach { messageDao.deleteMany(it) }
         refreshPreview(cid)
