@@ -35,6 +35,7 @@ import com.baiyu.phone.data.entity.MessageStatus
 import com.baiyu.phone.data.entity.MessageType
 import com.baiyu.phone.domain.reply.Quote
 import com.baiyu.phone.domain.reply.QuoteCodec
+import com.baiyu.phone.domain.template.CardKind
 import com.baiyu.phone.ui.components.RoleTag
 import com.baiyu.phone.ui.components.RoleTagData
 import com.baiyu.phone.ui.components.StickerImage
@@ -215,11 +216,18 @@ private fun SideBubble(
     val avatarFirst = if (isUser) !side.avatarOuter else side.avatarOuter
     val templateFill = styled.fill?.current()
     val templateText = styled.text?.current()
-    val borderColor = styled.borderColor?.current()
-    val corner = RoundedCornerShape((styled.radius ?: 18).dp)
+    val cardStyle = when {
+        link != null -> template.card(CardKind.LINK)
+        location != null -> template.card(CardKind.LOCATION)
+        else -> null
+    }
+    val cardText = cardStyle?.text?.current()
+    val borderColor = (cardStyle?.borderColor ?: styled.borderColor)?.current()
+    val borderWidth = cardStyle?.borderWidth ?: styled.borderWidth ?: 0
+    val corner = RoundedCornerShape((cardStyle?.radius ?: styled.radius ?: 18).dp)
     val background = when {
         pictureOnly -> Color.Transparent
-        link != null || location != null -> colors.surface
+        link != null || location != null -> cardStyle?.fill?.current() ?: colors.surface
         isUser -> templateFill ?: theme?.mine ?: colors.primary
         else -> templateFill ?: theme?.other ?: colors.surface
     }
@@ -275,10 +283,10 @@ private fun SideBubble(
                     .clip(corner)
                     .background(background)
                     .then(
-                        if (pictureOnly || (styled.borderWidth ?: 0) == 0) {
+                        if (pictureOnly || borderWidth == 0) {
                             Modifier
                         } else {
-                            Modifier.border((styled.borderWidth ?: 0).dp, borderColor ?: colors.outlineVariant, corner)
+                            Modifier.border(borderWidth.dp, borderColor ?: colors.outlineVariant, corner)
                         }
                     )
                     .combinedClickable(
@@ -320,9 +328,9 @@ private fun SideBubble(
                         )
                     }
                     else -> if (link != null) {
-                        ShareLinkBody(link)
+                        CardText(cardText) { ShareLinkBody(link) }
                     } else if (location != null) {
-                        LocationBody(location, isUser, myName)
+                        CardText(cardText) { LocationBody(location, isUser, myName) }
                     } else {
                         Column {
                             if (quote != null) QuoteBlock(quote, textColor)

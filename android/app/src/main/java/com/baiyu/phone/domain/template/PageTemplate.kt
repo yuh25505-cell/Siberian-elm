@@ -16,7 +16,7 @@ data class BubbleStyle(
 data class AvatarStyle(val size: Int? = null, val radius: Int? = null)
 
 /** 能单独换样子的卡片种类。 */
-enum class CardKind { TRANSFER, RED_PACKET, POLL, INVITE }
+enum class CardKind { TRANSFER, RED_PACKET, POLL, INVITE, WAIMAI, LINK, LOCATION, SHARE }
 
 /** 卡片的样子。doneFill 是已收款、已领完、已结束、已回应之后的底色。 */
 data class CardStyle(
@@ -172,7 +172,11 @@ private val CARD_NAMES = mapOf(
     "转账" to CardKind.TRANSFER,
     "红包" to CardKind.RED_PACKET,
     "投票" to CardKind.POLL,
-    "邀请" to CardKind.INVITE
+    "邀请" to CardKind.INVITE,
+    "外卖" to CardKind.WAIMAI,
+    "链接" to CardKind.LINK,
+    "定位" to CardKind.LOCATION,
+    "分享" to CardKind.SHARE
 )
 
 private val SECTION_NAMES = mapOf(

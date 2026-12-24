@@ -4,7 +4,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -25,6 +24,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.taobao.TaobaoStore
+import com.baiyu.phone.domain.template.CardKind
 import com.baiyu.phone.ui.forum.ForumPostOverlay
 import org.json.JSONObject
 
@@ -47,6 +47,14 @@ fun KkShareCard(m: MessageEntity, onTap: () -> Unit, onLongPress: () -> Unit, op
     }
     val meta = info.optString("meta")
     val postId = info.optString("postId")
+    val style = LocalPageTemplate.current.card(CardKind.SHARE)
+    val shape = style.corner(18)
+    val answered = payId.isNotBlank() && (foot.startsWith("✅") || foot.startsWith("✖"))
+    val normalFill = style.fill?.current() ?: colors.surface
+    val fill = if (answered) style.doneFill?.current() ?: normalFill else normalFill
+    val templateText = style.text?.current()
+    val mainText = templateText ?: colors.onSurface
+    val subText = templateText?.copy(alpha = 0.7f) ?: colors.onSurfaceVariant
     var opened by remember(m.extra) { mutableStateOf(false) }
     // 帖子打开时固定住这条消息，聊天来了新回复也不会把帖子页关掉
     val pinnable = LocalPinnableContainer.current
@@ -55,7 +63,8 @@ fun KkShareCard(m: MessageEntity, onTap: () -> Unit, onLongPress: () -> Unit, op
         onDispose { handle?.release() }
     }
     Row(
-        Modifier.width(232.dp).height(IntrinsicSize.Min).clip(RoundedCornerShape(18.dp)).background(colors.surface)
+        Modifier.width(232.dp).height(IntrinsicSize.Min).clip(shape).background(fill)
+            .then(style.borderModifier(shape))
             .combinedClickable(
                 onClick = { if (openable && postId.isNotBlank()) opened = true else onTap() },
                 onLongClick = onLongPress
@@ -67,18 +76,18 @@ fun KkShareCard(m: MessageEntity, onTap: () -> Unit, onLongPress: () -> Unit, op
                 head,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = colors.onSurface,
+                color = mainText,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
             )
             if (meta.isNotBlank()) {
-                Text(meta, fontSize = 12.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp))
+                Text(meta, fontSize = 12.sp, color = subText, modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp))
             }
             HorizontalDivider(color = colors.outlineVariant)
             Text(
                 info.optString("content", m.content),
                 fontSize = 15.sp,
                 lineHeight = 21.sp,
-                color = colors.onSurface,
+                color = mainText,
                 maxLines = 8,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
@@ -87,7 +96,7 @@ fun KkShareCard(m: MessageEntity, onTap: () -> Unit, onLongPress: () -> Unit, op
             Text(
                 foot,
                 fontSize = 12.sp,
-                color = colors.onSurfaceVariant,
+                color = subText,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
             )
         }

@@ -32,6 +32,7 @@ import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.entity.MessageStatus
 import com.baiyu.phone.data.entity.MessageType
 import com.baiyu.phone.domain.reply.WaimaiCodec
+import com.baiyu.phone.domain.template.CardKind
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
 import kotlinx.coroutines.delay
@@ -98,6 +99,11 @@ internal fun WaimaiRow(
         }
     }
 
+    val style = LocalPageTemplate.current.card(CardKind.WAIMAI)
+    val normalFill = style.fill?.current() ?: colors.surface
+    val fill = if (pending) normalFill else style.doneFill?.current() ?: normalFill
+    val fg = style.text?.current() ?: colors.onSurface
+
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start
@@ -106,18 +112,22 @@ internal fun WaimaiRow(
             BubbleAvatar(m, speaker, myName)
             Spacer(Modifier.width(8.dp))
         }
-        val shape = RoundedCornerShape(14.dp)
+        val shape = style.corner(14)
         Column(
             Modifier
                 .width(240.dp)
                 .clip(shape)
-                .background(colors.surface)
-                .border(if (info.status == WaimaiCodec.PAID) 2.dp else 0.dp, if (info.status == WaimaiCodec.PAID) Green else Color.Transparent, shape)
+                .background(fill)
+                .then(
+                    if ((style.borderWidth ?: 0) > 0) style.borderModifier(shape)
+                    else if (info.status == WaimaiCodec.PAID) Modifier.border(2.dp, Green, shape)
+                    else Modifier
+                )
                 .combinedClickable(onClick = { if (selecting) onTap() }, onLongClick = onLongPress)
         ) {
             Text(
                 "美团外卖 | 外卖美食",
-                color = colors.onSurface,
+                color = fg,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
@@ -125,7 +135,7 @@ internal fun WaimaiRow(
             HorizontalDivider()
             Text(
                 "Hi，你和我的距离只差一顿外卖～",
-                color = colors.onSurface,
+                color = fg,
                 fontSize = 13.sp,
                 modifier = Modifier.padding(12.dp)
             )
