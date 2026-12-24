@@ -50,7 +50,7 @@ class LookStore private constructor(ctx: Context) {
     fun export(refs: FileRefs, ids: Set<String>): JSONObject {
         val picks = JSONObject()
         state.value.picks.forEach { (k, v) ->
-            if (k == "weibo:user" || k == DESKTOP_FRAME || k.split(":").getOrNull(1) in ids) picks.put(k, refs.ref(v))
+            if (k == "weibo:user" || k == DESKTOP_FRAME || k == NAI || k.split(":").getOrNull(1) in ids) picks.put(k, refs.ref(v))
         }
         val frames = JSONArray()
         state.value.frames.forEach { frames.put(refs.ref(it)) }
@@ -116,6 +116,7 @@ class LookStore private constructor(ctx: Context) {
         }
 
         const val DESKTOP_FRAME = "desktop:profile"
+        const val NAI = "nai"
 
         fun aiFrame(cid: String) = "ai:$cid"
         fun myFrame(cid: String) = "my:$cid"

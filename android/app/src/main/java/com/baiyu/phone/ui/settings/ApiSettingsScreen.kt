@@ -39,6 +39,7 @@ fun ApiSettingsScreen(onDone: () -> Unit) {
     var model by remember { mutableStateOf(saved.model) }
     var temperature by remember { mutableStateOf(saved.temperature.toString()) }
     var imageKey by remember { mutableStateOf(saved.imageKey) }
+    var nai by remember { mutableStateOf(false) }
     val gemini = url.trim().trimEnd('/') == ApiConfig.GEMINI_URL
 
     Column(
@@ -84,7 +85,10 @@ fun ApiSettingsScreen(onDone: () -> Unit) {
             }
             GroupedList {
                 FieldRow("生图密钥", imageKey) { imageKey = it }
+                RowDivider()
+                GroupedRow("NovelAI 生图", false) { nai = true }
             }
         }
     }
+    if (nai) NaiPage { nai = false }
 }
