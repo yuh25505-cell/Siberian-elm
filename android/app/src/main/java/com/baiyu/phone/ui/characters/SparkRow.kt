@@ -97,7 +97,7 @@ internal fun SparkRow(cid: String) {
     }
 
     if (showIntimacy) {
-        IntimacyPanel(if (spark.on) count ?: 0 else 0, stats.today, stats.total) { showIntimacy = false }
+        IntimacyPanel(cid, if (spark.on) count ?: 0 else 0, stats.today, stats.total) { showIntimacy = false }
     }
 
     if (askDays) {
