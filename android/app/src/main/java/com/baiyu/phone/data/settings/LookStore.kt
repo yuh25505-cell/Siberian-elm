@@ -16,10 +16,13 @@ import java.io.File
 data class Looks(
     val picks: Map<String, String> = emptyMap(),
     val frames: List<String> = emptyList(),
-    val personas: List<String> = emptyList(),
+    val personas: List<Persona> = emptyList(),
     val sparks: Map<String, String> = emptyMap(),
     val unlocks: Map<String, String> = emptyMap()
 )
+
+/** 人设库里的一条：人设文字加头像（图片路径，可以为空）。 */
+data class Persona(val text: String, val avatar: String = "")
 
 /** 头像与头像框。头像框的值是网址（内置）或图片路径（自己上传），空字符串表示“无”。 */
 class LookStore private constructor(ctx: Context) {
@@ -40,7 +43,14 @@ class LookStore private constructor(ctx: Context) {
         deleteIfUnused(path)
     }
 
-    fun setPersonas(list: List<String>) = save(state.value.copy(personas = list))
+    fun setPersonas(list: List<Persona>) {
+        val old = state.value.personas.map { it.avatar }
+        save(state.value.copy(personas = list))
+        old.forEach { deleteIfUnused(it) }
+    }
+
+    /** 选了图但没保存时，把图删掉（还有别处在用就保留）。 */
+    fun dropImage(path: String) = deleteIfUnused(path)
 
     fun setSpark(cid: String, v: String) = save(state.value.copy(sparks = state.value.sparks + (cid to v)))
 
@@ -54,12 +64,19 @@ class LookStore private constructor(ctx: Context) {
         }
         val frames = JSONArray()
         state.value.frames.forEach { frames.put(refs.ref(it)) }
+        val personas = JSONArray()
+        state.value.personas.forEach {
+            personas.put(
+                JSONObject().put("text", it.text)
+                    .put("avatar", if (it.avatar.isBlank()) "" else refs.ref(it.avatar))
+            )
+        }
         val sparks = JSONObject()
         state.value.sparks.forEach { (k, v) -> if (k in ids) sparks.put(k, v) }
         val unlocks = JSONObject()
         state.value.unlocks.forEach { (k, v) -> if (k in ids) unlocks.put(k, v) }
         return JSONObject().put("picks", picks).put("frames", frames)
-            .put("personas", JSONArray(state.value.personas)).put("sparks", sparks).put("unlocks", unlocks)
+            .put("personas", personas).put("sparks", sparks).put("unlocks", unlocks)
     }
 
     /** 导入备份覆盖：备份里没有就清空。 */
@@ -72,9 +89,13 @@ class LookStore private constructor(ctx: Context) {
         o?.optJSONArray("frames")?.let { a ->
             for (i in 0 until a.length()) file(a.optString(i)).takeIf { it.isNotBlank() }?.let { frames.add(it) }
         }
-        val personas = ArrayList<String>()
+        val personas = ArrayList<Persona>()
         o?.optJSONArray("personas")?.let { a ->
-            for (i in 0 until a.length()) personas.add(a.optString(i))
+            for (i in 0 until a.length()) {
+                val p = a.optJSONObject(i) ?: continue
+                val avatar = p.optString("avatar")
+                personas.add(Persona(p.optString("text"), if (avatar.isBlank()) "" else file(avatar)))
+            }
         }
         val sparks = HashMap<String, String>()
         o?.optJSONObject("sparks")?.let { s -> s.keys().forEach { sparks[it] = s.optString(it) } }
@@ -86,19 +107,21 @@ class LookStore private constructor(ctx: Context) {
     private fun deleteIfUnused(path: String) {
         if (path.isBlank() || path.startsWith("http")) return
         val s = state.value
-        if (path !in s.frames && path !in s.picks.values) File(path).delete()
+        if (path !in s.frames && path !in s.picks.values && s.personas.none { it.avatar == path }) File(path).delete()
     }
 
     private fun save(v: Looks) {
         state.value = v
         val picks = JSONObject()
         v.picks.forEach { (k, p) -> picks.put(k, p) }
+        val personas = JSONArray()
+        v.personas.forEach { personas.put(JSONObject().put("text", it.text).put("avatar", it.avatar)) }
         val sparks = JSONObject()
         v.sparks.forEach { (k, s) -> sparks.put(k, s) }
         val unlocks = JSONObject()
         v.unlocks.forEach { (k, s) -> unlocks.put(k, s) }
         val json = JSONObject().put("picks", picks).put("frames", JSONArray(v.frames))
-            .put("personas", JSONArray(v.personas)).put("sparks", sparks).put("unlocks", unlocks)
+            .put("personas", personas).put("sparks", sparks).put("unlocks", unlocks)
         prefs.edit().putString("data", json.toString()).apply()
     }
 

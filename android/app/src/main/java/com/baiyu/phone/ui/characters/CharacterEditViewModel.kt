@@ -11,11 +11,13 @@ import com.baiyu.phone.common.NEW_ID
 import com.baiyu.phone.common.newId
 import com.baiyu.phone.data.entity.CharacterEntity
 import com.baiyu.phone.data.entity.DEFAULT_SUMMARY_PROMPT
+import com.baiyu.phone.data.settings.LookStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 class CharacterEditViewModel(private val app: BaiyuApp, private val id: String) : ViewModel() {
 
@@ -30,6 +32,8 @@ class CharacterEditViewModel(private val app: BaiyuApp, private val id: String) 
     var replyMax by mutableStateOf("5")
     var linkedIds by mutableStateOf<Set<String>>(emptySet())
     var avatarPath by mutableStateOf("")
+    /** 从人设库套用的“我的头像”，点保存才生效。 */
+    var pendingMyAvatar by mutableStateOf("")
 
     var offlineEnabled by mutableStateOf(false)
     var offlinePrompt by mutableStateOf("")
@@ -161,6 +165,9 @@ class CharacterEditViewModel(private val app: BaiyuApp, private val id: String) 
                 userCallImage = userCallImage
             )
             app.characters.save(entity)
+            if (pendingMyAvatar.isNotBlank() && File(pendingMyAvatar).exists()) {
+                LookStore.get(app).pick(LookStore.myAvatar(entity.id), pendingMyAvatar)
+            }
             val oldAvatar = original?.avatarPath.orEmpty()
             if (oldAvatar.isNotBlank() && oldAvatar != avatarPath) app.avatars.delete(oldAvatar)
             val oldChar = original?.charCallImage.orEmpty()
