@@ -15,6 +15,7 @@ import com.baiyu.phone.domain.reply.BubblePreview
 import com.baiyu.phone.service.ReplyService
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
+import com.baiyu.phone.ui.components.GroupedActionRow
 import com.baiyu.phone.ui.components.GroupedList
 import com.baiyu.phone.ui.components.GroupedValueRow
 import com.baiyu.phone.ui.components.RowDivider
@@ -34,6 +35,7 @@ internal fun ChatHistorySection(cid: String, name: String) {
     val scope = rememberCoroutineScope()
     var incoming by remember { mutableStateOf<List<MessageEntity>?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
+    var confirmClear by remember { mutableStateOf(false) }
 
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) scope.launch {
@@ -55,6 +57,8 @@ internal fun ChatHistorySection(cid: String, name: String) {
         }
     }
 
+    ChatContextSection(cid)
+
     SparkRow(cid)
 
     GroupedList {
@@ -64,6 +68,32 @@ internal fun ChatHistorySection(cid: String, name: String) {
         }
         RowDivider()
         GroupedValueRow("导入聊天记录", "") { importer.launch("*/*") }
+    }
+
+    GroupedList {
+        GroupedActionRow("清空聊天记录", destructive = true) { confirmClear = true }
+    }
+
+    if (confirmClear) {
+        AppleDialog(
+            title = "清空记录",
+            message = "确定要清空此聊天的消息和心声吗？（聊天总结将被保留）",
+            onDismiss = { confirmClear = false },
+            actions = listOf(
+                AppleAction("取消") { confirmClear = false },
+                AppleAction("清空", AppleAction.Style.Destructive) {
+                    confirmClear = false
+                    scope.launch {
+                        notice = try {
+                            clear(app, cid)
+                            "聊天消息和心声已清空"
+                        } catch (e: Exception) {
+                            "清空失败：${e.message}"
+                        }
+                    }
+                }
+            )
+        )
     }
 
     incoming?.let { list ->
@@ -118,6 +148,14 @@ private suspend fun read(app: BaiyuApp, cid: String, uri: Uri): List<MessageEnti
             o.optString("status", MessageStatus.DONE), o.getLong("createdAt"),
             o.optString("type", MessageType.TEXT), o.optString("extra"), o.optString("sender")
         )
+    }
+}
+
+private suspend fun clear(app: BaiyuApp, cid: String) {
+    ReplyService.stop(app, cid)
+    app.db.withTransaction {
+        app.db.messageDao().clearChat(cid)
+        app.db.characterDao().touch(cid, "", System.currentTimeMillis())
     }
 }
 

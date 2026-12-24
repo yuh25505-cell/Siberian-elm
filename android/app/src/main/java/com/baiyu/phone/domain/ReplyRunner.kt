@@ -58,10 +58,11 @@ class ReplyRunner(
             PromptBuilder.system(
                 character,
                 books,
+                now = ChatContext.now(cid),
                 stickers = stickers.map { it.name }.distinct(),
                 summaries = summaries
             ) + TransferPrompt.BLOCK + ChatExtras.prompt(cid, character.name) + nai.prompt(group = false)
-        }
+        } + ChatContext.linked(db, cid)
 
         val id = newId()
         val t0 = System.currentTimeMillis()
@@ -119,10 +120,11 @@ class ReplyRunner(
         val bookIds = group.linkedWorldBookIds.split(',').filter { it.isNotBlank() }
         val books = if (bookIds.isEmpty()) emptyList() else db.worldBookDao().getByIds(bookIds)
         val summaries = db.messageDao().summaryList(cid).map { it.content }
-        val system = GroupPromptBuilder.system(group, members, stickers.map { it.name }.distinct()) +
+        val system = GroupPromptBuilder.system(group, members, stickers.map { it.name }.distinct(), ChatContext.now(cid)) +
             GroupMemoryPrompt.block(books, summaries) +
             RedPacketPrompt.BLOCK + RedPacketCodec.statusBlock(rows) + PollPrompt.BLOCK +
-            WaimaiCodec.GROUP_PROMPT + GroupAdminPrompt.block(group, members) + nai.prompt(group = true)
+            WaimaiCodec.GROUP_PROMPT + GroupAdminPrompt.block(group, members) + nai.prompt(group = true) +
+            ChatContext.linked(db, cid)
 
         val id = newId()
         val t0 = System.currentTimeMillis()
