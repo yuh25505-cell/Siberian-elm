@@ -1,5 +1,10 @@
 package com.baiyu.phone.ui.desktop
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -38,6 +44,37 @@ fun PresetScreen() {
     var updating by remember { mutableStateOf<HomePreset?>(null) }
     var deleting by remember { mutableStateOf<HomePreset?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
+    var exporting by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) scope.launch {
+            message = try {
+                withContext(Dispatchers.IO) {
+                    val text = app.desktop.presets.exportOne(exporting) ?: error("预设不存在")
+                    val out = context.contentResolver.openOutputStream(uri, "wt") ?: error("无法写入文件")
+                    out.use { it.write(text.toByteArray()) }
+                }
+                "导出成功"
+            } catch (e: Exception) {
+                "导出失败：${e.message}"
+            }
+        }
+    }
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) scope.launch {
+            message = try {
+                withContext(Dispatchers.IO) {
+                    val input = context.contentResolver.openInputStream(uri) ?: error("无法读取文件")
+                    app.desktop.presets.importOne(input.use { it.readBytes().decodeToString() })
+                }
+                "导入成功"
+            } catch (e: Exception) {
+                "导入失败：${e.message}"
+            }
+        }
+    }
 
     Column(
         Modifier
@@ -49,6 +86,8 @@ fun PresetScreen() {
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding()) {
             GroupedList {
                 GroupedActionRow("保存当前布局为新预设") { naming = true }
+                RowDivider()
+                GroupedActionRow("从文件导入") { importer.launch("*/*") }
             }
             if (list.isNotEmpty()) {
                 GroupedList {
@@ -91,6 +130,11 @@ fun PresetScreen() {
                 AppleAction("重命名") {
                     renaming = p
                     picked = null
+                },
+                AppleAction("导出成文件") {
+                    exporting = p.id
+                    picked = null
+                    exporter.launch("主屏幕预设-${p.name}.json")
                 },
                 AppleAction("删除", AppleAction.Style.Destructive) {
                     deleting = p

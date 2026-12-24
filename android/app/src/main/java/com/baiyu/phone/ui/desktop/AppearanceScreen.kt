@@ -111,7 +111,7 @@ fun AppearanceScreen(onOpenMore: () -> Unit, onOpenIcons: () -> Unit, onOpenPres
                 GroupedActionRow("清空所有单聊背景", destructive = true) { confirmClear = true }
             }
             GroupedList {
-                GroupedRow("自定义图标", onClick = onOpenIcons)
+                GroupedRow("图标与名称", onClick = onOpenIcons)
                 RowDivider()
                 GroupedRow("主屏幕预设", onClick = onOpenPresets)
             }
