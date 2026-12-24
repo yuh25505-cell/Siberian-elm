@@ -48,15 +48,15 @@ enum class TopPart { BACK, AVATAR, TITLE, MENU }
 /** 输入栏里能放的部件。 */
 enum class InputPart { PLUS, FIELD, QUICK, EMOJI, WAIT, SEND }
 
-enum class DecorKind { TEXT, SHAPE }
+enum class DecorKind { TEXT, SHAPE, IMAGE }
 
 enum class DecorShape { CIRCLE, RECT }
 
 enum class DecorAnim { NONE, FADE, BOUNCE, BREATHE, SPIN, FLOAT }
 
 /**
- * 一个装饰。x、y 是左上角在消息区域里的位置（百分比），w、h 是图形的宽高，
- * scale 和 alpha 也是百分比，above 为 true 表示盖在消息上面。
+ * 一个装饰。x、y 是左上角在消息区域里的位置（百分比），w、h 是图形和图片的宽高，
+ * scale 和 alpha 也是百分比，above 为 true 表示盖在消息上面。图片装饰的 text 是图片素材的名字。
  */
 data class TplDecor(
     val kind: DecorKind = DecorKind.TEXT,
@@ -245,12 +245,17 @@ private fun readCard(n: Node, into: MutableMap<CardKind?, CardStyle>) {
     )
 }
 
-/** 一个 <装饰>：类型“文字”（表情符号也算文字）或“图形”，没写的项用默认值。 */
+/** 一个 <装饰>：类型“文字”（表情符号也算文字）、“图形”或“图片”，没写的项用默认值。 */
 private fun readDecor(n: Node): TplDecor {
-    val kind = pick(n, "类型", mapOf("文字" to DecorKind.TEXT, "图形" to DecorKind.SHAPE), DecorKind.TEXT)
+    val kind = pick(
+        n, "类型",
+        mapOf("文字" to DecorKind.TEXT, "图形" to DecorKind.SHAPE, "图片" to DecorKind.IMAGE),
+        DecorKind.TEXT
+    )
     val text = n.attrs["内容"].orEmpty()
     if (text.length > 40) throw TemplateError(n.line, "“内容”最多 40 个字")
     if (kind == DecorKind.TEXT && text.isBlank()) throw TemplateError(n.line, "文字装饰要写“内容”")
+    if (kind == DecorKind.IMAGE && text.isBlank()) throw TemplateError(n.line, "图片装饰要在“内容”里写图片名字")
     return TplDecor(
         kind = kind,
         text = text,

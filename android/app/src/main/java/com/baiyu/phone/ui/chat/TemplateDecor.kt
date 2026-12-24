@@ -21,18 +21,25 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
+import com.baiyu.phone.data.settings.LookStore
 import com.baiyu.phone.domain.template.DecorAnim
 import com.baiyu.phone.domain.template.DecorKind
 import com.baiyu.phone.domain.template.DecorShape
 import com.baiyu.phone.domain.template.TplDecor
+import java.io.File
 
 /** 模板里写的装饰，画在消息区域上。不挡住手指，点下去还是点到消息。 */
 @Composable
@@ -105,14 +112,30 @@ private fun DecorItem(d: TplDecor, left: Dp, top: Dp) {
                 alpha = d.alpha / 100f * fade.value
             }
     ) {
-        if (d.kind == DecorKind.TEXT) {
-            Text(text = d.text, color = color, fontSize = d.fontSize.sp)
-        } else {
-            Box(
+        when (d.kind) {
+            DecorKind.TEXT -> Text(text = d.text, color = color, fontSize = d.fontSize.sp)
+            DecorKind.IMAGE -> DecorImage(d)
+            DecorKind.SHAPE -> Box(
                 Modifier
                     .size(d.w.dp, d.h.dp)
                     .background(color, if (d.shape == DecorShape.CIRCLE) CircleShape else RoundedCornerShape(8.dp))
             )
         }
     }
+}
+
+/** 图片装饰：按名字去图片素材里找，找不到就什么都不画。 */
+@Composable
+private fun DecorImage(d: TplDecor) {
+    val context = LocalContext.current.applicationContext
+    val store = remember { LookStore.get(context) }
+    val looks by store.value.collectAsStateWithLifecycle()
+    val path = looks.picks[LookStore.TEMPLATE_IMAGE + d.text].orEmpty()
+    if (path.isBlank()) return
+    AsyncImage(
+        model = File(path),
+        contentDescription = null,
+        contentScale = ContentScale.Fit,
+        modifier = Modifier.size(d.w.dp, d.h.dp)
+    )
 }
