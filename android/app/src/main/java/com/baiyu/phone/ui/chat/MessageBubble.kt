@@ -115,11 +115,17 @@ fun MessageBubble(
                 MessageType.OFFLINE -> OfflineCard(m.content, tap, onLongPress)
                 MessageType.KK_ITEM -> Row(
                     Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
+                    horizontalArrangement = if (m.role == "user") Arrangement.End else Arrangement.Start
                 ) {
+                    if (m.role != "user") {
+                        BubbleAvatar(m, speaker, myName)
+                        Spacer(Modifier.width(8.dp))
+                    }
                     KkShareCard(m, tap, onLongPress, openable = !selecting)
-                    Spacer(Modifier.width(8.dp))
-                    BubbleAvatar(m, speaker, myName)
+                    if (m.role == "user") {
+                        Spacer(Modifier.width(8.dp))
+                        BubbleAvatar(m, speaker, myName)
+                    }
                 }
                 MessageType.TRANSFER -> Row(
                     Modifier.fillMaxWidth(),

@@ -11,6 +11,7 @@ import com.baiyu.phone.data.entity.CharacterEntity
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.entity.MessageType
 import com.baiyu.phone.data.entity.StickerEntity
+import com.baiyu.phone.domain.BorrowCard
 import com.baiyu.phone.domain.RedPacketFlow
 import com.baiyu.phone.domain.group.GroupAdminFlow
 import com.baiyu.phone.domain.group.GroupMeta
@@ -263,7 +264,10 @@ class ChatViewModel(private val app: BaiyuApp, private val cid: String) : ViewMo
     }
 
     fun edit(id: String, text: String) {
-        viewModelScope.launch { repo.edit(cid, id, text) }
+        viewModelScope.launch {
+            repo.edit(cid, id, text)
+            BorrowCard.afterEdit(app.db, cid, id, text)
+        }
     }
 
     fun delete(ids: Set<String>) {
