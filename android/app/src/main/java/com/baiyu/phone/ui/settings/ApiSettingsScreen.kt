@@ -83,6 +83,8 @@ fun ApiSettingsScreen(onDone: () -> Unit) {
                 RowDivider()
                 FieldRow("模型", model) { model = it }
                 RowDivider()
+                ModelPickerRow(url, keys) { model = it }
+                RowDivider()
                 FieldRow("温度", temperature, KeyboardType.Decimal) { temperature = it }
             }
             GroupedList {
