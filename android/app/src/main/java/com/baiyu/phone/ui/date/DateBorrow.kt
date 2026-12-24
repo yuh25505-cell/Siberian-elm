@@ -21,7 +21,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** 找别人借钱：选人 → 填金额 → 对方决定借不借。借款和回复都会记进和对方的聊天。 */
+/** 找别人借钱：选人 → 填金额 → 对方决定借不借。借条卡片和回复都会记进和对方的聊天。 */
 @Composable
 fun DateBorrow(scene: DateScene, partner: CharacterEntity, friends: List<CharacterEntity>, onDone: (String?) -> Unit) {
     val app = LocalContext.current.applicationContext as BaiyuApp
@@ -40,7 +40,8 @@ fun DateBorrow(scene: DateScene, partner: CharacterEntity, friends: List<Charact
                 val balance = store.monitors.value[key]?.optJSONObject("bank")?.optDouble("balance", 0.0) ?: 0.0
                 val myName = who.myName.ifBlank { "我" }
                 val money = if (amount % 1.0 == 0.0) amount.toLong().toString() else "%.2f".format(amount)
-                val request = "向 ${who.name} 借钱 ${money}元，用于和“${partner.name}”在“${scene.name}”的约会。"
+                val reason = "用于和“${partner.name}”在“${scene.name}”的约会。"
+                val request = "向 ${who.name} 借钱 ${money}元，$reason"
                 val recent = app.db.messageDao().recentDone(who.id, who.maxMemory.coerceAtLeast(1)).reversed()
                     .filter { it.type != MessageType.INNER_VOICE && it.type != MessageType.SUMMARY }
                     .joinToString("\n") { "${if (it.role == "user") myName else who.name}: ${it.content}" }
@@ -54,7 +55,16 @@ fun DateBorrow(scene: DateScene, partner: CharacterEntity, friends: List<Charact
                 val agreed = answer.optString("decision") == "accept"
 
                 val now = System.currentTimeMillis()
-                app.db.messageDao().save(MessageEntity(newId(), who.id, "user", request, MessageStatus.DONE, now))
+                val card = JSONObject()
+                    .put("head", "向 ${who.name} 借钱")
+                    .put("content", "借款金额\n¥${"%.2f".format(amount)}\n\n借款用途：\n$reason")
+                    .put("foot", "借条")
+                app.db.messageDao().save(
+                    MessageEntity(
+                        newId(), who.id, "user", request, MessageStatus.DONE, now,
+                        MessageType.KK_ITEM, card.toString()
+                    )
+                )
                 if (reply.isNotBlank()) {
                     app.db.messageDao().save(MessageEntity(newId(), who.id, "assistant", reply, MessageStatus.DONE, now + 1))
                 }
