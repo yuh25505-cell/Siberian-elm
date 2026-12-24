@@ -202,7 +202,8 @@ fun AppNav(openChat: String?, onOpenChatHandled: () -> Unit) {
                 onClose = { nav.popBackStack() },
                 onDeleted = { nav.popBackStack(Route.CHATS, false) },
                 onOpenStickers = { nav.navigate(Route.stickers(StickerKind.EXCLUSIVE, it)) },
-                onOpenMembers = { nav.navigate(Route.groupMembers(it)) }
+                onOpenMembers = { nav.navigate(Route.groupMembers(it)) },
+                onOpenSummaries = { nav.navigate(Route.summaries(it)) }
             )
         }
         composable(Route.GROUP_MEMBERS) { entry ->

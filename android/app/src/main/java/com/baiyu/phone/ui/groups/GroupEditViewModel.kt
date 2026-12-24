@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.data.entity.CharacterEntity
+import com.baiyu.phone.data.entity.DEFAULT_SUMMARY_PROMPT
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
@@ -16,7 +17,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 群设定：改群名、群头像、我在群里的名字和设定、记忆条数、回复条数区间；也可以删群。
+ * 群设定：改群名、群头像、我在群里的名字和设定、记忆条数、回复条数区间、世界书、记忆总结；也可以删群。
  * 成员的增减和群管理都在“群成员”页里直接生效，这里保存时只改上面这几项。
  */
 class GroupEditViewModel(private val app: BaiyuApp, private val id: String) : ViewModel() {
@@ -28,12 +29,20 @@ class GroupEditViewModel(private val app: BaiyuApp, private val id: String) : Vi
     var maxMemory by mutableStateOf("10")
     var replyMin by mutableStateOf("2")
     var replyMax by mutableStateOf("5")
+    var linkedIds by mutableStateOf<Set<String>>(emptySet())
+    var summaryEnabled by mutableStateOf(false)
+    var summaryAuto by mutableStateOf(true)
+    var summaryCount by mutableStateOf("20")
+    var summaryPrompt by mutableStateOf(DEFAULT_SUMMARY_PROMPT)
 
     var loaded by mutableStateOf(false)
         private set
 
     private var original: CharacterEntity? = null
     private var finished = false
+
+    val books = app.worldBooks.books()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** 群里现在有几个成员（不含我自己）。 */
     val memberCount = app.characters.observe(id)
@@ -51,6 +60,11 @@ class GroupEditViewModel(private val app: BaiyuApp, private val id: String) : Vi
                 maxMemory = c.maxMemory.toString()
                 replyMin = c.replyMin.toString()
                 replyMax = c.replyMax.toString()
+                linkedIds = c.linkedWorldBookIds.split(',').filter { it.isNotBlank() }.toSet()
+                summaryEnabled = c.summaryEnabled
+                summaryAuto = c.summaryAuto
+                summaryCount = c.summaryCount.toString()
+                summaryPrompt = c.summaryPrompt
             }
             loaded = true
         }
@@ -78,7 +92,12 @@ class GroupEditViewModel(private val app: BaiyuApp, private val id: String) : Vi
                 myPersona = myPersona.trim(),
                 maxMemory = maxMemory.trim().toIntOrNull()?.coerceIn(1, 500) ?: 10,
                 replyMin = minOf(low, high),
-                replyMax = maxOf(low, high)
+                replyMax = maxOf(low, high),
+                linkedWorldBookIds = linkedIds.joinToString(","),
+                summaryEnabled = summaryEnabled,
+                summaryAuto = summaryAuto,
+                summaryCount = summaryCount.trim().toIntOrNull()?.coerceIn(1, 500) ?: 20,
+                summaryPrompt = summaryPrompt.trim().ifBlank { DEFAULT_SUMMARY_PROMPT }
             )
             app.characters.save(entity)
             val oldAvatar = base.avatarPath

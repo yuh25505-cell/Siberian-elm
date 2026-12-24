@@ -52,9 +52,20 @@ class SummaryRunner(private val db: AppDatabase, private val client: ChatClient)
         if (last != null) rows = rows.takeLast(last)
         if (rows.isEmpty()) return false
 
+        // 群聊里按发言人写各自的名字
+        val names = HashMap<String, String>()
+        if (c.isGroup) {
+            c.members.split(',').filter { it.isNotBlank() }.forEach { mid ->
+                characters.get(mid)?.let { names[mid] = it.name }
+            }
+        }
         val fmt = SimpleDateFormat("yyyy/M/d HH:mm:ss", Locale.CHINA)
         val body = rows.joinToString("\n") { m ->
-            val who = if (m.role == "user") "我" else c.name
+            val who = when {
+                m.role == "user" -> if (c.isGroup) c.myName.ifBlank { "我" } else "我"
+                c.isGroup -> names[m.sender] ?: "成员"
+                else -> c.name
+            }
             "[${fmt.format(Date(m.createdAt))}] $who: ${BubblePreview.of(m.type, m.content)}"
         }
         val prompt = c.summaryPrompt.ifBlank { DEFAULT_SUMMARY_PROMPT } +

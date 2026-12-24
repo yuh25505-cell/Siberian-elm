@@ -116,7 +116,11 @@ class ReplyRunner(
         val stickers = db.stickerDao().usableByAi(cid)
         val rows = db.messageDao().recentDone(cid, group.maxMemory.coerceAtLeast(1)).reversed()
         val history = HistoryFormatter.format(rows, members.associate { it.id to it.name })
+        val bookIds = group.linkedWorldBookIds.split(',').filter { it.isNotBlank() }
+        val books = if (bookIds.isEmpty()) emptyList() else db.worldBookDao().getByIds(bookIds)
+        val summaries = db.messageDao().summaryList(cid).map { it.content }
         val system = GroupPromptBuilder.system(group, members, stickers.map { it.name }.distinct()) +
+            GroupMemoryPrompt.block(books, summaries) +
             RedPacketPrompt.BLOCK + RedPacketCodec.statusBlock(rows) + PollPrompt.BLOCK +
             WaimaiCodec.GROUP_PROMPT + GroupAdminPrompt.block(group, members) + nai.prompt(group = true)
 
