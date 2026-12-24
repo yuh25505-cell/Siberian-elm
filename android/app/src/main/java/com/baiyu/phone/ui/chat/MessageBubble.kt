@@ -210,7 +210,9 @@ private fun SideBubble(
     val theme = chatTheme(look.theme)
     val size = look.fontSize
     val template = LocalPageTemplate.current
-    val styled = if (isUser) template.mine.bubble else template.other.bubble
+    val side = if (isUser) template.mine else template.other
+    val styled = side.bubble
+    val avatarFirst = if (isUser) !side.avatarOuter else side.avatarOuter
     val templateFill = styled.fill?.current()
     val templateText = styled.text?.current()
     val borderColor = styled.borderColor?.current()
@@ -230,16 +232,23 @@ private fun SideBubble(
     val quote = remember(m.extra, m.type) {
         if (m.type == MessageType.TEXT) QuoteCodec.decode(m.extra) else null
     }
+    val avatar: @Composable () -> Unit = {
+        if (isUser) {
+            BubbleAvatar(m, speaker, myName)
+        } else {
+            BubbleAvatar(
+                m, speaker, myName,
+                Modifier.clickable(enabled = !selecting && showSpeaker) { onAvatarTap() }
+            )
+        }
+    }
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
         verticalAlignment = Alignment.Top
     ) {
-        if (!isUser) {
-            BubbleAvatar(
-                m, speaker, myName,
-                Modifier.clickable(enabled = !selecting && showSpeaker) { onAvatarTap() }
-            )
+        if (side.showAvatar && avatarFirst) {
+            avatar()
             Spacer(Modifier.width(8.dp))
         }
         Column(horizontalAlignment = if (isUser) Alignment.End else Alignment.Start) {
@@ -328,9 +337,9 @@ private fun SideBubble(
                 }
             }
         }
-        if (isUser) {
+        if (side.showAvatar && !avatarFirst) {
             Spacer(Modifier.width(8.dp))
-            BubbleAvatar(m, speaker, myName)
+            avatar()
         }
     }
     if (reading && link != null) ShareLinkReader(link) { reading = false }
