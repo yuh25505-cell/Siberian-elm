@@ -8,11 +8,12 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-/** picks：谁用了哪个头像框、我在每个聊天里的头像；frames：自己上传的头像框；personas：我的人设库。 */
+/** picks：谁用了哪个头像框、我在每个聊天里的头像；frames：自己上传的头像框；personas：我的人设库；sparks：每个聊天的火花设置。 */
 data class Looks(
     val picks: Map<String, String> = emptyMap(),
     val frames: List<String> = emptyList(),
-    val personas: List<String> = emptyList()
+    val personas: List<String> = emptyList(),
+    val sparks: Map<String, String> = emptyMap()
 )
 
 /** 头像与头像框。头像框的值是网址（内置）或图片路径（自己上传），空字符串表示“无”。 */
@@ -36,6 +37,8 @@ class LookStore private constructor(ctx: Context) {
 
     fun setPersonas(list: List<String>) = save(state.value.copy(personas = list))
 
+    fun setSpark(cid: String, v: String) = save(state.value.copy(sparks = state.value.sparks + (cid to v)))
+
     /** 备份导出：图片换成备份里的编号，已经删掉的角色不带。 */
     fun export(refs: FileRefs, ids: Set<String>): JSONObject {
         val picks = JSONObject()
@@ -44,8 +47,10 @@ class LookStore private constructor(ctx: Context) {
         }
         val frames = JSONArray()
         state.value.frames.forEach { frames.put(refs.ref(it)) }
+        val sparks = JSONObject()
+        state.value.sparks.forEach { (k, v) -> if (k in ids) sparks.put(k, v) }
         return JSONObject().put("picks", picks).put("frames", frames)
-            .put("personas", JSONArray(state.value.personas))
+            .put("personas", JSONArray(state.value.personas)).put("sparks", sparks)
     }
 
     /** 导入备份覆盖：备份里没有就清空。 */
@@ -62,7 +67,9 @@ class LookStore private constructor(ctx: Context) {
         o?.optJSONArray("personas")?.let { a ->
             for (i in 0 until a.length()) personas.add(a.optString(i))
         }
-        return Looks(picks, frames, personas)
+        val sparks = HashMap<String, String>()
+        o?.optJSONObject("sparks")?.let { s -> s.keys().forEach { sparks[it] = s.optString(it) } }
+        return Looks(picks, frames, personas, sparks)
     }
 
     private fun deleteIfUnused(path: String) {
@@ -75,8 +82,10 @@ class LookStore private constructor(ctx: Context) {
         state.value = v
         val picks = JSONObject()
         v.picks.forEach { (k, p) -> picks.put(k, p) }
+        val sparks = JSONObject()
+        v.sparks.forEach { (k, s) -> sparks.put(k, s) }
         val json = JSONObject().put("picks", picks).put("frames", JSONArray(v.frames))
-            .put("personas", JSONArray(v.personas))
+            .put("personas", JSONArray(v.personas)).put("sparks", sparks)
         prefs.edit().putString("data", json.toString()).apply()
     }
 

@@ -2,47 +2,129 @@ package com.baiyu.phone.ui.characters
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.baiyu.phone.BaiyuApp
+import com.baiyu.phone.data.settings.LookStore
+import com.baiyu.phone.ui.components.AppleChoiceDialog
+import com.baiyu.phone.ui.components.AppleInputDialog
 import com.baiyu.phone.ui.components.GroupedList
+import com.baiyu.phone.ui.components.GroupedSwitchRow
 import com.baiyu.phone.ui.components.GroupedValueRow
+import com.baiyu.phone.ui.components.RowDivider
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** 续火花：按聊天记录算我连续发过消息的天数，整整一天没聊就熄灭。只在单聊显示。 */
+private val RULES = listOf("1" to "1天不聊熄灭", "3" to "3天不聊熄灭", "7" to "7天不聊熄灭", "-1" to "永不熄灭")
+
+/** 一个聊天的火花设置，存成“开关,初始天数,熄灭天数,起算日期”。 */
+private data class Spark(
+    val on: Boolean = false,
+    val initial: Int = 0,
+    val limit: Int = 1,
+    val since: LocalDate = LocalDate.now()
+) {
+    fun encode() = "$on,$initial,$limit,$since"
+
+    companion object {
+        fun decode(raw: String?): Spark = runCatching {
+            val p = raw!!.split(",")
+            Spark(p[0].toBoolean(), p[1].toInt(), p[2].toInt(), LocalDate.parse(p[3]))
+        }.getOrDefault(Spark())
+    }
+}
+
+/** 续火花：天数按起算日之后我发消息的日子算。只在单聊显示。 */
 @Composable
 internal fun SparkRow(cid: String) {
-    val app = LocalContext.current.applicationContext as BaiyuApp
-    val days by produceState<Int?>(null, cid) {
+    val context = LocalContext.current
+    val app = context.applicationContext as BaiyuApp
+    val store = remember { LookStore.get(context) }
+    val looks by store.value.collectAsStateWithLifecycle()
+    val spark = Spark.decode(looks.sparks[cid])
+    var askDays by remember { mutableStateOf(false) }
+    var askRule by remember { mutableStateOf(false) }
+    val talked by produceState<Set<LocalDate>?>(null, cid) {
         value = withContext(Dispatchers.IO) {
             val chat = app.characters.get(cid)
             if (chat == null || chat.isGroup) return@withContext null
             val zone = ZoneId.systemDefault()
-            val talked = app.db.messageDao().recentAll(cid, Int.MAX_VALUE)
+            app.db.messageDao().recentAll(cid, Int.MAX_VALUE)
                 .filter { it.role == "user" }
                 .map { Instant.ofEpochMilli(it.createdAt).atZone(zone).toLocalDate() }
                 .toSet()
-            streak(talked, LocalDate.now(zone))
         }
     }
-    days?.let { n ->
-        GroupedList {
-            GroupedValueRow("续火花", if (n > 0) "🔥 $n 天" else "未点亮") {}
+    val days = talked ?: return
+
+    fun save(s: Spark) = store.setSpark(cid, s.encode())
+
+    GroupedList {
+        GroupedSwitchRow("续火花系统", spark.on) {
+            // 第一次打开时从今天起算
+            save(if (looks.sparks[cid] == null) Spark(on = it) else spark.copy(on = it))
         }
+        if (spark.on) {
+            val count = streak(days, spark, LocalDate.now())
+            RowDivider()
+            GroupedValueRow("火花", if (count == null) "已熄灭" else "🔥 $count 天") {}
+            RowDivider()
+            GroupedValueRow("初始天数", "${spark.initial}") { askDays = true }
+            RowDivider()
+            GroupedValueRow("熄灭规则", RULES.firstOrNull { it.first == "${spark.limit}" }?.second.orEmpty()) {
+                askRule = true
+            }
+        }
+    }
+
+    if (askDays) {
+        AppleInputDialog(
+            title = "初始天数",
+            initial = "${spark.initial}",
+            confirmText = "保存",
+            onConfirm = { v ->
+                v.trim().toIntOrNull()?.takeIf { it >= 0 }?.let {
+                    save(spark.copy(initial = it, since = LocalDate.now()))
+                }
+                askDays = false
+            },
+            onDismiss = { askDays = false }
+        )
+    }
+
+    if (askRule) {
+        AppleChoiceDialog(
+            title = "熄灭规则",
+            options = RULES,
+            selected = setOf("${spark.limit}"),
+            multi = false,
+            emptyText = "",
+            onConfirm = { picked ->
+                picked.firstOrNull()?.toIntOrNull()?.let { save(spark.copy(limit = it)) }
+                askRule = false
+            },
+            onDismiss = { askRule = false }
+        )
     }
 }
 
-/** 今天还没聊时从昨天往前数，火花还没灭。 */
-private fun streak(talked: Set<LocalDate>, today: LocalDate): Int {
-    var day = if (today in talked) today else today.minusDays(1)
-    var count = 0
-    while (day in talked) {
+/** 返回 null 表示已熄灭。中间整天没聊的天数达到熄灭天数，就从头数。 */
+private fun streak(talked: Set<LocalDate>, spark: Spark, today: LocalDate): Int? {
+    var count = spark.initial
+    var last = spark.since.minusDays(1)
+    fun broken(day: LocalDate) = spark.limit > 0 && ChronoUnit.DAYS.between(last, day) - 1 >= spark.limit
+    talked.filter { it >= spark.since && it <= today }.sorted().forEach {
+        if (broken(it)) count = 0
         count++
-        day = day.minusDays(1)
+        last = it
     }
-    return count
+    return if (count > 0 && broken(today)) null else count
 }
