@@ -77,6 +77,8 @@ fun PartialBackupSection() {
         GroupedRow("按项目导入") { importLauncher.launch(arrayOf("*/*")) }
     }
 
+    RoleBackupSection()
+
     val importing = source != null && available.isNotEmpty()
     if (exporting || importing) {
         val close = { exporting = false; source = null }
