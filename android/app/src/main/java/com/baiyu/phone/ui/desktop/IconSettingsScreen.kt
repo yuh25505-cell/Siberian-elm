@@ -131,16 +131,16 @@ fun IconSettingsScreen() {
                 nameFor = def
                 target = null
             })
-            if (ds.texts["name-${def.id}"] != null) {
+            if (!ds.texts["name-${def.id}"].isNullOrBlank()) {
                 add(AppleAction("恢复默认名字") {
-                    app.desktop.clearText("name-${def.id}")
+                    app.desktop.setText("name-${def.id}", "")
                     target = null
                 })
             }
             add(AppleAction("取消") { target = null })
         }
         AppleDialog(
-            title = ds.texts["name-${def.id}"] ?: def.label,
+            title = ds.texts["name-${def.id}"]?.takeIf { it.isNotBlank() } ?: def.label,
             actions = actions,
             onDismiss = { target = null }
         )
@@ -149,7 +149,7 @@ fun IconSettingsScreen() {
     nameFor?.let { def ->
         AppleInputDialog(
             title = "应用名称",
-            initial = ds.texts["name-${def.id}"] ?: def.label,
+            initial = ds.texts["name-${def.id}"]?.takeIf { it.isNotBlank() } ?: def.label,
             confirmText = "保存",
             onConfirm = {
                 app.desktop.setText("name-${def.id}", it.trim())

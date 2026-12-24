@@ -1,12 +1,14 @@
 package com.baiyu.phone.data.settings
 
 import android.content.Context
+import android.util.Base64
 import com.baiyu.phone.common.newId
 import com.baiyu.phone.data.files.AvatarStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 
 /** 一个主屏幕预设：名字 + 当时桌面的样子（文字、图片、位置、壁纸、颜色、图标图）。 */
 data class HomePreset(val id: String, val name: String, val look: DesktopState)
@@ -40,6 +42,31 @@ class PresetStore(
     fun delete(id: String) {
         get(id)?.let { deleteFiles(it.look) }
         save(state.value.filter { it.id != id })
+    }
+
+    /** 单个预设导出成一段文字，图片直接装在里面。 */
+    fun exportOne(id: String): String? {
+        val p = get(id) ?: return null
+        val look = encode(p.look) { path ->
+            val f = File(path)
+            if (path.isNotBlank() && f.isFile) DATA + Base64.encodeToString(f.readBytes(), Base64.NO_WRAP) else ""
+        }
+        return JSONObject().put("type", FILE_TYPE).put("name", p.name).put("look", look).toString()
+    }
+
+    /** 从导出的文件里加回一个预设；不是这种文件时抛出错误。 */
+    fun importOne(text: String) {
+        val o = JSONObject(text.removePrefix("\uFEFF"))
+        require(o.optString("type") == FILE_TYPE) { "这不是主屏幕预设文件" }
+        val look = decode(o.getJSONObject("look")) { v ->
+            if (v.startsWith(DATA)) avatars.saveBytes(Base64.decode(v.removePrefix(DATA), Base64.NO_WRAP)) else ""
+        }
+        add(o.optString("name").ifBlank { "导入的预设" }, look)
+    }
+
+    private companion object {
+        const val FILE_TYPE = "baiyu-home-preset"
+        const val DATA = "data:"
     }
 
     /** 备份导出：图片换成备份里的编号。 */

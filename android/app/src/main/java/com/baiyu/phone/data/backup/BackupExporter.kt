@@ -82,6 +82,8 @@ class BackupExporter(
     private fun strip(settings: JSONObject) {
         settings.optJSONObject("api")?.put("apiKeys", "")?.put("imageKey", "")
         settings.optJSONObject("cloud")?.put("token", "")
+        // 云备份不带接口预设（里面有密钥）
+        settings.optJSONObject("looks")?.optJSONObject("picks")?.remove(LookStore.API_PRESETS)
         settings.optJSONObject("looks")?.optJSONObject("picks")?.let { picks ->
             val raw = picks.optString(LookStore.NAI)
             if (raw.isNotEmpty()) picks.put(LookStore.NAI, JSONObject(raw).put("key", "").toString())

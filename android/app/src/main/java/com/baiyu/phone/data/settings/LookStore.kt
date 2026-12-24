@@ -60,7 +60,7 @@ class LookStore private constructor(ctx: Context) {
     fun export(refs: FileRefs, ids: Set<String>): JSONObject {
         val picks = JSONObject()
         state.value.picks.forEach { (k, v) ->
-            if (k == "weibo:user" || k == DESKTOP_FRAME || k == NAI || k == IMAGE_QUALITY || k.split(":").getOrNull(1) in ids) picks.put(k, refs.ref(v))
+            if (k == "weibo:user" || k == DESKTOP_FRAME || k == NAI || k == IMAGE_QUALITY || k == OFFLINE_PRESETS || k == API_PRESETS || k.split(":").getOrNull(1) in ids) picks.put(k, if (v.startsWith("/")) refs.ref(v) else v)
         }
         val frames = JSONArray()
         state.value.frames.forEach { frames.put(refs.ref(it)) }
@@ -141,6 +141,8 @@ class LookStore private constructor(ctx: Context) {
         const val DESKTOP_FRAME = "desktop:profile"
         const val NAI = "nai"
         const val IMAGE_QUALITY = "imageQuality"
+        const val OFFLINE_PRESETS = "offlinePresets"
+        const val API_PRESETS = "apiPresets"
 
         /** 上传图片时的压缩清晰度，100 是不压缩。默认和网页版一样是 70。 */
         fun uploadQuality(ctx: Context): Int = get(ctx).value.value.picks[IMAGE_QUALITY]?.toIntOrNull() ?: 70
