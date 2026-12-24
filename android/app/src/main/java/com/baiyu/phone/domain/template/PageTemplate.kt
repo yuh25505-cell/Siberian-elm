@@ -15,6 +15,19 @@ data class BubbleStyle(
 
 data class AvatarStyle(val size: Int? = null, val radius: Int? = null)
 
+/** 能单独换样子的卡片种类。 */
+enum class CardKind { TRANSFER, RED_PACKET, POLL, INVITE }
+
+/** 卡片的样子。doneFill 是已收款、已领完、已结束、已回应之后的底色。 */
+data class CardStyle(
+    val fill: TplColor? = null,
+    val doneFill: TplColor? = null,
+    val text: TplColor? = null,
+    val radius: Int? = null,
+    val borderColor: TplColor? = null,
+    val borderWidth: Int? = null
+)
+
 /**
  * 一边（对方或我）的消息样子。
  * showAvatar：这一边显示不显示头像；avatarOuter：头像是不是贴在屏幕边上（false 就挪到气泡靠中间那一侧）。
@@ -77,8 +90,24 @@ data class PageTemplate(
     val top: List<TopPart> = DEFAULT_TOP,
     val topAvatar: AvatarStyle = AvatarStyle(),
     val input: List<InputPart> = DEFAULT_INPUT,
-    val decors: List<TplDecor> = emptyList()
-)
+    val decors: List<TplDecor> = emptyList(),
+    /** 键为 null 的是所有卡片通用的样子。 */
+    val cards: Map<CardKind?, CardStyle> = emptyMap()
+) {
+    /** 某种卡片的样子：单独写的项优先，没写的用通用的。 */
+    fun card(kind: CardKind): CardStyle {
+        val all = cards[null] ?: CardStyle()
+        val one = cards[kind] ?: return all
+        return CardStyle(
+            one.fill ?: all.fill,
+            one.doneFill ?: all.doneFill,
+            one.text ?: all.text,
+            one.radius ?: all.radius,
+            one.borderColor ?: all.borderColor,
+            one.borderWidth ?: all.borderWidth
+        )
+    }
+}
 
 class TemplateError(line: Int, reason: String) : Exception("第 $line 行：$reason")
 
@@ -120,19 +149,30 @@ private class Node(val name: String, val line: Int, val attrs: Map<String, Strin
 private val CHILDREN = mapOf(
     "页面" to setOf("顶部栏", "消息列表", "输入栏", "装饰"),
     "顶部栏" to setOf("返回", "头像", "文字", "菜单"),
-    "消息列表" to setOf("对方消息", "我的消息"),
+    "消息列表" to setOf("对方消息", "我的消息", "卡片"),
     "对方消息" to setOf("头像", "气泡"),
     "我的消息" to setOf("头像", "气泡"),
     "输入栏" to setOf("加号", "输入框", "快捷回复", "表情", "等待回复", "发送")
 )
 
+/** 可以写很多个的标签。 */
+private val REPEATABLE = setOf("装饰", "卡片")
+
 private val ATTRS = mapOf(
     "页面" to setOf("背景"),
     "气泡" to setOf("底色", "字色", "圆角", "边框色", "边框宽"),
     "头像" to setOf("大小", "圆角"),
+    "卡片" to setOf("种类", "底色", "结束底色", "字色", "圆角", "边框色", "边框宽"),
     "装饰" to setOf(
         "类型", "内容", "形状", "x", "y", "宽", "高", "旋转", "缩放", "透明度", "颜色", "字号", "层", "动画"
     )
+)
+
+private val CARD_NAMES = mapOf(
+    "转账" to CardKind.TRANSFER,
+    "红包" to CardKind.RED_PACKET,
+    "投票" to CardKind.POLL,
+    "邀请" to CardKind.INVITE
 )
 
 private val SECTION_NAMES = mapOf(
@@ -164,9 +204,13 @@ fun parseTemplate(source: String): PageTemplate {
     fun child(name: String): Node? = root.children.firstOrNull { it.name == name }
     var other = SideStyle()
     var mine = SideStyle()
-    child("消息列表")?.children?.forEach { side ->
-        val style = readSide(side)
-        if (side.name == "我的消息") mine = style else other = style
+    val cards = LinkedHashMap<CardKind?, CardStyle>()
+    child("消息列表")?.children?.forEach { n ->
+        when (n.name) {
+            "我的消息" -> mine = readSide(n)
+            "对方消息" -> other = readSide(n)
+            else -> readCard(n, cards)
+        }
     }
     val topNode = child("顶部栏")
     val topAvatar = topNode?.children?.firstOrNull { it.name == "头像" }?.let {
@@ -182,7 +226,18 @@ fun parseTemplate(source: String): PageTemplate {
         top = readTop(topNode),
         topAvatar = topAvatar,
         input = readInput(child("输入栏")),
-        decors = decorNodes.map { readDecor(it) }
+        decors = decorNodes.map { readDecor(it) },
+        cards = cards
+    )
+}
+
+/** 一个 <卡片>：不写“种类”就是所有卡片通用；同一种只能写一次。 */
+private fun readCard(n: Node, into: MutableMap<CardKind?, CardStyle>) {
+    val kind: CardKind? = pick<CardKind?>(n, "种类", CARD_NAMES, null)
+    if (into.containsKey(kind)) throw TemplateError(n.line, "同一种卡片写了两次")
+    into[kind] = CardStyle(
+        color(n, "底色"), color(n, "结束底色"), color(n, "字色"), number(n, "圆角", 0..40),
+        color(n, "边框色"), number(n, "边框宽", 0..6)
     )
 }
 
@@ -376,7 +431,7 @@ private fun readTree(s: String): Node {
             if (tag !in CHILDREN[parent.name].orEmpty()) {
                 throw TemplateError(at, "<${parent.name}> 里面不能放 <$tag>")
             }
-            if (tag != "装饰" && parent.children.any { it.name == tag }) throw TemplateError(at, "<$tag> 写了两次")
+            if (tag !in REPEATABLE && parent.children.any { it.name == tag }) throw TemplateError(at, "<$tag> 写了两次")
             parent.children.add(node)
         }
         if (!selfClosed) stack.add(node)

@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.domain.reply.PollCodec
+import com.baiyu.phone.domain.template.CardKind
 
 /**
  * 群投票卡片：问题、每个选项一条带占比底色的行（右边是票数，我投的选项前面打勾）、底部总人数和操作。
@@ -50,6 +51,13 @@ fun PollRow(
     val mine = poll.choiceOf(myName)
     val total = poll.total
     val colors = MaterialTheme.colorScheme
+    val style = LocalPageTemplate.current.card(CardKind.POLL)
+    val shape = style.corner(16)
+    val normalFill = style.fill?.current() ?: colors.surface
+    val fill = if (poll.closed) style.doneFill?.current() ?: normalFill else normalFill
+    val templateText = style.text?.current()
+    val mainText = templateText ?: colors.onSurface
+    val subText = templateText?.copy(alpha = 0.7f) ?: colors.onSurfaceVariant
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
@@ -74,14 +82,15 @@ fun PollRow(
                 modifier = Modifier
                     .width(260.dp)
                     .alpha(if (poll.closed) 0.72f else 1f)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(colors.surface)
+                    .clip(shape)
+                    .background(fill)
+                    .then(style.borderModifier(shape))
                     .combinedClickable(onClick = {}, onLongClick = onLongPress)
                     .padding(14.dp)
             ) {
                 Text(
                     text = poll.question,
-                    color = colors.onSurface,
+                    color = mainText,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
                     lineHeight = 22.sp
@@ -127,7 +136,7 @@ fun PollRow(
                 ) {
                     Text(
                         text = "共 $total 人投票",
-                        color = colors.onSurfaceVariant,
+                        color = subText,
                         fontSize = 13.sp,
                         modifier = Modifier.weight(1f)
                     )

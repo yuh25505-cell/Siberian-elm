@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -29,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.domain.reply.RedPacketCodec
+import com.baiyu.phone.domain.template.CardKind
 
 private val Active = Color(0xFFF2564D)
 private val Opened = Color(0xFFE3B1AD)
@@ -58,6 +58,10 @@ fun RedPacketRow(
         else -> ""
     }
     val showSpeaker = speaker != null && !isUser
+    val style = LocalPageTemplate.current.card(CardKind.RED_PACKET)
+    val shape = style.corner(16)
+    val fill = if (opened) style.doneFill?.current() ?: Opened else style.fill?.current() ?: Active
+    val fg = style.text?.current() ?: Color.White
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
@@ -81,8 +85,9 @@ fun RedPacketRow(
             Column(
                 modifier = Modifier
                     .width(230.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(if (opened) Opened else Active)
+                    .clip(shape)
+                    .background(fill)
+                    .then(style.borderModifier(shape))
                     .combinedClickable(onClick = onTap, onLongClick = onLongPress)
                     .padding(horizontal = 14.dp, vertical = 12.dp)
             ) {
@@ -96,7 +101,7 @@ fun RedPacketRow(
                     Spacer(Modifier.width(10.dp))
                     Text(
                         text = m.content.ifBlank { "恭喜发财，大吉大利！" },
-                        color = Color.White,
+                        color = fg,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 2,
@@ -104,18 +109,18 @@ fun RedPacketRow(
                     )
                 }
                 HorizontalDivider(
-                    color = Color.White.copy(alpha = 0.35f),
+                    color = fg.copy(alpha = 0.35f),
                     modifier = Modifier.padding(vertical = 8.dp)
                 )
                 Text(
                     text = RedPacketCodec.kindText(p),
-                    color = Color.White.copy(alpha = 0.9f),
+                    color = fg.copy(alpha = 0.9f),
                     fontSize = 12.sp
                 )
                 if (info.isNotEmpty()) {
                     Text(
                         text = info,
-                        color = Color.White.copy(alpha = 0.9f),
+                        color = fg.copy(alpha = 0.9f),
                         fontSize = 12.sp,
                         modifier = Modifier.padding(top = 2.dp)
                     )

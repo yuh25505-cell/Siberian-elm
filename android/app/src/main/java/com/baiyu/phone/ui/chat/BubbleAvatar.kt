@@ -14,14 +14,16 @@ import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.settings.LookStore
 import com.baiyu.phone.ui.components.FramedAvatar
 
-/** 气泡旁边的头像（带头像框）。speaker 不为空表示群聊里的成员。 */
+/** 气泡旁边的头像（带头像框）。speaker 不为空表示群聊里的成员。模板里这一边没写头像就不画。 */
 @Composable
 fun BubbleAvatar(m: MessageEntity, speaker: Speaker?, myName: String, modifier: Modifier = Modifier) {
+    val template = LocalPageTemplate.current
+    val side = if (m.role == "user") template.mine else template.other
+    if (!side.showAvatar) return
     val app = LocalContext.current.applicationContext as BaiyuApp
     val looks by LookStore.get(app).value.collectAsStateWithLifecycle()
     val cid = m.characterId
-    val template = LocalPageTemplate.current
-    val style = if (m.role == "user") template.mine.avatar else template.other.avatar
+    val style = side.avatar
     val size = (style.size ?: 36).dp
     val shape = style.radius?.let { RoundedCornerShape(it.dp) } ?: CircleShape
     when {

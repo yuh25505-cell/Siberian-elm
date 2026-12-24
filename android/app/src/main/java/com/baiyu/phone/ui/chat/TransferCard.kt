@@ -3,13 +3,10 @@ package com.baiyu.phone.ui.chat
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,6 +20,7 @@ import androidx.compose.ui.unit.sp
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.domain.reply.TransferCodec
 import com.baiyu.phone.domain.reply.TransferStatus
+import com.baiyu.phone.domain.template.CardKind
 
 private val Active = Color(0xFFFF9500)
 private val Finished = Color(0xFF8E8E93)
@@ -42,32 +40,37 @@ fun TransferCard(m: MessageEntity, onTap: () -> Unit, onLongPress: () -> Unit) {
         else -> "点击收款"
     }
     val title = m.content.ifBlank { if (info.refund) "转账已退还" else "转账" }
+    val style = LocalPageTemplate.current.card(CardKind.TRANSFER)
+    val shape = style.corner(16)
+    val fill = if (finished) style.doneFill?.current() ?: Finished else style.fill?.current() ?: Active
+    val fg = style.text?.current() ?: Color.White
     Row {
         Column(
             modifier = Modifier
                 .widthIn(max = 260.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(if (finished) Finished else Active)
+                .clip(shape)
+                .background(fill)
+                .then(style.borderModifier(shape))
                 .combinedClickable(onClick = onTap, onLongClick = onLongPress)
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
             Text(
                 text = "¥ ${TransferCodec.money(info.amount)}",
-                color = Color.White,
+                color = fg,
                 fontSize = 24.sp,
                 fontWeight = FontWeight.SemiBold
             )
             Text(
                 text = title,
-                color = Color.White.copy(alpha = 0.9f),
+                color = fg.copy(alpha = 0.9f),
                 fontSize = 14.sp,
                 modifier = Modifier.padding(top = 2.dp)
             )
             HorizontalDivider(
-                color = Color.White.copy(alpha = 0.35f),
+                color = fg.copy(alpha = 0.35f),
                 modifier = Modifier.padding(vertical = 8.dp)
             )
-            Text(text = status, color = Color.White.copy(alpha = 0.9f), fontSize = 13.sp)
+            Text(text = status, color = fg.copy(alpha = 0.9f), fontSize = 13.sp)
         }
     }
 }
