@@ -25,6 +25,7 @@ object CoupleAvatar {
     fun prompt(ctx: Context, cid: String): String {
         val c = CoupleStore.get(ctx).of(cid)
         return buildString {
+            append(SparkPrompt.of(ctx, cid))
             if (c.enabled) {
                 append("\n# 关于情侣头像的重要信息\n- 你和用户正在使用情侣头像。\n")
                 if (c.description.isNotBlank()) append("- 这对情侣头像是这样的：${c.description}。\n")
