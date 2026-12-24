@@ -47,6 +47,7 @@ import com.baiyu.phone.data.settings.RelationStore
 import com.baiyu.phone.common.formatListTime
 import com.baiyu.phone.data.entity.CharacterEntity
 import com.baiyu.phone.data.space.SpaceStore
+import com.baiyu.phone.ui.characters.SparkBadges
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.Avatar
@@ -139,14 +140,17 @@ fun CharacterListScreen(
                                 Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text(
-                                    c.name,
-                                    fontSize = 17.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
+                                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        c.name,
+                                        fontSize = 17.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    if (!c.isGroup) SparkBadges(c.id)
+                                }
                                 Text(
                                     formatListTime(c.updatedAt),
                                     fontSize = 14.sp,
