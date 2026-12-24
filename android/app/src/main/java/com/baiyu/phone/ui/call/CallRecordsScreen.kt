@@ -50,10 +50,9 @@ fun CallRecordsScreen(onOpenRecord: (String) -> Unit) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val vm: CallRecordsViewModel = viewModel { CallRecordsViewModel(app) }
     val records by vm.records.collectAsStateWithLifecycle()
-    val chats by app.characters.all().collectAsStateWithLifecycle(emptyList())
+    val chats by app.characters.everyone().collectAsStateWithLifecycle(emptyList())
     val byId = remember(chats) { chats.associateBy { it.id } }
     var renaming by remember { mutableStateOf<CallRecordEntity?>(null) }
-    var done by remember { mutableStateOf(false) }
 
     Column(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()

@@ -9,8 +9,13 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface CharacterDao {
-    @Query("SELECT * FROM characters ORDER BY isPinned DESC, updatedAt DESC")
+    /** 列表用：不含进群的 NPC 成员记录。 */
+    @Query("SELECT * FROM characters WHERE groupMeta NOT LIKE '{\"npcMember\":%' ORDER BY isPinned DESC, updatedAt DESC")
     fun all(): Flow<List<CharacterEntity>>
+
+    /** 认群成员用：连进群的 NPC 一起。 */
+    @Query("SELECT * FROM characters")
+    fun everyone(): Flow<List<CharacterEntity>>
 
     @Query("SELECT * FROM characters WHERE id = :id")
     fun observe(id: String): Flow<CharacterEntity?>
@@ -45,9 +50,13 @@ interface CharacterDao {
     @Query("DELETE FROM characters WHERE id = :id")
     suspend fun delete(id: String)
 
+    /** 功能里遍历角色用：不含进群的 NPC 成员记录。 */
+    @Query("SELECT * FROM characters WHERE groupMeta NOT LIKE '{\"npcMember\":%'")
+    suspend fun list(): List<CharacterEntity>
+
     /** 备份用：整张表读出来。 */
     @Query("SELECT * FROM characters")
-    suspend fun list(): List<CharacterEntity>
+    suspend fun listAll(): List<CharacterEntity>
 
     /** 导入备份覆盖时：整张表清空。 */
     @Query("DELETE FROM characters")

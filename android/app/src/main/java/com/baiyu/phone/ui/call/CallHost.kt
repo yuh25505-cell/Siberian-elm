@@ -34,7 +34,7 @@ fun CallHost(onOpenChat: (String) -> Unit) {
     val state by calls.state.collectAsStateWithLifecycle()
     val invite by calls.invite.collectAsStateWithLifecycle()
     val notice by calls.notice.collectAsStateWithLifecycle()
-    val all by app.characters.all().collectAsStateWithLifecycle(emptyList())
+    val all by app.characters.everyone().collectAsStateWithLifecycle(emptyList())
     val byId = remember(all) { all.associateBy { it.id } }
 
     var lastActive by remember { mutableStateOf<String?>(null) }

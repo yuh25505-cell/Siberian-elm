@@ -49,7 +49,7 @@ class ChatViewModel(private val app: BaiyuApp, private val cid: String) : ViewMo
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     /** 群成员：编号 对 角色。单聊时是空的；已经被删掉的角色不在里面。 */
-    val members = combine(character, app.characters.all()) { c, all ->
+    val members = combine(character, app.characters.everyone()) { c, all ->
         val ids = if (c != null && c.isGroup) {
             c.members.split(',').filter { it.isNotBlank() }.toSet()
         } else {

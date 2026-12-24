@@ -9,20 +9,26 @@ import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.data.entity.CharacterEntity
 import com.baiyu.phone.domain.group.GroupAdminFlow
 import com.baiyu.phone.domain.group.GroupOpKind
+import com.baiyu.phone.domain.group.NpcMembers
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /** 群成员管理：每个操作点完就直接生效并在聊天里留一条提示，权限规则都在 GroupAdminFlow。 */
-class GroupMembersViewModel(app: BaiyuApp, private val cid: String) : ViewModel() {
+class GroupMembersViewModel(private val app: BaiyuApp, private val cid: String) : ViewModel() {
 
     private val flow = GroupAdminFlow(app.db)
 
     val group = app.characters.observe(cid)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    val all = app.characters.all()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList<CharacterEntity>())
+    /** 普通角色 + 本群的 NPC 成员 + 还没进群的 NPC。 */
+    val all = combine(app.characters.everyone(), group) { list, g ->
+        val ids = g?.members?.split(',')?.toSet().orEmpty()
+        val mine = list.filter { it.id in ids }
+        list.filter { !NpcMembers.isMember(it) || it.id in ids } + NpcMembers.options(list, mine)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList<CharacterEntity>())
 
     /** 操作没成功时要显示的提示。 */
     var notice by mutableStateOf<String?>(null)
@@ -47,5 +53,9 @@ class GroupMembersViewModel(app: BaiyuApp, private val cid: String) : ViewModel(
 
     fun myName(text: String) = run { flow.setMyName(cid, text) }
 
-    fun add(ids: Set<String>) = run { flow.addMembers(cid, ids.toList()) }
+    fun add(ids: Set<String>) = run {
+        val picked = all.value.filter { it.id in ids }
+            .map { NpcMembers.join(it, app.db.characterDao(), app.avatars) }
+        flow.addMembers(cid, picked.map { it.id })
+    }
 }
