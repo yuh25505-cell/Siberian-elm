@@ -265,6 +265,7 @@ fun ChatScreen(
                                 modifier = Modifier.fillMaxSize()
                             )
                         }
+                        DecorLayer(template.decors.filter { !it.above })
                         CompositionLocalProvider(
                             LocalChatLook provides looks.of(cid),
                             LocalPageTemplate provides template
@@ -329,6 +330,7 @@ fun ChatScreen(
                                 }
                             }
                         }
+                        DecorLayer(template.decors.filter { it.above })
                     }
                     TplSection.INPUT -> if (!friend) {
                         RelationPanel(

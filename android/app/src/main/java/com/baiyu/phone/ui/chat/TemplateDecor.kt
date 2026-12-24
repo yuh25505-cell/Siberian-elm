@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -19,7 +20,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -44,22 +47,34 @@ internal fun DecorLayer(items: List<TplDecor>) {
     }
 }
 
+/** 来回摆动的 0～1。 */
+@Composable
+private fun waveState(): State<Float> = rememberInfiniteTransition(label = "decorWave").animateFloat(
+    initialValue = 0f,
+    targetValue = 1f,
+    animationSpec = infiniteRepeatable(tween(1600, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+    label = "wave"
+)
+
+/** 一圈一圈转的角度。 */
+@Composable
+private fun turnState(): State<Float> = rememberInfiniteTransition(label = "decorTurn").animateFloat(
+    initialValue = 0f,
+    targetValue = 360f,
+    animationSpec = infiniteRepeatable(tween(4000, easing = LinearEasing)),
+    label = "turn"
+)
+
 @Composable
 private fun DecorItem(d: TplDecor, left: Dp, top: Dp) {
     val color = d.color?.current() ?: MaterialTheme.colorScheme.primary
-    val transition = rememberInfiniteTransition(label = "decor")
-    val wave = transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1600, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "wave"
-    )
-    val turn = transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(4000, easing = LinearEasing)),
-        label = "turn"
-    )
+    // 只有需要动的装饰才开动画，静止的装饰不费电。
+    val still = remember { mutableFloatStateOf(0f) }
+    val wave: State<Float> = when (d.anim) {
+        DecorAnim.BOUNCE, DecorAnim.BREATHE, DecorAnim.FLOAT -> waveState()
+        else -> still
+    }
+    val turn: State<Float> = if (d.anim == DecorAnim.SPIN) turnState() else still
     val fade = remember { Animatable(if (d.anim == DecorAnim.FADE) 0f else 1f) }
     LaunchedEffect(d.anim) {
         if (d.anim == DecorAnim.FADE) fade.animateTo(1f, tween(1200))
