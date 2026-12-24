@@ -82,6 +82,8 @@ internal fun ListenFor(cid: String, onClose: () -> Unit) {
                             modifier = Modifier.clickable(onClick = onClose).padding(vertical = 8.dp),
                         )
                         Spacer(Modifier.weight(1f))
+                        LyricsFloatSwitch()
+                        Spacer(Modifier.width(20.dp))
                         Text(
                             "结束",
                             color = MaterialTheme.colorScheme.error,

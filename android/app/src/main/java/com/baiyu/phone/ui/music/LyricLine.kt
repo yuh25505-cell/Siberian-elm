@@ -57,7 +57,7 @@ private fun fetch(t: Track): List<Pair<Double, String>> {
     return emptyList()
 }
 
-private fun load(t: Track): List<Pair<Double, String>> =
+internal fun load(t: Track): List<Pair<Double, String>> =
     cache[t.id] ?: fetch(t).also { if (it.isNotEmpty()) cache[t.id] = it }
 
 /** 给角色看的当前歌词和后两句。还没抓到时先在后台抓，下一次回复就能带上。 */

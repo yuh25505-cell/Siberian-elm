@@ -13,11 +13,20 @@ import java.io.File
 /** 一首歌。local 为 true 时 url 是应用里保存的文件名，否则是网络链接。 */
 data class Track(val id: String, val name: String, val artist: String, val url: String, val local: Boolean)
 
+/** 悬浮歌词条设置。color 为空表示跟随日间/夜间。 */
+data class LyricsBar(
+    val fontSize: Int = 14,
+    val bgOpacity: Int = 0,
+    val color: String = "",
+    val show: Boolean = true,
+)
+
 /** seconds 是每个聊天“一起听”的累计秒数。 */
 data class MusicState(
     val tracks: List<Track> = emptyList(),
     val volume: Float = 1f,
     val seconds: Map<String, Long> = emptyMap(),
+    val bar: LyricsBar = LyricsBar(),
 )
 
 /** “一起听”曲库。备份时随约会数据一起进出。 */
@@ -56,6 +65,8 @@ class MusicStore private constructor(private val context: Context) {
     }
 
     fun setVolume(v: Float) = save(state.value.copy(volume = v.coerceIn(0f, 1f)))
+
+    fun setBar(bar: LyricsBar) = save(state.value.copy(bar = bar))
 
     fun addSeconds(chatId: String, n: Long) {
         val map = state.value.seconds
@@ -110,7 +121,10 @@ class MusicStore private constructor(private val context: Context) {
         }
         val seconds = JSONObject()
         s.seconds.forEach { (k, v) -> seconds.put(k, v) }
+        val bar = JSONObject().put("fontSize", s.bar.fontSize).put("bgOpacity", s.bar.bgOpacity)
+            .put("color", s.bar.color).put("show", s.bar.show)
         return JSONObject().put("tracks", JSONArray(tracks)).put("volume", s.volume.toDouble()).put("seconds", seconds)
+            .put("bar", bar)
     }
 
     private fun decode(o: JSONObject): MusicState {
@@ -120,7 +134,11 @@ class MusicStore private constructor(private val context: Context) {
         }
         val sec = o.optJSONObject("seconds") ?: JSONObject()
         val seconds = sec.keys().asSequence().associateWith { sec.optLong(it) }
-        return MusicState(tracks, o.optDouble("volume", 1.0).toFloat(), seconds)
+        val b = o.optJSONObject("bar") ?: JSONObject()
+        val bar = LyricsBar(
+            b.optInt("fontSize", 14), b.optInt("bgOpacity", 0), b.optString("color"), b.optBoolean("show", true),
+        )
+        return MusicState(tracks, o.optDouble("volume", 1.0).toFloat(), seconds, bar)
     }
 
     companion object {

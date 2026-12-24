@@ -31,6 +31,7 @@ import com.baiyu.phone.data.settings.ThemeMode
 import com.baiyu.phone.ui.aurora.AuroraOverlay
 import com.baiyu.phone.ui.call.CallHost
 import com.baiyu.phone.ui.lock.LockOverlay
+import com.baiyu.phone.ui.music.FloatingLyrics
 import com.baiyu.phone.ui.nav.AppNav
 import com.baiyu.phone.ui.theme.BaiyuTheme
 
@@ -86,6 +87,7 @@ class MainActivity : ComponentActivity() {
                         )
                         AuroraOverlay()
                         CallHost(onOpenChat = { pendingChat.value = it })
+                        FloatingLyrics()
                         if (locked.value) {
                             LockOverlay(onUnlocked = { locked.value = false })
                         }
