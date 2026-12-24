@@ -18,14 +18,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -39,6 +42,7 @@ import com.baiyu.phone.domain.template.CardKind
 import com.baiyu.phone.ui.components.RoleTag
 import com.baiyu.phone.ui.components.RoleTagData
 import com.baiyu.phone.ui.components.StickerImage
+import kotlinx.coroutines.launch
 
 /** 群聊里一条消息是谁说的：名字（设过群昵称就是群昵称）、头像图片路径、名字旁的身份标签。单聊不用传。 */
 data class Speaker(
@@ -51,6 +55,7 @@ data class Speaker(
 /**
  * 一条消息。平时点一下：语音/图片展开或收起文字，转账卡片触发收款，红包卡片触发领取或看详情，
  * 投票卡片点选项投票、点底部按钮结束或看结果；
+ * 对方的语音条点一下会连着后面同一个人的语音条一起展开并念出来，再点一下全部收起；
  * 长按：弹出消息菜单；多选模式下点一下：选中或取消选中。线下模式的叙事显示成整宽卡片。
  * speaker 不为空时（群聊里成员说的话），气泡上面带名字和身份标签。气泡两边都带头像和头像框。
  * myName 是我在群里的名字（红包、投票卡片用它判断“我领了/我投了”）。
@@ -74,9 +79,16 @@ fun MessageBubble(
 ) {
     if (m.type == MessageType.INNER_VOICE || m.type == MessageType.SUMMARY || m.type == MessageType.HINT) return
     var open by remember { mutableStateOf(false) }
+    val aiVoice = m.type == MessageType.VOICE && m.role != "user"
+    val chain by VoiceChain.state.collectAsState()
+    val scope = rememberCoroutineScope()
+    val appCtx = LocalContext.current.applicationContext
+    val shown = if (aiVoice) m.id in chain.ids else open
     val tap: () -> Unit = {
         if (selecting) {
             onTap()
+        } else if (aiVoice) {
+            scope.launch { VoiceChain.toggle(appCtx, m) }
         } else {
             open = !open
         }
@@ -142,7 +154,7 @@ fun MessageBubble(
                     onFooter = { if (selecting) onTap() else onPollFooter() },
                     onLongPress = onLongPress
                 )
-                else -> SideBubble(m, open, tap, onLongPress, speaker, selecting, myName, onAvatarTap)
+                else -> SideBubble(m, shown, tap, onLongPress, speaker, selecting, myName, onAvatarTap)
             }
         }
     }
@@ -306,7 +318,7 @@ private fun SideBubble(
                             open = open,
                             color = textColor
                         )
-                        VoicePlayback(m, open)
+                        VoicePlayback(m)
                     }
                     MessageType.IMAGE, MessageType.NAI_IMAGE -> if (realPhoto) {
                         StickerImage(m.extra, 200.dp, Modifier.clip(RoundedCornerShape(16.dp)))
