@@ -35,6 +35,33 @@ enum class TopPart { BACK, AVATAR, TITLE, MENU }
 /** 输入栏里能放的部件。 */
 enum class InputPart { PLUS, FIELD, QUICK, EMOJI, WAIT, SEND }
 
+enum class DecorKind { TEXT, SHAPE }
+
+enum class DecorShape { CIRCLE, RECT }
+
+enum class DecorAnim { NONE, FADE, BOUNCE, BREATHE, SPIN, FLOAT }
+
+/**
+ * 一个装饰。x、y 是左上角在消息区域里的位置（百分比），w、h 是图形的宽高，
+ * scale 和 alpha 也是百分比，above 为 true 表示盖在消息上面。
+ */
+data class TplDecor(
+    val kind: DecorKind = DecorKind.TEXT,
+    val text: String = "",
+    val shape: DecorShape = DecorShape.CIRCLE,
+    val x: Int = 0,
+    val y: Int = 0,
+    val w: Int = 40,
+    val h: Int = 40,
+    val rotate: Int = 0,
+    val scale: Int = 100,
+    val alpha: Int = 100,
+    val color: TplColor? = null,
+    val fontSize: Int = 28,
+    val above: Boolean = false,
+    val anim: DecorAnim = DecorAnim.NONE
+)
+
 val DEFAULT_SECTIONS = listOf(TplSection.TOP, TplSection.LIST, TplSection.INPUT)
 val DEFAULT_TOP = listOf(TopPart.TITLE, TopPart.MENU)
 val DEFAULT_INPUT = listOf(
@@ -49,7 +76,8 @@ data class PageTemplate(
     val sections: List<TplSection> = DEFAULT_SECTIONS,
     val top: List<TopPart> = DEFAULT_TOP,
     val topAvatar: AvatarStyle = AvatarStyle(),
-    val input: List<InputPart> = DEFAULT_INPUT
+    val input: List<InputPart> = DEFAULT_INPUT,
+    val decors: List<TplDecor> = emptyList()
 )
 
 class TemplateError(line: Int, reason: String) : Exception("第 $line 行：$reason")
@@ -83,13 +111,14 @@ val DEFAULT_TEMPLATE = """
 """.trim()
 
 private const val MAX_LENGTH = 20000
+private const val MAX_DECORS = 30
 
 private class Node(val name: String, val line: Int, val attrs: Map<String, String>) {
     val children = ArrayList<Node>()
 }
 
 private val CHILDREN = mapOf(
-    "页面" to setOf("顶部栏", "消息列表", "输入栏"),
+    "页面" to setOf("顶部栏", "消息列表", "输入栏", "装饰"),
     "顶部栏" to setOf("返回", "头像", "文字", "菜单"),
     "消息列表" to setOf("对方消息", "我的消息"),
     "对方消息" to setOf("头像", "气泡"),
@@ -100,7 +129,10 @@ private val CHILDREN = mapOf(
 private val ATTRS = mapOf(
     "页面" to setOf("背景"),
     "气泡" to setOf("底色", "字色", "圆角", "边框色", "边框宽"),
-    "头像" to setOf("大小", "圆角")
+    "头像" to setOf("大小", "圆角"),
+    "装饰" to setOf(
+        "类型", "内容", "形状", "x", "y", "宽", "高", "旋转", "缩放", "透明度", "颜色", "字号", "层", "动画"
+    )
 )
 
 private val SECTION_NAMES = mapOf(
@@ -140,6 +172,8 @@ fun parseTemplate(source: String): PageTemplate {
     val topAvatar = topNode?.children?.firstOrNull { it.name == "头像" }?.let {
         AvatarStyle(number(it, "大小", 20..40), number(it, "圆角", 0..20))
     } ?: AvatarStyle()
+    val decorNodes = root.children.filter { it.name == "装饰" }
+    if (decorNodes.size > MAX_DECORS) throw TemplateError(decorNodes[MAX_DECORS].line, "装饰最多写 $MAX_DECORS 个")
     return PageTemplate(
         page = color(root, "背景"),
         other = other,
@@ -147,8 +181,46 @@ fun parseTemplate(source: String): PageTemplate {
         sections = readSections(root),
         top = readTop(topNode),
         topAvatar = topAvatar,
-        input = readInput(child("输入栏"))
+        input = readInput(child("输入栏")),
+        decors = decorNodes.map { readDecor(it) }
     )
+}
+
+/** 一个 <装饰>：类型“文字”（表情符号也算文字）或“图形”，没写的项用默认值。 */
+private fun readDecor(n: Node): TplDecor {
+    val kind = pick(n, "类型", mapOf("文字" to DecorKind.TEXT, "图形" to DecorKind.SHAPE), DecorKind.TEXT)
+    val text = n.attrs["内容"].orEmpty()
+    if (text.length > 40) throw TemplateError(n.line, "“内容”最多 40 个字")
+    if (kind == DecorKind.TEXT && text.isBlank()) throw TemplateError(n.line, "文字装饰要写“内容”")
+    return TplDecor(
+        kind = kind,
+        text = text,
+        shape = pick(n, "形状", mapOf("圆" to DecorShape.CIRCLE, "方" to DecorShape.RECT), DecorShape.CIRCLE),
+        x = number(n, "x", 0..100) ?: 0,
+        y = number(n, "y", 0..100) ?: 0,
+        w = number(n, "宽", 4..400) ?: 40,
+        h = number(n, "高", 4..400) ?: 40,
+        rotate = number(n, "旋转", -360..360) ?: 0,
+        scale = number(n, "缩放", 10..300) ?: 100,
+        alpha = number(n, "透明度", 0..100) ?: 100,
+        color = color(n, "颜色"),
+        fontSize = number(n, "字号", 8..96) ?: 28,
+        above = pick(n, "层", mapOf("上" to true, "下" to false), false),
+        anim = pick(
+            n, "动画",
+            mapOf(
+                "无" to DecorAnim.NONE, "淡入" to DecorAnim.FADE, "弹跳" to DecorAnim.BOUNCE,
+                "呼吸" to DecorAnim.BREATHE, "旋转" to DecorAnim.SPIN, "飘动" to DecorAnim.FLOAT
+            ),
+            DecorAnim.NONE
+        )
+    )
+}
+
+private fun <T> pick(n: Node, key: String, options: Map<String, T>, default: T): T {
+    val v = n.attrs[key]?.trim() ?: return default
+    if (v == "默认") return default
+    return options[v] ?: throw TemplateError(n.line, "“$key”只能写：${options.keys.joinToString("、")}")
 }
 
 /** 对方、我的消息块：头像写不写决定显示不显示；头像写在气泡前面就贴屏幕边，写在后面就挪到气泡靠中间那一侧。 */
@@ -304,7 +376,7 @@ private fun readTree(s: String): Node {
             if (tag !in CHILDREN[parent.name].orEmpty()) {
                 throw TemplateError(at, "<${parent.name}> 里面不能放 <$tag>")
             }
-            if (parent.children.any { it.name == tag }) throw TemplateError(at, "<$tag> 写了两次")
+            if (tag != "装饰" && parent.children.any { it.name == tag }) throw TemplateError(at, "<$tag> 写了两次")
             parent.children.add(node)
         }
         if (!selfClosed) stack.add(node)
