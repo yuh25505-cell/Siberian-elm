@@ -26,6 +26,7 @@ object CoupleAvatar {
         val c = CoupleStore.get(ctx).of(cid)
         return buildString {
             append(SparkPrompt.of(ctx, cid))
+            append(CharGift.prompt(ctx))
             if (c.enabled) {
                 append("\n# 关于情侣头像的重要信息\n- 你和用户正在使用情侣头像。\n")
                 if (c.description.isNotBlank()) append("- 这对情侣头像是这样的：${c.description}。\n")
@@ -44,9 +45,9 @@ object CoupleAvatar {
         }
     }
 
-    /** 从 AI 的指令里找出换情头、设新情头并执行，返回做了几件。 */
+    /** 从 AI 的指令里找出换情头、设新情头并执行（买礼物、点外卖也在这里转交），返回做了几件。 */
     fun apply(app: BaiyuApp, cid: String, name: String, items: List<JSONObject>): Int {
-        var count = 0
+        var count = CharGift.apply(app, cid, name, items)
         items.lastOrNull { it.optString("type") == "change_couple_avatar" }?.let { o ->
             val pair = CoupleStore.get(app).of(cid).pairs.firstOrNull { it.id == o.optString("avatar_id") }
             if (pair != null) {
