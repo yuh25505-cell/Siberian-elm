@@ -27,6 +27,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -57,6 +58,8 @@ import com.baiyu.phone.domain.reply.PollCodec
 import com.baiyu.phone.domain.reply.RedPacketCodec
 import com.baiyu.phone.domain.reply.TransferCodec
 import com.baiyu.phone.domain.reply.TransferStatus
+import com.baiyu.phone.domain.template.DEFAULT_TOP
+import com.baiyu.phone.domain.template.TplSection
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.AppleInputDialog
@@ -192,6 +195,34 @@ fun ChatScreen(
         null
     }
 
+    val looks by ChatLookStore.get(app).value.collectAsStateWithLifecycle()
+    val wallpaper = looks.backgroundOf(cid)
+    val source = looks.of(cid).template
+    val template = remember(source) { templateOf(source) }
+    val pageColor = template.page?.current()
+    val titleText = status?.takeIf { !isGroup && !busy && it.isNotBlank() }?.let { "$title · $it" } ?: title
+
+    /** 顶部栏右边的菜单：重新生成、公告/心声、设定。 */
+    val menuButtons: @Composable () -> Unit = {
+        Row {
+            TextButton(onClick = {
+                when {
+                    busy || !friend -> Unit
+                    !vm.apiReady() -> needApi = true
+                    else -> vm.reroll { notice = "提示" to "请在AI回复后使用此功能。" }
+                }
+            }) { Text("重新生成", fontSize = 16.sp) }
+            if (isGroup) {
+                TextButton(onClick = { showNotice = true }) { Text("公告", fontSize = 16.sp) }
+            } else {
+                TextButton(onClick = { showVoice = true }) { Text("心声", fontSize = 16.sp) }
+            }
+            TextButton(onClick = {
+                if (isGroup) onOpenGroup(cid) else onOpenCharacter(cid)
+            }) { Text("设定", fontSize = 16.sp) }
+        }
+    }
+
     Column(
         Modifier
             .fillMaxSize()
@@ -199,144 +230,137 @@ fun ChatScreen(
             .statusBarsPadding()
             .imePadding()
     ) {
-        if (selecting) {
-            SelectionBar(
-                count = picked.size,
-                onDelete = { confirmDelete = true },
-                onCancel = { picked = emptySet() }
-            )
-        } else {
-            ScreenTopBar(
-                title = status?.takeIf { !isGroup && !busy && it.isNotBlank() }?.let { "$title · $it" } ?: title,
-                trailing = {
-                    Row {
-                        TextButton(onClick = {
-                            when {
-                                busy || !friend -> Unit
-                                !vm.apiReady() -> needApi = true
-                                else -> vm.reroll { notice = "提示" to "请在AI回复后使用此功能。" }
-                            }
-                        }) { Text("重新生成", fontSize = 16.sp) }
-                        if (isGroup) {
-                            TextButton(onClick = { showNotice = true }) { Text("公告", fontSize = 16.sp) }
+        for (section in template.sections) {
+            key(section) {
+                when (section) {
+                    TplSection.TOP -> {
+                        if (selecting) {
+                            SelectionBar(
+                                count = picked.size,
+                                onDelete = { confirmDelete = true },
+                                onCancel = { picked = emptySet() }
+                            )
+                        } else if (template.top == DEFAULT_TOP) {
+                            ScreenTopBar(title = titleText, trailing = menuButtons)
                         } else {
-                            TextButton(onClick = { showVoice = true }) { Text("心声", fontSize = 16.sp) }
+                            ChatTopBar(
+                                parts = template.top,
+                                title = titleText,
+                                cid = cid,
+                                isGroup = isGroup,
+                                avatar = template.topAvatar,
+                                menu = menuButtons
+                            )
                         }
-                        TextButton(onClick = {
-                            if (isGroup) onOpenGroup(cid) else onOpenCharacter(cid)
-                        }) { Text("设定", fontSize = 16.sp) }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
-                }
-            )
-        }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        val looks by ChatLookStore.get(app).value.collectAsStateWithLifecycle()
-        val wallpaper = looks.backgroundOf(cid)
-        val source = looks.of(cid).template
-        val template = remember(source) { templateOf(source) }
-        val pageColor = template.page?.current()
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (pageColor != null) {
-                Box(Modifier.fillMaxSize().background(pageColor))
-            } else if (wallpaper.isNotBlank()) {
-                AsyncImage(
-                    model = File(wallpaper),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-            CompositionLocalProvider(
-                LocalChatLook provides looks.of(cid),
-                LocalPageTemplate provides template
-            ) {
-                LazyColumn(
-                    state = listState,
-                    reverseLayout = true,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(count = items.itemCount, key = items.itemKey { it.id }) { index ->
-                        items[index]?.let { m ->
-                            val speaker = if (isGroup && m.role == "assistant") {
-                                members[m.sender]?.let {
-                                    Speaker(meta.nick(it.id, it.name), it.avatarPath, roleTags(meta, it.id), it.id)
-                                } ?: Speaker("成员", "")
-                            } else {
-                                null
-                            }
-                            Box(
-                                Modifier.fillMaxWidth().background(
-                                    if (m.id == flashId) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else Color.Transparent
-                                )
+                    TplSection.LIST -> Box(Modifier.weight(1f).fillMaxWidth()) {
+                        if (pageColor != null) {
+                            Box(Modifier.fillMaxSize().background(pageColor))
+                        } else if (wallpaper.isNotBlank()) {
+                            AsyncImage(
+                                model = File(wallpaper),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        CompositionLocalProvider(
+                            LocalChatLook provides looks.of(cid),
+                            LocalPageTemplate provides template
+                        ) {
+                            LazyColumn(
+                                state = listState,
+                                reverseLayout = true,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                MessageBubble(
-                                    m = m,
-                                    selecting = selecting,
-                                    selected = m.id in picked,
-                                    onTap = { picked = if (m.id in picked) picked - m.id else picked + m.id },
-                                    onLongPress = {
-                                        if (!selecting && m.status != MessageStatus.PENDING) menuMsg = m
-                                    },
-                                    onTransferTap = {
-                                        val info = TransferCodec.decode(m.extra)
-                                        if (m.role == "assistant" && info != null && !info.refund &&
-                                            info.status == TransferStatus.PENDING
+                                items(count = items.itemCount, key = items.itemKey { it.id }) { index ->
+                                    items[index]?.let { m ->
+                                        val speaker = if (isGroup && m.role == "assistant") {
+                                            members[m.sender]?.let {
+                                                Speaker(meta.nick(it.id, it.name), it.avatarPath, roleTags(meta, it.id), it.id)
+                                            } ?: Speaker("成员", "")
+                                        } else {
+                                            null
+                                        }
+                                        Box(
+                                            Modifier.fillMaxWidth().background(
+                                                if (m.id == flashId) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else Color.Transparent
+                                            )
                                         ) {
-                                            transferMsg = m
-                                        }
-                                    },
-                                    speaker = speaker,
-                                    onInviteTap = { if (m.role == "assistant" && m.extra == "pending") inviteMsg = m },
-                                    myName = myName,
-                                    onPacketTap = { tapPacket(m) },
-                                    onAvatarTap = { if (speaker != null && speaker.id.isNotBlank()) patMember = speaker.id to speaker.name },
-                                    onPollVote = { choice ->
-                                        val p = PollCodec.decode(m.extra)
-                                        if (p != null) {
-                                            if (p.closed) pollResult = p else vm.votePoll(m, choice)
-                                        }
-                                    },
-                                    onPollFooter = {
-                                        val p = PollCodec.decode(m.extra)
-                                        if (p != null) {
-                                            if (p.closed) pollResult = p else pollEnd = m
+                                            MessageBubble(
+                                                m = m,
+                                                selecting = selecting,
+                                                selected = m.id in picked,
+                                                onTap = { picked = if (m.id in picked) picked - m.id else picked + m.id },
+                                                onLongPress = {
+                                                    if (!selecting && m.status != MessageStatus.PENDING) menuMsg = m
+                                                },
+                                                onTransferTap = {
+                                                    val info = TransferCodec.decode(m.extra)
+                                                    if (m.role == "assistant" && info != null && !info.refund &&
+                                                        info.status == TransferStatus.PENDING
+                                                    ) {
+                                                        transferMsg = m
+                                                    }
+                                                },
+                                                speaker = speaker,
+                                                onInviteTap = { if (m.role == "assistant" && m.extra == "pending") inviteMsg = m },
+                                                myName = myName,
+                                                onPacketTap = { tapPacket(m) },
+                                                onAvatarTap = { if (speaker != null && speaker.id.isNotBlank()) patMember = speaker.id to speaker.name },
+                                                onPollVote = { choice ->
+                                                    val p = PollCodec.decode(m.extra)
+                                                    if (p != null) {
+                                                        if (p.closed) pollResult = p else vm.votePoll(m, choice)
+                                                    }
+                                                },
+                                                onPollFooter = {
+                                                    val p = PollCodec.decode(m.extra)
+                                                    if (p != null) {
+                                                        if (p.closed) pollResult = p else pollEnd = m
+                                                    }
+                                                }
+                                            )
                                         }
                                     }
-                                )
+                                }
                             }
                         }
                     }
+                    TplSection.INPUT -> if (!friend) {
+                        RelationPanel(
+                            relation = relation,
+                            name = vm.characterName(),
+                            onUnblock = { RelationFlow.unblock(app, cid) },
+                            onForceApply = { if (vm.apiReady()) RelationFlow.aiApply(app, cid) else needApi = true },
+                            onApply = { if (vm.apiReady()) applyInput = true else needApi = true },
+                            onAccept = { RelationFlow.accept(app, cid) },
+                            onReject = { RelationFlow.reject(app, cid) }
+                        )
+                    } else {
+                        InputBar(
+                            busy = busy,
+                            replyLabel = replyTo?.let {
+                                "回复 ${vm.senderName(it)}: ${BubblePreview.snippet(it.type, it.content)}"
+                            },
+                            stickerOpen = showStickers,
+                            onCancelReply = vm::cancelQuote,
+                            onPlus = { showStickers = false; attachMenu = true },
+                            onToggleStickers = { showStickers = !showStickers },
+                            onFocus = { showStickers = false },
+                            onSend = { text -> guard { vm.send(text) } },
+                            onWait = { if (vm.apiReady()) vm.requestReply() else needApi = true },
+                            onStop = vm::stop,
+                            panel = stickerPanel,
+                            parts = template.input,
+                            atBottom = template.sections.last() == TplSection.INPUT
+                        )
+                    }
                 }
             }
-        }
-        if (!friend) {
-            RelationPanel(
-                relation = relation,
-                name = vm.characterName(),
-                onUnblock = { RelationFlow.unblock(app, cid) },
-                onForceApply = { if (vm.apiReady()) RelationFlow.aiApply(app, cid) else needApi = true },
-                onApply = { if (vm.apiReady()) applyInput = true else needApi = true },
-                onAccept = { RelationFlow.accept(app, cid) },
-                onReject = { RelationFlow.reject(app, cid) }
-            )
-        } else {
-            InputBar(
-                busy = busy,
-                replyLabel = replyTo?.let {
-                    "回复 ${vm.senderName(it)}: ${BubblePreview.snippet(it.type, it.content)}"
-                },
-                stickerOpen = showStickers,
-                onCancelReply = vm::cancelQuote,
-                onPlus = { showStickers = false; attachMenu = true },
-                onToggleStickers = { showStickers = !showStickers },
-                onFocus = { showStickers = false },
-                onSend = { text -> guard { vm.send(text) } },
-                onWait = { if (vm.apiReady()) vm.requestReply() else needApi = true },
-                onStop = vm::stop,
-                panel = stickerPanel
-            )
         }
     }
 
