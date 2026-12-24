@@ -150,6 +150,10 @@ interface MessageDao {
     @Query("DELETE FROM message WHERE characterId = :cid")
     suspend fun deleteIn(cid: String)
 
+    /** 清空聊天：消息和心声都删，记忆总结保留。 */
+    @Query("DELETE FROM message WHERE characterId = :cid AND type != 'summary'")
+    suspend fun clearChat(cid: String)
+
     @Query("DELETE FROM message WHERE status = 'pending'")
     suspend fun dropPending()
 

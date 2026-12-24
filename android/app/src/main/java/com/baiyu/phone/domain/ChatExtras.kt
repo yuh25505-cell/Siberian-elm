@@ -53,6 +53,9 @@ object ChatExtras {
         app = ctx.applicationContext
     }
 
+    /** 按聊天单独存的设置（LookStore 的 picks）。 */
+    fun picks(): Map<String, String> = app?.let { LookStore.get(it).value.value.picks } ?: emptyMap()
+
     fun isFriend(cid: String): Boolean = app?.let { RelationStore.get(it).isFriend(cid) } ?: true
 
     /** 角色头像库：名字对图片路径。存在 LookStore 里（键是 lib:角色编号:名字），跟着备份走。 */
