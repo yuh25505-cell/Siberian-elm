@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -18,12 +19,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.data.settings.LookStore
+import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleChoiceDialog
+import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.AppleInputDialog
 import com.baiyu.phone.ui.components.GroupedList
 import com.baiyu.phone.ui.components.GroupedSwitchRow
 import com.baiyu.phone.ui.components.GroupedValueRow
 import com.baiyu.phone.ui.components.RowDivider
+import java.net.URLDecoder
+import java.net.URLEncoder
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -33,21 +38,46 @@ import kotlinx.coroutines.withContext
 
 private val RULES = listOf("1" to "1天不聊熄灭", "3" to "3天不聊熄灭", "7" to "7天不聊熄灭", "-1" to "永不熄灭")
 
-/** 一个聊天的火花设置，存成“开关,初始天数,熄灭天数,起算日期”。 */
+private const val DEFAULT_COLOR = "#FF6F00"
+
+/**
+ * 一个聊天的火花设置，存成“开关,初始天数,熄灭天数,起算日期,点亮图标,熄灭图标,字体颜色”。
+ * 后三项空着就用默认的（🔥、🧊、橙色）；只有前四项的旧写法也能读。
+ */
 private data class Spark(
     val on: Boolean = false,
     val initial: Int = 0,
     val limit: Int = 1,
-    val since: LocalDate = LocalDate.now()
+    val since: LocalDate = LocalDate.now(),
+    val lit: String = "",
+    val ext: String = "",
+    val color: String = ""
 ) {
-    fun encode() = "$on,$initial,$limit,$since"
+    fun encode() = "$on,$initial,$limit,$since,${enc(lit)},${enc(ext)},${enc(color)}"
 
     companion object {
         fun decode(raw: String?): Spark = runCatching {
             val p = raw!!.split(",")
-            Spark(p[0].toBoolean(), p[1].toInt(), p[2].toInt(), LocalDate.parse(p[3]))
+            Spark(
+                p[0].toBoolean(), p[1].toInt(), p[2].toInt(), LocalDate.parse(p[3]),
+                dec(p.getOrNull(4)), dec(p.getOrNull(5)), dec(p.getOrNull(6))
+            )
         }.getOrDefault(Spark())
     }
+}
+
+private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
+
+private fun dec(s: String?): String =
+    if (s.isNullOrEmpty()) "" else runCatching { URLDecoder.decode(s, "UTF-8") }.getOrDefault("")
+
+private fun sparkColor(hex: String): Color =
+    runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(Color(0xFFFF6F00))
+
+private fun withField(s: Spark, field: String, v: String): Spark = when (field) {
+    "lit" -> s.copy(lit = v)
+    "ext" -> s.copy(ext = v)
+    else -> s.copy(color = v)
 }
 
 /** 我发过消息的日子、今天和累计的消息条数（双方都算）。 */
@@ -64,6 +94,8 @@ internal fun SparkRow(cid: String) {
     var askDays by remember { mutableStateOf(false) }
     var askRule by remember { mutableStateOf(false) }
     var showIntimacy by remember { mutableStateOf(false) }
+    var field by remember { mutableStateOf<String?>(null) }
+    var typing by remember { mutableStateOf<String?>(null) }
     val loaded by produceState<Stats?>(null, cid) {
         value = withContext(Dispatchers.IO) {
             val chat = app.characters.get(cid)
@@ -99,6 +131,12 @@ internal fun SparkRow(cid: String) {
             GroupedValueRow("熄灭规则", RULES.firstOrNull { it.first == "${spark.limit}" }?.second.orEmpty()) {
                 askRule = true
             }
+            RowDivider()
+            GroupedValueRow("点亮图标", if (spark.lit.isBlank()) "默认" else "已设置") { field = "lit" }
+            RowDivider()
+            GroupedValueRow("熄灭图标", if (spark.ext.isBlank()) "默认" else "已设置") { field = "ext" }
+            RowDivider()
+            GroupedValueRow("字体颜色", spark.color.ifBlank { "默认" }) { field = "color" }
         }
         RowDivider()
         GroupedValueRow("亲密关系", "") { showIntimacy = true }
@@ -137,6 +175,51 @@ internal fun SparkRow(cid: String) {
             onDismiss = { askRule = false }
         )
     }
+
+    field?.let { f ->
+        AppleDialog(
+            title = when (f) {
+                "lit" -> "点亮图标"
+                "ext" -> "熄灭图标"
+                else -> "字体颜色"
+            },
+            onDismiss = { field = null },
+            actions = listOf(
+                AppleAction(if (f == "color") "输入颜色" else "输入图片网址") { typing = f; field = null },
+                AppleAction("恢复默认") { save(withField(spark, f, "")); field = null },
+                AppleAction("取消", AppleAction.Style.Bold) { field = null }
+            )
+        )
+    }
+
+    typing?.let { f ->
+        AppleInputDialog(
+            title = when (f) {
+                "lit" -> "点亮图标网址"
+                "ext" -> "熄灭图标网址"
+                else -> "字体颜色"
+            },
+            initial = when (f) {
+                "lit" -> spark.lit
+                "ext" -> spark.ext
+                else -> spark.color.ifBlank { DEFAULT_COLOR }
+            },
+            confirmText = "保存",
+            onConfirm = { v ->
+                val t = v.trim()
+                if (f == "color") {
+                    val hex = if (t.startsWith("#")) t else "#$t"
+                    if (runCatching { android.graphics.Color.parseColor(hex) }.isSuccess) {
+                        save(withField(spark, f, hex))
+                    }
+                } else {
+                    save(withField(spark, f, t))
+                }
+                typing = null
+            },
+            onDismiss = { typing = null }
+        )
+    }
 }
 
 /** 聊天列表里角色名后面的火花和佩戴的徽章：没开火花、没佩戴就什么都不显示。 */
@@ -147,9 +230,9 @@ internal fun SparkBadges(cid: String) {
     val looks by LookStore.get(context).value.collectAsStateWithLifecycle()
     val raw = looks.sparks[cid]
     val worn = looks.picks[LookStore.badgeKey(cid)].orEmpty()
+    val spark = Spark.decode(raw)
     // 0 表示不显示，null 表示已熄灭
     val count by produceState<Int?>(0, cid, raw) {
-        val spark = Spark.decode(raw)
         value = if (!spark.on) 0 else withContext(Dispatchers.IO) {
             val zone = ZoneId.systemDefault()
             val talked = app.db.messageDao().recentAll(cid, Int.MAX_VALUE)
@@ -160,16 +243,26 @@ internal fun SparkBadges(cid: String) {
         }
     }
     val days = count
-    if (Spark.decode(raw).on) {
+    if (spark.on) {
+        val color = sparkColor(spark.color)
         if (days == null) {
-            Text("🧊", fontSize = 14.sp, modifier = Modifier.padding(start = 6.dp))
+            if (spark.ext.isNotBlank()) {
+                AsyncImage(spark.ext, null, Modifier.padding(start = 6.dp).size(16.dp))
+            } else {
+                Text("🧊", fontSize = 14.sp, color = color, modifier = Modifier.padding(start = 6.dp))
+            }
         } else if (days > 0) {
-            Text(
-                "🔥$days",
-                fontSize = 13.sp,
-                color = Color(0xFFFF6F00),
-                modifier = Modifier.padding(start = 6.dp)
-            )
+            androidx.compose.foundation.layout.Row(
+                Modifier.padding(start = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (spark.lit.isNotBlank()) {
+                    AsyncImage(spark.lit, null, Modifier.size(16.dp))
+                    Text("$days", fontSize = 13.sp, color = color)
+                } else {
+                    Text("🔥$days", fontSize = 13.sp, color = color)
+                }
+            }
         }
     }
     if (worn.isNotBlank()) {
