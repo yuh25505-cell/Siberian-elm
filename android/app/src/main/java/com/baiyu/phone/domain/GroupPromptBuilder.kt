@@ -63,6 +63,7 @@ object GroupPromptBuilder {
             }
             append("-   **发送图片**: `{\"type\": \"ai_image\", \"name\": \"角色名\", \"description\": \"图片的详细文字描述\"}`\n")
             append("-   **发送语音**: `{\"type\": \"voice_message\", \"name\": \"角色名\", \"content\": \"语音的文字内容\"}`\n")
+            append("-   **发送系统消息**: `{\"type\": \"system_message\", \"name\": \"角色名\", \"content\": \"你想在聊天中显示的系统文本\"}`\n")
             append("-   **拍一拍用户**: `{\"type\": \"pat_user\", \"name\": \"你的角色名\", \"suffix\": \"(可选)你想加的后缀\"}`\n")
             append("-   **发起群视频**: `{\"type\": \"group_call_request\", \"name\": \"你的角色名\"}`\n")
             append("-   **回应群视频**: `{\"type\": \"group_call_response\", \"name\": \"你的角色名\", \"decision\": \"join\" or \"decline\"}`\n")

@@ -194,6 +194,8 @@ object ReplyParser {
                 ?.let { Bubble(MessageType.TEXT, it, "", item.optLong("target_timestamp")) }
             "send_and_recall" -> content.takeIf { it.isNotEmpty() }
                 ?.let { Bubble(MessageType.RECALLED, "对方撤回了一条消息", it) }
+            "system_message" ->
+                if (group) content.takeIf { it.isNotEmpty() }?.let { Bubble(MessageType.SYSTEM, it) } else null
             "pat_user" -> Bubble(
                 MessageType.PAT,
                 "$name 拍了拍我" + item.optString("suffix").trim().let { if (it.isEmpty()) "" else " $it" }
