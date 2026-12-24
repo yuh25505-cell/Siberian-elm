@@ -15,13 +15,41 @@ data class BubbleStyle(
 
 data class AvatarStyle(val size: Int? = null, val radius: Int? = null)
 
-data class SideStyle(val bubble: BubbleStyle = BubbleStyle(), val avatar: AvatarStyle = AvatarStyle())
+/**
+ * 一边（对方或我）的消息样子。
+ * showAvatar：这一边显示不显示头像；avatarOuter：头像是不是贴在屏幕边上（false 就挪到气泡靠中间那一侧）。
+ */
+data class SideStyle(
+    val bubble: BubbleStyle = BubbleStyle(),
+    val avatar: AvatarStyle = AvatarStyle(),
+    val showAvatar: Boolean = true,
+    val avatarOuter: Boolean = true
+)
+
+/** 聊天页从上到下的三大块。 */
+enum class TplSection { TOP, LIST, INPUT }
+
+/** 顶部栏里能放的部件。 */
+enum class TopPart { BACK, AVATAR, TITLE, MENU }
+
+/** 输入栏里能放的部件。 */
+enum class InputPart { PLUS, FIELD, QUICK, EMOJI, WAIT, SEND }
+
+val DEFAULT_SECTIONS = listOf(TplSection.TOP, TplSection.LIST, TplSection.INPUT)
+val DEFAULT_TOP = listOf(TopPart.TITLE, TopPart.MENU)
+val DEFAULT_INPUT = listOf(
+    InputPart.PLUS, InputPart.FIELD, InputPart.QUICK, InputPart.EMOJI, InputPart.WAIT, InputPart.SEND
+)
 
 /** 没写的项目都是 null，界面上用原来的样子。 */
 data class PageTemplate(
     val page: TplColor? = null,
     val other: SideStyle = SideStyle(),
-    val mine: SideStyle = SideStyle()
+    val mine: SideStyle = SideStyle(),
+    val sections: List<TplSection> = DEFAULT_SECTIONS,
+    val top: List<TopPart> = DEFAULT_TOP,
+    val topAvatar: AvatarStyle = AvatarStyle(),
+    val input: List<InputPart> = DEFAULT_INPUT
 )
 
 class TemplateError(line: Int, reason: String) : Exception("第 $line 行：$reason")
@@ -29,6 +57,10 @@ class TemplateError(line: Int, reason: String) : Exception("第 $line 行：$rea
 /** 默认模板：就是现在的样子。 */
 val DEFAULT_TEMPLATE = """
 <页面 背景="默认">
+  <顶部栏>
+    <文字/>
+    <菜单/>
+  </顶部栏>
   <消息列表>
     <对方消息>
       <头像 大小="36" 圆角="18"/>
@@ -39,6 +71,14 @@ val DEFAULT_TEMPLATE = """
       <气泡 底色="默认" 字色="默认" 圆角="18"/>
     </我的消息>
   </消息列表>
+  <输入栏>
+    <加号/>
+    <输入框/>
+    <快捷回复/>
+    <表情/>
+    <等待回复/>
+    <发送/>
+  </输入栏>
 </页面>
 """.trim()
 
@@ -49,10 +89,12 @@ private class Node(val name: String, val line: Int, val attrs: Map<String, Strin
 }
 
 private val CHILDREN = mapOf(
-    "页面" to setOf("消息列表"),
+    "页面" to setOf("顶部栏", "消息列表", "输入栏"),
+    "顶部栏" to setOf("返回", "头像", "文字", "菜单"),
     "消息列表" to setOf("对方消息", "我的消息"),
     "对方消息" to setOf("头像", "气泡"),
-    "我的消息" to setOf("头像", "气泡")
+    "我的消息" to setOf("头像", "气泡"),
+    "输入栏" to setOf("加号", "输入框", "快捷回复", "表情", "等待回复", "发送")
 )
 
 private val ATTRS = mapOf(
@@ -61,28 +103,105 @@ private val ATTRS = mapOf(
     "头像" to setOf("大小", "圆角")
 )
 
+private val SECTION_NAMES = mapOf(
+    "顶部栏" to TplSection.TOP,
+    "消息列表" to TplSection.LIST,
+    "输入栏" to TplSection.INPUT
+)
+
+private val TOP_NAMES = mapOf(
+    "返回" to TopPart.BACK,
+    "头像" to TopPart.AVATAR,
+    "文字" to TopPart.TITLE,
+    "菜单" to TopPart.MENU
+)
+
+private val INPUT_NAMES = mapOf(
+    "加号" to InputPart.PLUS,
+    "输入框" to InputPart.FIELD,
+    "快捷回复" to InputPart.QUICK,
+    "表情" to InputPart.EMOJI,
+    "等待回复" to InputPart.WAIT,
+    "发送" to InputPart.SEND
+)
+
 fun parseTemplate(source: String): PageTemplate {
     if (source.isBlank()) return PageTemplate()
     if (source.length > MAX_LENGTH) throw TemplateError(1, "模板太长了")
     val root = readTree(normalize(source))
+    fun child(name: String): Node? = root.children.firstOrNull { it.name == name }
     var other = SideStyle()
     var mine = SideStyle()
-    root.children.firstOrNull()?.children?.forEach { side ->
-        var avatar = AvatarStyle()
-        var bubble = BubbleStyle()
-        side.children.forEach { n ->
-            if (n.name == "头像") {
-                avatar = AvatarStyle(number(n, "大小", 24..64), number(n, "圆角", 0..32))
-            } else {
-                bubble = BubbleStyle(
-                    color(n, "底色"), color(n, "字色"), number(n, "圆角", 0..40),
-                    color(n, "边框色"), number(n, "边框宽", 0..6)
-                )
-            }
-        }
-        if (side.name == "我的消息") mine = SideStyle(bubble, avatar) else other = SideStyle(bubble, avatar)
+    child("消息列表")?.children?.forEach { side ->
+        val style = readSide(side)
+        if (side.name == "我的消息") mine = style else other = style
     }
-    return PageTemplate(color(root, "背景"), other, mine)
+    val topNode = child("顶部栏")
+    val topAvatar = topNode?.children?.firstOrNull { it.name == "头像" }?.let {
+        AvatarStyle(number(it, "大小", 20..40), number(it, "圆角", 0..20))
+    } ?: AvatarStyle()
+    return PageTemplate(
+        page = color(root, "背景"),
+        other = other,
+        mine = mine,
+        sections = readSections(root),
+        top = readTop(topNode),
+        topAvatar = topAvatar,
+        input = readInput(child("输入栏"))
+    )
+}
+
+/** 对方、我的消息块：头像写不写决定显示不显示；头像写在气泡前面就贴屏幕边，写在后面就挪到气泡靠中间那一侧。 */
+private fun readSide(side: Node): SideStyle {
+    var avatar = AvatarStyle()
+    var bubble = BubbleStyle()
+    side.children.forEach { n ->
+        if (n.name == "头像") {
+            avatar = AvatarStyle(number(n, "大小", 24..64), number(n, "圆角", 0..32))
+        } else {
+            bubble = BubbleStyle(
+                color(n, "底色"), color(n, "字色"), number(n, "圆角", 0..40),
+                color(n, "边框色"), number(n, "边框宽", 0..6)
+            )
+        }
+    }
+    val names = side.children.map { it.name }
+    val avatarAt = names.indexOf("头像")
+    val bubbleAt = names.indexOf("气泡")
+    return SideStyle(
+        bubble = bubble,
+        avatar = avatar,
+        showAvatar = avatarAt >= 0,
+        avatarOuter = avatarAt < 0 || bubbleAt < 0 || avatarAt < bubbleAt
+    )
+}
+
+/** 三大块按写的顺序从上到下排；没写的补回默认位置：顶部栏在最上、输入栏在最下、消息列表跟在顶部栏后面。 */
+private fun readSections(root: Node): List<TplSection> {
+    val list = root.children.mapNotNull { SECTION_NAMES[it.name] }.toMutableList()
+    if (TplSection.TOP !in list) list.add(0, TplSection.TOP)
+    if (TplSection.INPUT !in list) list.add(TplSection.INPUT)
+    if (TplSection.LIST !in list) list.add(list.indexOf(TplSection.TOP) + 1, TplSection.LIST)
+    return list
+}
+
+/** 顶部栏部件从左到右排；漏写“菜单”（进设定的入口）会自动补在最右边。 */
+private fun readTop(node: Node?): List<TopPart> {
+    if (node == null) return DEFAULT_TOP
+    val parts = node.children.mapNotNull { TOP_NAMES[it.name] }.toMutableList()
+    if (TopPart.MENU !in parts) parts.add(TopPart.MENU)
+    return parts
+}
+
+/** 输入栏部件从左到右排；漏写加号、输入框、等待回复、发送会自动补回默认位置。 */
+private fun readInput(node: Node?): List<InputPart> {
+    if (node == null) return DEFAULT_INPUT
+    val parts = node.children.mapNotNull { INPUT_NAMES[it.name] }.toMutableList()
+    if (InputPart.PLUS !in parts) parts.add(0, InputPart.PLUS)
+    if (InputPart.FIELD !in parts) parts.add(parts.indexOf(InputPart.PLUS) + 1, InputPart.FIELD)
+    if (InputPart.WAIT !in parts) parts.add(InputPart.WAIT)
+    if (InputPart.SEND !in parts) parts.add(InputPart.SEND)
+    return parts
 }
 
 /** 手机中文输入法打出来的引号、尖括号、等号也认。 */
