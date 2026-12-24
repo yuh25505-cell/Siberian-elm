@@ -4,6 +4,7 @@ import android.content.Context
 import com.baiyu.phone.data.backup.FileRefs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
@@ -24,9 +25,13 @@ data class ChatLook(
     }
 }
 
+/** 存起来的一套页面模板，所有聊天通用。 */
+data class SavedTemplate(val name: String, val text: String)
+
 data class ChatLooks(
     val global: String = "",
-    val chats: Map<String, ChatLook> = emptyMap()
+    val chats: Map<String, ChatLook> = emptyMap(),
+    val library: List<SavedTemplate> = emptyList()
 ) {
     fun of(cid: String): ChatLook = chats[cid] ?: ChatLook()
 
@@ -52,6 +57,16 @@ class ChatLookStore private constructor(ctx: Context) {
         deleteIfUnused(old)
     }
 
+    /** 存一套模板；同名的直接替换。 */
+    fun saveTemplate(name: String, text: String) {
+        val rest = state.value.library.filter { it.name != name }
+        save(state.value.copy(library = rest + SavedTemplate(name, text)))
+    }
+
+    fun removeTemplate(name: String) {
+        save(state.value.copy(library = state.value.library.filter { it.name != name }))
+    }
+
     /** 清掉所有单独设的聊天背景，返回清了几个。 */
     fun clearBackgrounds(): Int {
         val old = state.value.chats.values.map { it.background }.filter { it.isNotBlank() }
@@ -66,7 +81,10 @@ class ChatLookStore private constructor(ctx: Context) {
         state.value.chats.forEach { (id, look) ->
             if (id in ids) chats.put(id, encode(look, refs.ref(look.background)))
         }
-        return JSONObject().put("global", refs.ref(state.value.global)).put("chats", chats)
+        return JSONObject()
+            .put("global", refs.ref(state.value.global))
+            .put("chats", chats)
+            .put("library", encodeLibrary(state.value.library))
     }
 
     /** 导入备份覆盖：备份里没有就回到默认。 */
@@ -78,6 +96,12 @@ class ChatLookStore private constructor(ctx: Context) {
         .put("background", background)
         .put("template", look.template)
         .put("voice", look.voice)
+
+    private fun encodeLibrary(library: List<SavedTemplate>): JSONArray {
+        val a = JSONArray()
+        library.forEach { a.put(JSONObject().put("name", it.name).put("text", it.text)) }
+        return a
+    }
 
     private fun parse(o: JSONObject?, file: (String) -> String): ChatLooks {
         if (o == null) return ChatLooks()
@@ -94,7 +118,14 @@ class ChatLookStore private constructor(ctx: Context) {
                 )
             }
         }
-        return ChatLooks(file(o.optString("global")), chats)
+        val library = ArrayList<SavedTemplate>()
+        o.optJSONArray("library")?.let { a ->
+            for (i in 0 until a.length()) {
+                val v = a.optJSONObject(i) ?: continue
+                library.add(SavedTemplate(v.optString("name"), v.optString("text")))
+            }
+        }
+        return ChatLooks(file(o.optString("global")), chats, library)
     }
 
     private fun deleteIfUnused(path: String) {
@@ -107,7 +138,11 @@ class ChatLookStore private constructor(ctx: Context) {
         state.value = v
         val chats = JSONObject()
         v.chats.forEach { (id, look) -> chats.put(id, encode(look, look.background)) }
-        prefs.edit().putString("data", JSONObject().put("global", v.global).put("chats", chats).toString()).apply()
+        val data = JSONObject()
+            .put("global", v.global)
+            .put("chats", chats)
+            .put("library", encodeLibrary(v.library))
+        prefs.edit().putString("data", data.toString()).apply()
     }
 
     private fun read(): ChatLooks {

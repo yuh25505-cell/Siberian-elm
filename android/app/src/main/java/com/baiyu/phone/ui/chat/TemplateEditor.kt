@@ -1,15 +1,21 @@
 package com.baiyu.phone.ui.chat
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -23,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -30,24 +37,68 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.baiyu.phone.BaiyuApp
+import com.baiyu.phone.data.settings.ChatLookStore
+import com.baiyu.phone.data.settings.SavedTemplate
 import com.baiyu.phone.domain.template.DEFAULT_TEMPLATE
 import com.baiyu.phone.domain.template.parseTemplate
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
+import com.baiyu.phone.ui.components.AppleInputDialog
+import com.baiyu.phone.ui.components.GroupedList
+import com.baiyu.phone.ui.components.GroupedValueRow
+import com.baiyu.phone.ui.components.RowDivider
 import com.baiyu.phone.ui.components.ScreenTopBar
 
 /** 整页编辑模板。写错了不保存，原来能用的样子不变。saved 为空表示正在用默认模板。 */
 @Composable
 internal fun TemplateEditor(saved: String, onSave: (String) -> Unit, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val app = context.applicationContext as BaiyuApp
+    val store = remember { ChatLookStore.get(app) }
     val start = saved.ifBlank { DEFAULT_TEMPLATE }
     var text by rememberSaveable { mutableStateOf(start) }
     var error by remember { mutableStateOf<String?>(null) }
     var confirmLeave by remember { mutableStateOf(false) }
+    var naming by remember { mutableStateOf(false) }
+    var showLibrary by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf<String?>(null) }
     val leave: () -> Unit = {
         if (text == start) {
             onClose()
         } else {
             confirmLeave = true
+        }
+    }
+
+    /** 检查模板写得对不对，不对就弹出第几行错了。 */
+    fun check(source: String): Boolean = try {
+        parseTemplate(source)
+        true
+    } catch (e: Exception) {
+        error = e.message
+        false
+    }
+
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            val content = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { it.bufferedReader().readText() }
+            }.getOrNull()
+            if (content.isNullOrBlank()) {
+                notice = "读不出这个文件"
+            } else if (check(content)) {
+                text = content
+            }
+        }
+    }
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri != null) {
+            val ok = runCatching {
+                context.contentResolver.openOutputStream(uri)!!.use { it.write(text.toByteArray()) }
+            }.isSuccess
+            notice = if (ok) "已导出" else "导出失败"
         }
     }
 
@@ -62,12 +113,9 @@ internal fun TemplateEditor(saved: String, onSave: (String) -> Unit, onClose: ()
                     leading = { TextButton(onClick = leave) { Text("取消", fontSize = 17.sp) } },
                     trailing = {
                         TextButton(onClick = {
-                            try {
-                                parseTemplate(text)
+                            if (check(text)) {
                                 onSave(if (text.trim() == DEFAULT_TEMPLATE) "" else text)
                                 onClose()
-                            } catch (e: Exception) {
-                                error = e.message
                             }
                         }) { Text("保存", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
                     }
@@ -90,10 +138,49 @@ internal fun TemplateEditor(saved: String, onSave: (String) -> Unit, onClose: ()
                         .background(MaterialTheme.colorScheme.surface)
                         .padding(12.dp)
                 )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    TextButton(onClick = { showLibrary = true }) { Text("我的模板", fontSize = 16.sp) }
+                    TextButton(onClick = { if (check(text)) naming = true }) { Text("存为模板", fontSize = 16.sp) }
+                    TextButton(onClick = { importer.launch("text/*") }) { Text("导入", fontSize = 16.sp) }
+                    TextButton(onClick = { exporter.launch("页面模板.txt") }) { Text("导出", fontSize = 16.sp) }
+                }
             }
         }
     }
 
+    if (showLibrary) {
+        TemplateLibrary(
+            store = store,
+            onUse = {
+                text = it
+                showLibrary = false
+            },
+            onClose = { showLibrary = false }
+        )
+    }
+    if (naming) {
+        AppleInputDialog(
+            title = "模板名字",
+            initial = "",
+            confirmText = "保存",
+            multiline = false,
+            onConfirm = {
+                val name = it.trim()
+                if (name.isNotEmpty()) {
+                    store.saveTemplate(name, text)
+                    naming = false
+                }
+            },
+            onDismiss = { naming = false }
+        )
+    }
+    notice?.let {
+        AppleDialog(
+            title = it,
+            onDismiss = { notice = null },
+            actions = listOf(AppleAction("好") { notice = null })
+        )
+    }
     error?.let {
         AppleDialog(
             title = "模板有错",
@@ -110,6 +197,52 @@ internal fun TemplateEditor(saved: String, onSave: (String) -> Unit, onClose: ()
             actions = listOf(
                 AppleAction("取消") { confirmLeave = false },
                 AppleAction("放弃", AppleAction.Style.Destructive) { onClose() }
+            )
+        )
+    }
+}
+
+/** 存起来的模板列表：点一套可以使用或删除。 */
+@Composable
+private fun TemplateLibrary(store: ChatLookStore, onUse: (String) -> Unit, onClose: () -> Unit) {
+    val looks by store.value.collectAsStateWithLifecycle()
+    var picked by remember { mutableStateOf<SavedTemplate?>(null) }
+
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(Modifier.fillMaxSize().statusBarsPadding()) {
+                ScreenTopBar(
+                    title = "我的模板",
+                    leading = { TextButton(onClick = onClose) { Text("完成", fontSize = 17.sp) } }
+                )
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding()) {
+                    if (looks.library.isNotEmpty()) {
+                        GroupedList {
+                            looks.library.forEachIndexed { index, item ->
+                                if (index > 0) RowDivider()
+                                GroupedValueRow(item.name, "") { picked = item }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    picked?.let { item ->
+        AppleDialog(
+            title = item.name,
+            onDismiss = { picked = null },
+            actions = listOf(
+                AppleAction("使用", AppleAction.Style.Bold) {
+                    picked = null
+                    onUse(item.text)
+                },
+                AppleAction("删除", AppleAction.Style.Destructive) {
+                    store.removeTemplate(item.name)
+                    picked = null
+                },
+                AppleAction("取消") { picked = null }
             )
         )
     }
