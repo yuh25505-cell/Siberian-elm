@@ -34,6 +34,7 @@ class ReplyRunner(
     private val db: AppDatabase,
     private val client: ChatClient,
     private val wallet: WalletStore,
+    private val nai: NaiDraw,
     private val onCall: (cid: String, requester: String, joins: List<String>) -> Unit = { _, _, _ -> }
 ) {
     private val packets = RedPacketFlow(db)
@@ -59,7 +60,7 @@ class ReplyRunner(
                 books,
                 stickers = stickers.map { it.name }.distinct(),
                 summaries = summaries
-            ) + TransferPrompt.BLOCK + ChatExtras.prompt(cid, character.name)
+            ) + TransferPrompt.BLOCK + ChatExtras.prompt(cid, character.name) + nai.prompt(group = false)
         }
 
         val id = newId()
@@ -117,7 +118,7 @@ class ReplyRunner(
         val history = HistoryFormatter.format(rows, members.associate { it.id to it.name })
         val system = GroupPromptBuilder.system(group, members, stickers.map { it.name }.distinct()) +
             RedPacketPrompt.BLOCK + RedPacketCodec.statusBlock(rows) + PollPrompt.BLOCK +
-            WaimaiCodec.GROUP_PROMPT + GroupAdminPrompt.block(group, members)
+            WaimaiCodec.GROUP_PROMPT + GroupAdminPrompt.block(group, members) + nai.prompt(group = true)
 
         val id = newId()
         val t0 = System.currentTimeMillis()
@@ -167,7 +168,7 @@ class ReplyRunner(
                     ?: members.firstOrNull { it.name.equals(b.name, ignoreCase = true) }
             } ?: return@mapNotNull null
             if (meta.isMuted(who.id)) return@mapNotNull null
-            withStickerImage(withGroupQuote(b, rows, group, members), stickers) to who
+            nai.fill(withStickerImage(withGroupQuote(b, rows, group, members), stickers), cid) to who
         }
         if (prepared.isEmpty()) {
             val grabbed = if (parsed.opens.isEmpty()) 0 else packets.applyOpens(cid, parsed.opens, members, t0 + 1)
@@ -248,6 +249,7 @@ class ReplyRunner(
         val bubbles = parsed.bubbles
             .map { withQuote(it, rows, character) }
             .map { withStickerImage(it, stickers) }
+            .map { nai.fill(it, cid) }
             .map { if (offline && it.type == MessageType.TEXT) it.copy(type = MessageType.OFFLINE) else it }
         val preview: String
         if (bubbles.isEmpty()) {

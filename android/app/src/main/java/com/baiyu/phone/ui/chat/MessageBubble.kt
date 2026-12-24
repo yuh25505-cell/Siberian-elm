@@ -195,7 +195,8 @@ private fun SideBubble(
     val isUser = m.role == "user"
     val colors = MaterialTheme.colorScheme
     val stickerImage = m.type == MessageType.STICKER && m.extra.isNotBlank()
-    val realPhoto = m.type == MessageType.IMAGE && isUser && m.extra.startsWith("/")
+    val realPhoto = (m.type == MessageType.IMAGE && isUser || m.type == MessageType.NAI_IMAGE) &&
+        m.extra.startsWith("/")
     val pictureOnly = stickerImage || realPhoto
     val showSpeaker = speaker != null && !isUser
     val link = remember(m.extra, m.type) {
@@ -290,7 +291,7 @@ private fun SideBubble(
                         )
                         VoicePlayback(m, open)
                     }
-                    MessageType.IMAGE -> if (realPhoto) {
+                    MessageType.IMAGE, MessageType.NAI_IMAGE -> if (realPhoto) {
                         StickerImage(m.extra, 200.dp, Modifier.clip(RoundedCornerShape(16.dp)))
                     } else {
                         Revealable(

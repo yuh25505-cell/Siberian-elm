@@ -9,6 +9,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.common.AppState
+import com.baiyu.phone.domain.NaiDraw
 import com.baiyu.phone.domain.ReplyRunner
 import com.baiyu.phone.net.ChatClient
 import kotlinx.coroutines.CoroutineScope
@@ -32,7 +33,7 @@ class ReplyService : Service() {
     override fun onCreate() {
         super.onCreate()
         val app = application as BaiyuApp
-        runner = ReplyRunner(app.db, ChatClient(), app.wallet) { cid, requester, joins ->
+        runner = ReplyRunner(app.db, ChatClient(), app.wallet, NaiDraw(app)) { cid, requester, joins ->
             app.calls.onAiCall(cid, requester, joins)
         }
         notifier = ReplyNotifier(this)
