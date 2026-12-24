@@ -126,6 +126,7 @@ fun ChatScreen(
     var editMsg by remember { mutableStateOf<MessageEntity?>(null) }
     var picked by remember { mutableStateOf(setOf<String>()) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var sharing by remember { mutableStateOf<List<MessageEntity>?>(null) }
     var notice by remember { mutableStateOf<Pair<String, String>?>(null) }
     val selecting = picked.isNotEmpty()
 
@@ -237,6 +238,12 @@ fun ChatScreen(
                         if (selecting) {
                             SelectionBar(
                                 count = picked.size,
+                                onShare = {
+                                    sharing = items.itemSnapshotList.items
+                                        .filter { it.id in picked && it.status != MessageStatus.PENDING }
+                                        .sortedBy { it.createdAt }
+                                        .ifEmpty { null }
+                                },
                                 onDelete = { confirmDelete = true },
                                 onCancel = { picked = emptySet() }
                             )
@@ -610,6 +617,26 @@ fun ChatScreen(
                     confirmDelete = false
                 }
             )
+        )
+    }
+
+    sharing?.let { list ->
+        ShareRecordPage(
+            sourceId = cid,
+            messages = list,
+            nameOf = { m ->
+                when {
+                    m.role == "user" -> if (isGroup) myName else "我"
+                    isGroup -> members[m.sender]?.name ?: "成员"
+                    else -> vm.characterName()
+                }
+            },
+            onClose = { sharing = null },
+            onSent = { count ->
+                sharing = null
+                picked = emptySet()
+                notice = "分享成功" to "聊天记录已成功分享到 $count 个会话中。"
+            }
         )
     }
 

@@ -29,9 +29,9 @@ import com.baiyu.phone.ui.forum.ForumPostOverlay
 import org.json.JSONObject
 
 /**
- * 分享卡片：查岗线索、转发的帖子、分享的连载、购物车代付请求。
+ * 分享卡片：查岗线索、转发的帖子、分享的连载、购物车代付请求、分享的聊天记录。
  * extra 里有 head/foot 就用它们，没有就按查岗线索显示；book 为 true 时左边带书脊。
- * extra 里有 postId 且 openable 时，点一下打开那篇帖子；有 payId 时底部显示代付结果。
+ * extra 里有 postId 且 openable 时，点一下打开那篇帖子；有 record 时点开看聊天记录；有 payId 时底部显示代付结果。
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -47,6 +47,7 @@ fun KkShareCard(m: MessageEntity, onTap: () -> Unit, onLongPress: () -> Unit, op
     }
     val meta = info.optString("meta")
     val postId = info.optString("postId")
+    val record = info.optJSONArray("record")
     val style = LocalPageTemplate.current.card(CardKind.SHARE)
     val shape = style.corner(18)
     val answered = payId.isNotBlank() && (foot.startsWith("✅") || foot.startsWith("✖"))
@@ -56,17 +57,22 @@ fun KkShareCard(m: MessageEntity, onTap: () -> Unit, onLongPress: () -> Unit, op
     val mainText = templateText ?: colors.onSurface
     val subText = templateText?.copy(alpha = 0.7f) ?: colors.onSurfaceVariant
     var opened by remember(m.extra) { mutableStateOf(false) }
-    // 帖子打开时固定住这条消息，聊天来了新回复也不会把帖子页关掉
+    var reading by remember(m.extra) { mutableStateOf(false) }
+    // 帖子或聊天记录打开时固定住这条消息，聊天来了新回复也不会把打开的页面关掉
     val pinnable = LocalPinnableContainer.current
-    DisposableEffect(opened, pinnable) {
-        val handle = if (opened) pinnable?.pin() else null
+    DisposableEffect(opened, reading, pinnable) {
+        val handle = if (opened || reading) pinnable?.pin() else null
         onDispose { handle?.release() }
     }
     Row(
         Modifier.width(232.dp).height(IntrinsicSize.Min).clip(shape).background(fill)
             .then(style.borderModifier(shape))
             .combinedClickable(
-                onClick = { if (openable && postId.isNotBlank()) opened = true else onTap() },
+                onClick = {
+                    if (openable && record != null) reading = true
+                    else if (openable && postId.isNotBlank()) opened = true
+                    else onTap()
+                },
                 onLongClick = onLongPress
             )
     ) {
@@ -102,6 +108,7 @@ fun KkShareCard(m: MessageEntity, onTap: () -> Unit, onLongPress: () -> Unit, op
         }
     }
     if (opened) ForumPostOverlay(postId) { opened = false }
+    if (reading && record != null) ChatRecordReader(head, record) { reading = false }
 }
 
 /** 代付请求现在的结果，跟着桃宝数据实时变。 */
