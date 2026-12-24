@@ -136,6 +136,11 @@ fun CharacterEditScreen(
                 GroupedSwitchRow("线下模式", vm.offlineEnabled) { vm.offlineEnabled = it }
                 if (vm.offlineEnabled) {
                     RowDivider()
+                    OfflinePresetRow(vm.offlinePrompt, vm.offlineStyle) { p, s ->
+                        vm.offlinePrompt = p
+                        vm.offlineStyle = s
+                    }
+                    RowDivider()
                     FieldBlock("场景提示", vm.offlinePrompt, minLines = 3) { vm.offlinePrompt = it }
                     RowDivider()
                     FieldBlock("文风要求", vm.offlineStyle, minLines = 3) { vm.offlineStyle = it }

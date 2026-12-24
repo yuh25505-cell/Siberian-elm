@@ -36,6 +36,7 @@ import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleChoiceDialog
 import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.AppleInputDialog
+import com.baiyu.phone.ui.components.AppleProgressDialog
 import com.baiyu.phone.ui.components.Avatar
 import com.baiyu.phone.ui.components.GroupedList
 import com.baiyu.phone.ui.components.RoleTag
@@ -69,6 +70,8 @@ fun GroupMembersScreen(id: String, onClose: () -> Unit) {
     var ask by remember { mutableStateOf<Ask?>(null) }
     var confirm by remember { mutableStateOf<Confirm?>(null) }
     var adding by remember { mutableStateOf(false) }
+    var choosingAdd by remember { mutableStateOf(false) }
+    var asking by remember { mutableStateOf(false) }
 
     val g = group
     if (g == null) {
@@ -97,7 +100,7 @@ fun GroupMembersScreen(id: String, onClose: () -> Unit) {
             title = "群成员(${items.size})",
             leading = { TextButton(onClick = onClose) { Text("完成", fontSize = 17.sp) } },
             trailing = {
-                TextButton(onClick = { adding = true }) {
+                TextButton(onClick = { choosingAdd = true }) {
                     Text("添加", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
@@ -207,6 +210,27 @@ fun GroupMembersScreen(id: String, onClose: () -> Unit) {
             )
         )
     }
+
+    if (choosingAdd) {
+        AppleDialog(
+            title = "添加成员",
+            actions = listOf(
+                AppleAction("从角色和 NPC 里选") { choosingAdd = false; adding = true },
+                AppleAction("AI 生成成员") { choosingAdd = false; asking = true },
+                AppleAction("取消") { choosingAdd = false }
+            ),
+            onDismiss = { choosingAdd = false }
+        )
+    }
+
+    if (asking) {
+        GenerateMembersDialog(
+            onConfirm = { n, wish -> asking = false; vm.generate(n, wish) },
+            onDismiss = { asking = false }
+        )
+    }
+
+    if (vm.generating) AppleProgressDialog("生成中")
 
     if (adding) {
         AppleChoiceDialog(

@@ -69,6 +69,10 @@ fun ApiSettingsScreen(onDone: () -> Unit) {
             }
         )
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding()) {
+            ApiPresetSection(url, keys) { u, k ->
+                url = u
+                keys = k
+            }
             GroupedList {
                 GroupedRow("兼容接口", !gemini) { if (gemini) url = "" }
                 RowDivider()

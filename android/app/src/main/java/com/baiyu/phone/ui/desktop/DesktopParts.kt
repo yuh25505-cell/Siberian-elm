@@ -185,7 +185,7 @@ fun AppIcon(
             }
         }
         Text(
-            text = label,
+            text = c.ds.texts["name-$id"]?.takeIf { it.isNotBlank() } ?: label,
             style = labelStyle(c, 11),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

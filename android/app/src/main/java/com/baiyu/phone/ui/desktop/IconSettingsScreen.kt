@@ -74,6 +74,7 @@ fun IconSettingsScreen() {
     val scope = rememberCoroutineScope()
     var target by remember { mutableStateOf<IconDef?>(null) }
     var urlFor by remember { mutableStateOf<IconDef?>(null) }
+    var nameFor by remember { mutableStateOf<IconDef?>(null) }
     var pickFor by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -93,12 +94,13 @@ fun IconSettingsScreen() {
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
     ) {
-        ScreenTopBar(title = "自定义图标")
+        ScreenTopBar(title = "图标与名称")
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding()) {
             GroupedList {
                 ICONS.forEachIndexed { i, def ->
                     if (i > 0) RowDivider()
-                    IconRow(def, ds.images["icon-${def.id}"].orEmpty()) {
+                    val shown = ds.texts["name-${def.id}"]?.takeIf { it.isNotBlank() } ?: def.label
+                    IconRow(def.copy(label = shown), ds.images["icon-${def.id}"].orEmpty()) {
                         if (!busy) target = def
                     }
                 }
@@ -125,12 +127,35 @@ fun IconSettingsScreen() {
                     target = null
                 })
             }
+            add(AppleAction("修改名称") {
+                nameFor = def
+                target = null
+            })
+            if (ds.texts["name-${def.id}"] != null) {
+                add(AppleAction("恢复默认名字") {
+                    app.desktop.clearText("name-${def.id}")
+                    target = null
+                })
+            }
             add(AppleAction("取消") { target = null })
         }
         AppleDialog(
-            title = "更换“${def.label}”图标",
+            title = ds.texts["name-${def.id}"] ?: def.label,
             actions = actions,
             onDismiss = { target = null }
+        )
+    }
+
+    nameFor?.let { def ->
+        AppleInputDialog(
+            title = "应用名称",
+            initial = ds.texts["name-${def.id}"] ?: def.label,
+            confirmText = "保存",
+            onConfirm = {
+                app.desktop.setText("name-${def.id}", it.trim())
+                nameFor = null
+            },
+            onDismiss = { nameFor = null }
         )
     }
 

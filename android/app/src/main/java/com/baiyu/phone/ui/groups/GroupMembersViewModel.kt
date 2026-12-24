@@ -9,7 +9,9 @@ import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.data.entity.CharacterEntity
 import com.baiyu.phone.domain.group.GroupAdminFlow
 import com.baiyu.phone.domain.group.GroupOpKind
+import com.baiyu.phone.domain.group.MemberGenerator
 import com.baiyu.phone.domain.group.NpcMembers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
@@ -32,6 +34,34 @@ class GroupMembersViewModel(private val app: BaiyuApp, private val cid: String) 
 
     /** 操作没成功时要显示的提示。 */
     var notice by mutableStateOf<String?>(null)
+
+    /** 正在让 AI 造成员。 */
+    var generating by mutableStateOf(false)
+        private set
+
+    fun generate(count: Int, wish: String) {
+        val name = group.value?.name ?: return
+        val cfg = app.apiSettings.config.value
+        if (!cfg.ready) {
+            notice = "请先到接口设置里填好地址、密钥和模型。"
+            return
+        }
+        generating = true
+        viewModelScope.launch {
+            try {
+                val made = MemberGenerator.generate(cfg, name, count, wish)
+                made.forEach { app.db.characterDao().save(it) }
+                flow.addMembers(cid, made.map { it.id })
+                notice = "${made.size} 位新成员已加入群聊！"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                notice = "生成失败：${e.message}"
+            } finally {
+                generating = false
+            }
+        }
+    }
 
     private fun run(block: suspend () -> Boolean) {
         viewModelScope.launch { if (!block()) notice = "你没有权限操作该成员，或者这次操作没有成功。" }
