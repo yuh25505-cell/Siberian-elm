@@ -52,7 +52,24 @@ class ReplyNotifier(private val ctx: Context) {
         }
     }
 
+    /** 设置页的“通知测试”：发一条普通消息通知，发出去了返回 true。 */
+    fun test(): Boolean {
+        val n = NotificationCompat.Builder(ctx, CHANNEL_CHAT)
+            .setSmallIcon(android.R.drawable.stat_notify_chat)
+            .setContentTitle("白榆")
+            .setContentText("通知正常")
+            .setAutoCancel(true)
+            .build()
+        return try {
+            NotificationManagerCompat.from(ctx).notify(TEST_ID, n)
+            true
+        } catch (_: SecurityException) {
+            false
+        }
+    }
+
     private companion object {
         const val CHANNEL_CHAT = "message_quiet"
+        const val TEST_ID = 5054
     }
 }

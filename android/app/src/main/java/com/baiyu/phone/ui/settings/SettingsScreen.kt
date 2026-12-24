@@ -85,6 +85,7 @@ fun SettingsScreen(
             }
             ImageCompressSection()
             BackupSection()
+            MaintenanceSection()
             GroupedList {
                 GroupedRow(text = "GitHub 云备份", onClick = { cloud = true })
             }
