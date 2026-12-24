@@ -16,6 +16,7 @@ import com.baiyu.phone.data.settings.ApiSettingsStore
 import com.baiyu.phone.data.settings.BackgroundStore
 import com.baiyu.phone.data.settings.ChatLookStore
 import com.baiyu.phone.data.settings.CheckpointStore
+import com.baiyu.phone.data.settings.CloudStore
 import com.baiyu.phone.data.settings.CoupleStore
 import com.baiyu.phone.data.settings.DesktopStore
 import com.baiyu.phone.data.settings.FontStore
@@ -51,13 +52,16 @@ class BackupExporter(
     private val tukey: TukeyStore,
     private val weibo: WeiboStore
 ) {
-    suspend fun export(target: Uri) = withContext(Dispatchers.IO) {
+    /** stripSecrets：云备份用，去掉各种密钥（GitHub 不让上传带密钥的文件）。 */
+    suspend fun export(target: Uri, stripSecrets: Boolean = false) = withContext(Dispatchers.IO) {
         try {
             val out = ctx.contentResolver.openOutputStream(target, "w")
                 ?: error("没法写入你选的位置")
             ZipOutputStream(BufferedOutputStream(out)).use { zip ->
                 val refs = FileRefs()
-                put(zip, BackupFormat.DATA, buildData(refs).toString().toByteArray())
+                val data = buildData(refs)
+                if (stripSecrets) strip(data.getJSONObject("settings"))
+                put(zip, BackupFormat.DATA, data.toString().toByteArray())
                 zip.putNextEntry(ZipEntry(BackupFormat.MESSAGES))
                 writeMessages(zip, refs)
                 zip.closeEntry()
@@ -72,6 +76,21 @@ class BackupExporter(
         } catch (e: Exception) {
             runCatching { DocumentsContract.deleteDocument(ctx.contentResolver, target) }
             throw e
+        }
+    }
+
+    private fun strip(settings: JSONObject) {
+        settings.optJSONObject("api")?.put("apiKeys", "")?.put("imageKey", "")
+        settings.optJSONObject("cloud")?.put("token", "")
+        settings.optJSONObject("looks")?.optJSONObject("picks")?.let { picks ->
+            val raw = picks.optString(LookStore.NAI)
+            if (raw.isNotEmpty()) picks.put(LookStore.NAI, JSONObject(raw).put("key", "").toString())
+        }
+        // 查岗的数据是直接引用的，先复制一份再改，免得把正在用的密钥清掉
+        settings.optJSONObject("kk")?.let { kk ->
+            val copy = JSONObject(kk.toString())
+            copy.optJSONObject("monitors")?.optJSONObject("voice")?.put("apiKey", "")
+            settings.put("kk", copy)
         }
     }
 
@@ -91,6 +110,7 @@ class BackupExporter(
                     .put("imageKey", cfg.imageKey)
             )
             .put("theme", theme.mode.value.name)
+            .put("cloud", CloudStore.get(ctx).export())
             .put("walletBalance", wallet.balance.value)
             .put("desktop", desktop.export(refs))
             .put("fonts", fonts.export(refs))
