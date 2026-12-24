@@ -1,13 +1,21 @@
 package com.baiyu.phone.ui.characters
 
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
 import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.data.settings.LookStore
 import com.baiyu.phone.ui.components.AppleChoiceDialog
@@ -128,6 +136,44 @@ internal fun SparkRow(cid: String) {
             },
             onDismiss = { askRule = false }
         )
+    }
+}
+
+/** 聊天列表里角色名后面的火花和佩戴的徽章：没开火花、没佩戴就什么都不显示。 */
+@Composable
+internal fun SparkBadges(cid: String) {
+    val context = LocalContext.current
+    val app = context.applicationContext as BaiyuApp
+    val looks by LookStore.get(context).value.collectAsStateWithLifecycle()
+    val raw = looks.sparks[cid]
+    val worn = looks.picks[LookStore.badgeKey(cid)].orEmpty()
+    // 0 表示不显示，null 表示已熄灭
+    val count by produceState<Int?>(0, cid, raw) {
+        val spark = Spark.decode(raw)
+        value = if (!spark.on) 0 else withContext(Dispatchers.IO) {
+            val zone = ZoneId.systemDefault()
+            val talked = app.db.messageDao().recentAll(cid, Int.MAX_VALUE)
+                .filter { it.role == "user" }
+                .map { Instant.ofEpochMilli(it.createdAt).atZone(zone).toLocalDate() }
+                .toSet()
+            streak(talked, spark, LocalDate.now(zone))
+        }
+    }
+    val days = count
+    if (Spark.decode(raw).on) {
+        if (days == null) {
+            Text("🧊", fontSize = 14.sp, modifier = Modifier.padding(start = 6.dp))
+        } else if (days > 0) {
+            Text(
+                "🔥$days",
+                fontSize = 13.sp,
+                color = Color(0xFFFF6F00),
+                modifier = Modifier.padding(start = 6.dp)
+            )
+        }
+    }
+    if (worn.isNotBlank()) {
+        AsyncImage(worn, null, Modifier.padding(start = 4.dp).size(16.dp))
     }
 }
 
