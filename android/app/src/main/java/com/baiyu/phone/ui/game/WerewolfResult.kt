@@ -18,8 +18,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewModelScope
+import androidx.room.withTransaction
 import com.baiyu.phone.BaiyuApp
+import com.baiyu.phone.common.newId
+import com.baiyu.phone.data.entity.MessageEntity
+import com.baiyu.phone.data.entity.MessageStatus
+import com.baiyu.phone.data.entity.MessageType
+import com.baiyu.phone.ui.chat.ShareLink
+import com.baiyu.phone.ui.chat.ShareLinkCodec
 import com.baiyu.phone.ui.components.Avatar
+import kotlinx.coroutines.launch
 
 /** 结算页；点“发送复盘到聊天”后在同一页勾选角色。NPC 没有聊天窗口，可以勾但发送时会跳过。 */
 @Composable
@@ -77,7 +86,7 @@ internal fun WerewolfResult(vm: WerewolfViewModel) {
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 WolfButton("取消", Modifier.weight(1f)) { sharing = false }
-                WolfButton("发送", Modifier.weight(1f), chosen.isNotEmpty()) { vm.share(chosen.filter { it in realIds }) }
+                WolfButton("发送", Modifier.weight(1f), chosen.isNotEmpty()) { sendReview(app, vm, chosen.filter { it in realIds }) }
             }
         } else {
             Text(
@@ -89,5 +98,27 @@ internal fun WerewolfResult(vm: WerewolfViewModel) {
                 WolfButton("返回大厅", Modifier.weight(1f)) { vm.quit() }
             }
         }
+    }
+}
+
+/** 聊天里显示成卡片，给角色的指令只放在 AI 看的内容里，和网页版一致。 */
+private fun sendReview(app: BaiyuApp, vm: WerewolfViewModel, ids: List<String>) {
+    val result = vm.winner ?: return
+    val review = vm.players.joinToString("\n") {
+        "- ${it.name} (${it.role.label}) - ${if (it.id in vm.dead) "淘汰" else "存活"}"
+    }
+    val body = "狼人杀 - 游戏复盘\n\n胜利方：$result\n游戏天数：${vm.day} 天\n\n本局摘要：\n${vm.summary.orEmpty()}\n\n玩家复盘：\n$review"
+    val content = "[系统指令：刚刚结束了一局狼人杀，这是游戏复盘。请根据这个复盘内容，以你的角色人设，和用户聊聊刚才的游戏。]\n\n$body"
+    val card = ShareLinkCodec.encode(ShareLink("狼人杀 - 游戏复盘", "点击查看详细复盘记录", "游戏中心", body))
+    vm.viewModelScope.launch {
+        val now = System.currentTimeMillis()
+        app.db.withTransaction {
+            ids.forEach { id ->
+                app.db.messageDao().save(MessageEntity(newId(), id, "user", content, MessageStatus.DONE, now, MessageType.TEXT, card))
+                app.db.characterDao().touch(id, "狼人杀 - 游戏复盘", now)
+            }
+        }
+        vm.message = "游戏复盘已发送至 ${ids.size} 位AI角色的聊天中！"
+        vm.screen = "hall"
     }
 }
