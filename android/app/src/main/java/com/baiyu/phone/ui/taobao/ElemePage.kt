@@ -24,25 +24,34 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.data.taobao.Food
 import com.baiyu.phone.data.taobao.TaobaoStore
+import com.baiyu.phone.domain.taobao.FoodAi
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import java.util.UUID
 
 private val Blue = Color(0xFF0A84FF)
 
-/** 外卖：蓝色顶部 + 左图右字的美食清单。点一下出选项：点餐、编辑、删除。 */
+/** 外卖：蓝色顶部 + 搜索栏 + 左图右字的美食清单。点一下出选项：点餐、编辑、删除。 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ElemePage(onClose: () -> Unit) {
-    val context = LocalContext.current
-    val store = remember { TaobaoStore.get(context) }
+    val app = LocalContext.current.applicationContext as BaiyuApp
+    val store = remember { TaobaoStore.get(app) }
     val state by store.value.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
     var editing by remember { mutableStateOf<Food?>(null) }
     var actions by remember { mutableStateOf<Food?>(null) }
     var deleting by remember { mutableStateOf<Food?>(null) }
     var ordering by remember { mutableStateOf<Food?>(null) }
+    var keyword by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(false) }
+    var clearing by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf<String?>(null) }
     BackHandler { if (editing != null) editing = null else onClose() }
 
     ordering?.let { food ->
@@ -57,13 +66,56 @@ internal fun ElemePage(onClose: () -> Unit) {
         return
     }
 
+    fun generate(word: String) {
+        if (loading) return
+        val cfg = app.apiSettings.config.value
+        if (!cfg.ready) {
+            notice = "请先配置接口"
+            return
+        }
+        loading = true
+        scope.launch {
+            try {
+                val list = FoodAi.foods(word, cfg)
+                list.forEach { store.saveFood(it) }
+                notice = "已添加 ${list.size} 款美食"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                notice = e.message ?: "生成失败"
+            } finally {
+                loading = false
+            }
+        }
+    }
+
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().background(Blue).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("‹", color = Color.White, fontSize = 30.sp, modifier = Modifier.clickable(onClick = onClose).padding(end = 14.dp))
             Text("外卖", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text(if (loading) "生成中…" else "AI生成", color = Color.White, fontSize = 16.sp, modifier = Modifier.clickable { generate("") }.padding(end = 16.dp))
+            Text("清空", color = Color.White, fontSize = 16.sp, modifier = Modifier.clickable { clearing = true }.padding(end = 16.dp))
             Text("＋", color = Color.White, fontSize = 28.sp, modifier = Modifier.clickable {
                 editing = Food(UUID.randomUUID().toString(), "", 0.0, "", "")
             })
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Card(Modifier.weight(1f)) {
+                Box(Modifier.padding(12.dp)) {
+                    if (keyword.isEmpty()) Text("搜索美食", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 16.sp)
+                    BasicTextField(
+                        value = keyword,
+                        onValueChange = { keyword = it },
+                        singleLine = true,
+                        textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp),
+                        cursorBrush = SolidColor(Blue),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+            Text("搜索", color = Blue, fontSize = 16.sp, modifier = Modifier.clickable {
+                if (keyword.isBlank()) notice = "请输入你想搜索的商品关键词！" else generate(keyword.trim())
+            }.padding(start = 12.dp))
         }
         if (state.foods.isEmpty()) {
             EmptyText("还没有美食")
@@ -118,6 +170,23 @@ internal fun ElemePage(onClose: () -> Unit) {
             ),
             onDismiss = { deleting = null },
         )
+    }
+    if (clearing) {
+        AppleDialog(
+            title = "确认清空",
+            message = "确定要清空饿了么的所有美食吗？此操作无法恢复。",
+            actions = listOf(
+                AppleAction("取消") { clearing = false },
+                AppleAction("清空", AppleAction.Style.Destructive) {
+                    state.foods.forEach { store.deleteFood(it.id) }
+                    clearing = false
+                },
+            ),
+            onDismiss = { clearing = false },
+        )
+    }
+    notice?.let {
+        AppleDialog(title = it, actions = listOf(AppleAction("好", AppleAction.Style.Bold) { notice = null }), onDismiss = { notice = null })
     }
 }
 
