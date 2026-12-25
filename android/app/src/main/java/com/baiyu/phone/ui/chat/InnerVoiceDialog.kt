@@ -37,17 +37,25 @@ import androidx.compose.ui.window.DialogProperties
 import com.baiyu.phone.common.AppState
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.settings.ChatLookStore
+import com.baiyu.phone.data.settings.LookStore
 import com.baiyu.phone.data.settings.VoiceStyle
 import com.baiyu.phone.domain.reply.InnerVoiceCodec
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
+import com.baiyu.phone.ui.components.Avatar
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 /** 心声弹窗：默认显示最新一条（服装/行为/心声/坏心思），右上角“历史”查看全部并可清空，“样式”改标题和颜色。 */
 @Composable
-fun InnerVoiceDialog(items: List<MessageEntity>, onClear: () -> Unit, onDismiss: () -> Unit) {
+fun InnerVoiceDialog(
+    items: List<MessageEntity>,
+    charName: String,
+    myName: String,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit
+) {
     var history by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
@@ -88,7 +96,7 @@ fun InnerVoiceDialog(items: List<MessageEntity>, onClear: () -> Unit, onDismiss:
                         modifier = Modifier.clickable { if (items.isNotEmpty()) confirmClear = true })
                 }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            if (!style.hideLine) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Column(
                 Modifier
                     .weight(1f, fill = false)
@@ -105,6 +113,16 @@ fun InnerVoiceDialog(items: List<MessageEntity>, onClear: () -> Unit, onDismiss:
                     )
                 } else if (!history) {
                     BubbleAvatar(items.first(), null, "", Modifier.align(Alignment.CenterHorizontally).padding(bottom = 10.dp))
+                    Text(
+                        charName,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    )
+                    AdopterRow(
+                        cid, myName, style.adopter.replace("{{user}}", myName.ifBlank { "你" }),
+                        Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp, bottom = 10.dp)
+                    )
                     VoiceCard(items.first(), style, Color.Transparent)
                 } else {
                     items.forEach { m ->
@@ -133,6 +151,16 @@ fun InnerVoiceDialog(items: List<MessageEntity>, onClear: () -> Unit, onDismiss:
                 }
             )
         )
+    }
+}
+
+@Composable
+private fun AdopterRow(cid: String, myName: String, label: String, modifier: Modifier) {
+    val context = LocalContext.current
+    val looks by LookStore.get(context).value.collectAsState()
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Avatar(looks.picks[LookStore.myAvatar(cid)].orEmpty(), myName, 22.dp)
+        Text(label, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

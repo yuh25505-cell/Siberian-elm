@@ -428,6 +428,8 @@ fun ChatScreen(
     if (showVoice) {
         InnerVoiceDialog(
             items = voices,
+            charName = title,
+            myName = myName,
             onClear = vm::clearInnerVoices,
             onDismiss = { showVoice = false }
         )

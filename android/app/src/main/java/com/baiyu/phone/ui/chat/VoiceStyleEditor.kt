@@ -25,6 +25,7 @@ import com.baiyu.phone.data.settings.VoiceStyle
 import com.baiyu.phone.ui.components.AppleInputDialog
 import com.baiyu.phone.ui.components.FieldBlock
 import com.baiyu.phone.ui.components.GroupedList
+import com.baiyu.phone.ui.components.GroupedRow
 import com.baiyu.phone.ui.components.RowDivider
 import com.baiyu.phone.ui.components.ScreenTopBar
 
@@ -97,6 +98,11 @@ internal fun VoiceStyleEditor(cid: String, onClose: () -> Unit) {
                                 Slider(value = style.alpha, onValueChange = { style = style.copy(alpha = it) })
                             }
                         }
+                    }
+                    GroupedList {
+                        FieldBlock("领养人标签", style.adopter, minLines = 1) { style = style.copy(adopter = it) }
+                        RowDivider()
+                        GroupedRow("显示分割线", !style.hideLine) { style = style.copy(hideLine = !style.hideLine) }
                     }
                     GroupedList {
                         TextButton(onClick = { style = VoiceStyle() }, modifier = Modifier.fillMaxWidth()) {
