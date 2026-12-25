@@ -34,6 +34,8 @@ import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.AppleInputDialog
+import com.baiyu.phone.ui.components.AppleProgressDialog
+import com.baiyu.phone.ui.components.RowDivider
 import com.baiyu.phone.ui.components.GroupedActionRow
 import com.baiyu.phone.ui.components.GroupedList
 import com.baiyu.phone.ui.components.ScreenTopBar
@@ -51,6 +53,17 @@ fun SummaryScreen(cid: String) {
     var editing by remember { mutableStateOf<MessageEntity?>(null) }
     var deleting by remember { mutableStateOf<MessageEntity?>(null) }
     var notice by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var choosing by remember { mutableStateOf(false) }
+    var total by remember { mutableStateOf(0) }
+    var rangeStart by remember { mutableStateOf<Int?>(null) }
+    var askStart by remember { mutableStateOf(false) }
+    var askCondenseAll by remember { mutableStateOf(false) }
+    val onNotice: (String, String) -> Unit = { t, msg -> notice = t to msg }
+    fun ready(): Boolean {
+        if (vm.apiReady()) return true
+        notice = "还没设置接口" to "请先到设置里填好接口。"
+        return false
+    }
     val fmt = remember { SimpleDateFormat("yy/M/d HH:mm", Locale.CHINA) }
 
     Column(
@@ -91,6 +104,12 @@ fun SummaryScreen(cid: String) {
                             )
                             Row {
                                 Text(
+                                    "精简",
+                                    fontSize = 16.sp,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.clickable { if (ready()) vm.condense(m, onNotice) }.padding(8.dp)
+                                )
+                                Text(
                                     "编辑",
                                     fontSize = 16.sp,
                                     color = MaterialTheme.colorScheme.primary,
@@ -110,16 +129,81 @@ fun SummaryScreen(cid: String) {
         }
         Box(Modifier.navigationBarsPadding()) {
             GroupedList {
-                GroupedActionRow(if (vm.running) "正在总结…" else "立即手动总结") {
-                    when {
-                        vm.running -> Unit
-                        !vm.apiReady() -> notice = "还没设置接口" to "请先到设置里填好接口。"
-                        else -> vm.summarizeNow { t, msg -> notice = t to msg }
-                    }
+                GroupedActionRow("立即手动总结") { if (ready()) choosing = true }
+                if (items.isNotEmpty()) {
+                    RowDivider()
+                    GroupedActionRow("全部精简") { if (ready()) askCondenseAll = true }
                 }
             }
         }
     }
+
+    if (choosing) {
+        AppleDialog(
+            title = "手动总结",
+            onDismiss = { choosing = false },
+            actions = listOf(
+                AppleAction("总结最新内容") { choosing = false; vm.summarizeLatest(onNotice) },
+                AppleAction("总结指定范围") {
+                    choosing = false
+                    vm.withTotal {
+                        total = it
+                        if (it == 0) notice = "无法总结" to "聊天记录为空，无法进行总结。" else askStart = true
+                    }
+                },
+                AppleAction("取消", AppleAction.Style.Bold) { choosing = false }
+            )
+        )
+    }
+
+    if (askStart) {
+        AppleInputDialog(
+            title = "开始序号 (1 - $total)",
+            initial = "1",
+            confirmText = "下一步",
+            onConfirm = {
+                val n = it.trim().toIntOrNull()
+                askStart = false
+                if (n == null || n !in 1..total) notice = "指定范围" to "请输入有效的开始序号。" else rangeStart = n
+            },
+            onDismiss = { askStart = false }
+        )
+    }
+
+    rangeStart?.let { start ->
+        AppleInputDialog(
+            title = "结束序号 ($start - $total)",
+            initial = total.toString(),
+            confirmText = "总结",
+            onConfirm = {
+                val n = it.trim().toIntOrNull()
+                rangeStart = null
+                if (n == null || n !in start..total) {
+                    notice = "指定范围" to "请输入有效的结束序号。"
+                } else {
+                    vm.summarizeRange(start..n, onNotice)
+                }
+            },
+            onDismiss = { rangeStart = null }
+        )
+    }
+
+    if (askCondenseAll) {
+        AppleDialog(
+            title = "确认全部精简",
+            message = "确定要精简全部 ${items.size} 条总结吗？此操作会覆盖原始内容且不可恢复。",
+            onDismiss = { askCondenseAll = false },
+            actions = listOf(
+                AppleAction("取消") { askCondenseAll = false },
+                AppleAction("精简", AppleAction.Style.Destructive) {
+                    askCondenseAll = false
+                    vm.condenseAll(items, onNotice)
+                }
+            )
+        )
+    }
+
+    if (vm.busyText.isNotEmpty()) AppleProgressDialog(vm.busyText)
 
     editing?.let { m ->
         AppleInputDialog(

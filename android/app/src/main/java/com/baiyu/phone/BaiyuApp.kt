@@ -1,5 +1,6 @@
 package com.baiyu.phone
 
+import com.baiyu.phone.data.settings.ErrorLog
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -66,6 +67,7 @@ class BaiyuApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        ErrorLog.install(this)
         ChatExtras.init(this)
         MemoryStore.get(this)
         ChatLookStore.get(this)

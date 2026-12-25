@@ -38,6 +38,7 @@ fun SettingsScreen(
     var background by rememberSaveable { mutableStateOf(false) }
     var passerby by rememberSaveable { mutableStateOf(false) }
     var sounds by rememberSaveable { mutableStateOf(false) }
+    var errors by rememberSaveable { mutableStateOf(false) }
     var cloud by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = cloud) { cloud = false }
     if (cloud) {
@@ -87,6 +88,9 @@ fun SettingsScreen(
             BackupSection()
             MaintenanceSection()
             GroupedList {
+                GroupedRow(text = "报错记录", onClick = { errors = true })
+            }
+            GroupedList {
                 GroupedRow(text = "GitHub 云备份", onClick = { cloud = true })
             }
             PartialBackupSection()
@@ -95,4 +99,5 @@ fun SettingsScreen(
 
     if (passerby) PasserbyLibraryDialog { passerby = false }
     if (sounds) SoundDialog { sounds = false }
+    if (errors) ErrorLogDialog { errors = false }
 }

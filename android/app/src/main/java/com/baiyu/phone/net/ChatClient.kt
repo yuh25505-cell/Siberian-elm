@@ -1,5 +1,7 @@
 package com.baiyu.phone.net
 
+import kotlin.coroutines.cancellation.CancellationException
+import com.baiyu.phone.data.settings.ErrorLog
 import com.baiyu.phone.common.ImageMark
 import com.baiyu.phone.data.settings.ApiConfig
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -42,10 +44,17 @@ class ChatClient {
         } else {
             compatRequest(cfg, prompt, turns, recent)
         }
-        val raw = send(request)
-        val text = if (gemini) readGemini(raw) else readCompat(raw)
-        if (text.isBlank()) throw IOException("接口没有返回内容")
-        return text
+        try {
+            val raw = send(request)
+            val text = if (gemini) readGemini(raw) else readCompat(raw)
+            if (text.isBlank()) throw IOException("接口没有返回内容")
+            return text
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            ErrorLog.add("接口出错", e.message ?: e.javaClass.simpleName)
+            throw e
+        }
     }
 
     /** 这段话里要带上的图片，转成 base64；文件没了就跳过。 */

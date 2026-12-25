@@ -1,5 +1,6 @@
 package com.baiyu.phone.data.backup
 
+import com.baiyu.phone.data.settings.ErrorLog
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -82,6 +83,7 @@ class BackupExporter(
     private fun strip(settings: JSONObject) {
         settings.optJSONObject("api")?.put("apiKeys", "")?.put("imageKey", "")
         settings.optJSONObject("cloud")?.put("token", "")
+        settings.remove("errorLog")
         // 云备份不带接口预设（里面有密钥）
         settings.optJSONObject("looks")?.optJSONObject("picks")?.remove(LookStore.API_PRESETS)
         settings.optJSONObject("looks")?.optJSONObject("picks")?.let { picks ->
@@ -112,6 +114,7 @@ class BackupExporter(
                     .put("imageKey", cfg.imageKey)
             )
             .put("theme", theme.mode.value.name)
+            .put("errorLog", ErrorLog.read())
             .put("cloud", CloudStore.get(ctx).export())
             .put("walletBalance", wallet.balance.value)
             .put("desktop", desktop.export(refs))

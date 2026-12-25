@@ -42,13 +42,17 @@ class SummaryRunner(private val db: AppDatabase, private val client: ChatClient)
         }
     }
 
+    /** 能总结的聊天条数（指定范围时用来提示 1～多少）。 */
+    suspend fun total(cid: String): Int = messages.sinceDone(cid, -1L).size
+
     /**
-     * 生成一条总结。last 不为空时只总结最后 last 条（自动模式），为空时总结自上次以来的全部（手动）。
+     * 生成一条总结。range 不为空时总结第几条到第几条（从 1 数起）。last 不为空时只总结最后 last 条（自动模式），为空时总结自上次以来的全部（手动）。
      * 没有新内容返回 false；接口出错会抛出异常。
      */
-    suspend fun generate(cid: String, cfg: ApiConfig, last: Int? = null): Boolean {
+    suspend fun generate(cid: String, cfg: ApiConfig, last: Int? = null, range: IntRange? = null): Boolean {
         val c = characters.get(cid) ?: return false
-        var rows = messages.sinceDone(cid, c.summaryLastAt)
+        var rows = messages.sinceDone(cid, if (range == null && last == null) c.summaryLastAt else -1L)
+        if (range != null) rows = rows.filterIndexed { i, _ -> i + 1 in range }
         if (last != null) rows = rows.takeLast(last)
         if (rows.isEmpty()) return false
 
@@ -76,7 +80,8 @@ class SummaryRunner(private val db: AppDatabase, private val client: ChatClient)
         val text = client.complete(cfg, "", listOf("user" to prompt)).trim()
         if (text.isEmpty()) return false
 
-        val end = rows.last().createdAt
+        // 总结的是旧范围时，“上次总结位置”不往回退
+        val end = maxOf(rows.last().createdAt, if (range != null) messages.latestDoneAt(cid) ?: 0L else 0L)
         db.withTransaction {
             messages.save(
                 MessageEntity(
@@ -95,6 +100,14 @@ class SummaryRunner(private val db: AppDatabase, private val client: ChatClient)
     }
 
     suspend fun edit(id: String, text: String) = messages.setContent(id, text)
+
+    /** 把一条总结压成一句话并直接覆盖原文。接口出错会抛出异常。 */
+    suspend fun condense(m: MessageEntity, cfg: ApiConfig) {
+        val prompt = "请你将以下内容精简为一句话的核心摘要，保留最关键的人物、事件和结论，字数控制在20字以内：" +
+            "\n\n--- 内容开始 ---\n${m.content}\n--- 内容结束 ---"
+        val text = client.complete(cfg, "", listOf("user" to prompt)).trim()
+        if (text.isNotEmpty()) messages.setContent(m.id, text)
+    }
 
     /** 删除一条总结；删的是最新的一条，就把“上次总结位置”退回到前一条的位置。 */
     suspend fun remove(cid: String, m: MessageEntity) {
