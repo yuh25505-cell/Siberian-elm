@@ -47,8 +47,8 @@ data class LoveSpace(
 )
 
 /** 按角色编号存；有这个编号就算已开通。不再用到的图片文件会自动删掉。 */
-class LoversStore private constructor(ctx: Context) {
-    private val prefs = ctx.getSharedPreferences("lovers", Context.MODE_PRIVATE)
+class LoversStore private constructor(private val context: Context) {
+    private val prefs = context.getSharedPreferences("lovers", Context.MODE_PRIVATE)
     private val state = MutableStateFlow(
         parse(runCatching { JSONObject(prefs.getString("data", "{}").orEmpty()) }.getOrDefault(JSONObject())) { it }
     )
@@ -66,7 +66,9 @@ class LoversStore private constructor(ctx: Context) {
     /** 改某个角色的空间；没开通的不处理。 */
     fun update(cid: String, change: (LoveSpace) -> LoveSpace) {
         val old = state.value[cid] ?: return
-        save(state.value + (cid to change(old)))
+        val next = change(old)
+        save(state.value + (cid to next))
+        diaryNotice(context, cid, old.diaries, next.diaries)
     }
 
     fun export(ids: Set<String>, refs: FileRefs): JSONObject =
