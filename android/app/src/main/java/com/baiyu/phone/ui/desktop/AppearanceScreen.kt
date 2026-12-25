@@ -115,6 +115,7 @@ fun AppearanceScreen(onOpenMore: () -> Unit, onOpenIcons: () -> Unit, onOpenPres
                 RowDivider()
                 GroupedRow("主屏幕预设", onClick = onOpenPresets)
             }
+            PageTemplateRows()
             GroupedList {
                 TEXT_COLORS.forEachIndexed { i, (name, color) ->
                     if (i > 0) RowDivider()

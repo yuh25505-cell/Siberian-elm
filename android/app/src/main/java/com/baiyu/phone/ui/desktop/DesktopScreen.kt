@@ -1,5 +1,9 @@
 package com.baiyu.phone.ui.desktop
 
+import com.baiyu.phone.ui.chat.rememberPageTemplate
+import com.baiyu.phone.ui.chat.current
+import com.baiyu.phone.ui.chat.DecorLayer
+import com.baiyu.phone.domain.template.TemplatePage
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -127,11 +131,12 @@ fun DesktopScreen(
     val soon: (String) -> () -> Unit = { name -> guard { pending = name } }
 
     val pager = rememberPagerState { 2 }
+    val template = rememberPageTemplate(TemplatePage.DESKTOP)
 
     Box(
         Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(template.page?.current() ?: MaterialTheme.colorScheme.background)
             .pointerInput(editing) {
                 if (editing) return@pointerInput
                 var count = 0
@@ -163,6 +168,8 @@ fun DesktopScreen(
                 modifier = Modifier.fillMaxSize()
             )
         }
+
+        DecorLayer(template.decors.filter { !it.above })
 
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             HorizontalPager(
@@ -212,6 +219,7 @@ fun DesktopScreen(
                 Movable("dock.look", c) { AppIcon("look", "外观设置", "🎨", Color(0xFFFF375F), c, guard(onOpenAppearance)) }
             }
         }
+        DecorLayer(template.decors.filter { it.above })
 
         if (editing) {
             Row(

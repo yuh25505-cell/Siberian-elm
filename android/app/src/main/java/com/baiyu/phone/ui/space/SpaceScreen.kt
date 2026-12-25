@@ -1,5 +1,10 @@
 package com.baiyu.phone.ui.space
 
+import com.baiyu.phone.ui.chat.rememberPageTemplate
+import com.baiyu.phone.ui.chat.current
+import com.baiyu.phone.ui.chat.DecorLayer
+import com.baiyu.phone.domain.template.TemplatePage
+import com.baiyu.phone.domain.template.CardKind
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -105,7 +110,9 @@ private fun SpaceScreen(onClose: () -> Unit) {
         return
     }
 
-    Column(Modifier.fillMaxSize()) {
+    val template = rememberPageTemplate(TemplatePage.SPACE)
+
+    Column(Modifier.fillMaxSize().background(template.page?.current() ?: Color.Transparent)) {
         ScreenTopBar(
             title = if (busy) "生成中…" else "好友动态",
             leading = { TextButton(onClick = onClose) { Text("完成", fontSize = 17.sp) } },
@@ -116,8 +123,10 @@ private fun SpaceScreen(onClose: () -> Unit) {
                 }
             }
         )
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+        DecorLayer(template.decors.filter { !it.above })
         LazyColumn(
-            Modifier.weight(1f).fillMaxWidth().navigationBarsPadding(),
+            Modifier.fillMaxSize().navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item {
@@ -164,6 +173,7 @@ private fun SpaceScreen(onClose: () -> Unit) {
                 val c = characters.firstOrNull { it.id == post.author }
                 SpacePostCard(
                     post = post,
+                    look = template.card(CardKind.SHARE),
                     name = if (post.author == "user") me else c?.name ?: "已删除角色",
                     avatar = if (post.author == "user") space.avatar else c?.avatarPath.orEmpty(),
                     me = me,
@@ -179,6 +189,8 @@ private fun SpaceScreen(onClose: () -> Unit) {
                     }
                 )
             }
+        }
+        DecorLayer(template.decors.filter { it.above })
         }
     }
 

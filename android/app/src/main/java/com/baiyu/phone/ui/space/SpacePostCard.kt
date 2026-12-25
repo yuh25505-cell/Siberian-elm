@@ -1,5 +1,10 @@
 package com.baiyu.phone.ui.space
 
+import com.baiyu.phone.ui.chat.current
+import com.baiyu.phone.ui.chat.corner
+import com.baiyu.phone.ui.chat.borderModifier
+import com.baiyu.phone.ui.chat.CardText
+import com.baiyu.phone.domain.template.CardStyle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -49,7 +54,8 @@ fun SpacePostCard(
     busy: Boolean,
     onReact: () -> Unit,
     onEdit: () -> Unit,
-    onSummon: () -> Unit
+    onSummon: () -> Unit,
+    look: CardStyle = CardStyle()
 ) {
     val context = LocalContext.current
     val store = SpaceStore.get(context)
@@ -62,12 +68,16 @@ fun SpacePostCard(
     val keepText = listOf(post.text, if (post.type == PostType.TEXT_IMAGE) post.desc else "")
         .filter { it.isNotBlank() }.joinToString("\n")
 
+    val shape = look.corner(16)
+
+    CardText(look.text?.current()) {
     Column(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(colors.surface)
+            .clip(shape)
+            .background(look.fill?.current() ?: colors.surface)
+            .then(look.borderModifier(shape))
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -139,6 +149,7 @@ fun SpacePostCard(
                 )
             }
         }
+    }
     }
 
     replyTo?.let { target ->
