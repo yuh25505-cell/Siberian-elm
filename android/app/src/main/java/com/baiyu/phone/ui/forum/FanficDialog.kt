@@ -13,17 +13,24 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.data.forum.FanficPreset
 import com.baiyu.phone.data.forum.ForumStore
+import com.baiyu.phone.data.space.SpaceStore
 import com.baiyu.phone.domain.forum.FanficRequest
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.AppleDialogFrame
 
-/** 居中弹窗：同人文创作要求。chars 是（名字，人设）。篇幅点一下在短篇和长篇连载之间切换。 */
+/** 居中弹窗：同人文创作要求。others 是角色的（名字，人设），第一个可选项是“我”。 */
 @Composable
-internal fun FanficDialog(chars: List<Pair<String, String>>, onDismiss: () -> Unit, onStart: (FanficRequest) -> Unit) {
-    val app = LocalContext.current.applicationContext
+internal fun FanficDialog(others: List<Pair<String, String>>, onDismiss: () -> Unit, onStart: (FanficRequest) -> Unit) {
+    val app = LocalContext.current.applicationContext as BaiyuApp
+    val chars = remember(others) {
+        val name = SpaceStore.get(app).value.value.nickname.ifBlank { "我" }
+        val persona = app.weibo.value.value.profile.userPersona.ifBlank { "一个普通人" }
+        listOf(name to persona) + others
+    }
     val store = remember { ForumStore.get(app) }
     val state by store.value.collectAsStateWithLifecycle()
     var a by remember { mutableStateOf(0) }
