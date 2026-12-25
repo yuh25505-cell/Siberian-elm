@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -30,6 +31,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.baiyu.phone.data.taobao.Product
+import com.baiyu.phone.data.taobao.TaobaoStore
+import com.baiyu.phone.ui.components.AppleAction
+import com.baiyu.phone.ui.components.AppleDialog
 import java.util.UUID
 
 /** 首页：分类胶囊 + 两列商品。点开看详情，长按编辑或删除。 */
@@ -40,6 +44,9 @@ internal fun ShopPage(products: List<Product>, onOpen: (Product) -> Unit, onLong
     var ai by rememberSaveable { mutableStateOf(false) }
     var eleme by rememberSaveable { mutableStateOf(false) }
     var linking by remember { mutableStateOf(false) }
+    var clearing by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val store = remember { TaobaoStore.get(context) }
     if (ai) {
         AiProductPage { ai = false }
         return
@@ -49,12 +56,30 @@ internal fun ShopPage(products: List<Product>, onOpen: (Product) -> Unit, onLong
         return
     }
     if (linking) LinkAddDialog { linking = false }
+    if (clearing) {
+        AppleDialog(
+            title = "确认清空",
+            message = "确定要清空桃宝首页的所有商品吗？此操作将【一并清空购物车】，且无法恢复。",
+            actions = listOf(
+                AppleAction("取消") { clearing = false },
+                AppleAction("清空", AppleAction.Style.Destructive) {
+                    products.forEach {
+                        store.removeFromCart(it.id)
+                        store.deleteProduct(it.id)
+                    }
+                    clearing = false
+                },
+            ),
+            onDismiss = { clearing = false },
+        )
+    }
     val categories = products.map { it.category }.filter { it.isNotBlank() }.distinct()
     val shown = products.filter { category.isBlank() || category !in categories || it.category == category }.sortedBy { it.name }
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("桃宝", color = Orange, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text("清空", color = Orange, fontSize = 16.sp, modifier = Modifier.clickable { clearing = true }.padding(horizontal = 8.dp))
             Text("🍜", fontSize = 22.sp, modifier = Modifier.clickable { eleme = true }.padding(horizontal = 10.dp))
             Text("✨", fontSize = 22.sp, modifier = Modifier.clickable { ai = true }.padding(horizontal = 10.dp))
             Text("🔗", fontSize = 22.sp, modifier = Modifier.clickable { linking = true }.padding(horizontal = 10.dp))
