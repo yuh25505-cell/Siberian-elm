@@ -45,11 +45,11 @@ internal fun GuessScreen(vm: GuessViewModel) {
 private fun GuessSetup(vm: GuessViewModel) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val all by remember { app.db.characterDao().all() }.collectAsState(emptyList())
-    val singles = all.filter { !it.isGroup }
+    val players = gamePlayers(all)
     var picked by rememberSaveable { mutableStateOf("") }
     var giving by rememberSaveable { mutableStateOf(true) }
     var word by rememberSaveable { mutableStateOf("") }
-    val who = singles.firstOrNull { it.id == picked } ?: singles.firstOrNull()
+    val who = (players.firstOrNull { it.first.id == picked } ?: players.firstOrNull())?.first
 
     BackHandler { vm.quit() }
     Column(
@@ -60,19 +60,19 @@ private fun GuessSetup(vm: GuessViewModel) {
     ) {
         Text("你说我猜", color = MaterialTheme.colorScheme.onBackground, fontSize = 30.sp, fontWeight = FontWeight.Bold)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            singles.forEach { c ->
+            players.forEach { (c, label) ->
                 Column(
-                    Modifier.width(68.dp).clickable { picked = c.id },
+                    Modifier.width(76.dp).clickable { picked = c.id },
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box(Modifier.border(3.dp, if (who?.id == c.id) Sun else Color.Transparent, CircleShape).padding(5.dp)) {
                         Avatar(c.avatarPath, c.name, 54.dp)
                     }
-                    Text(c.name, color = MaterialTheme.colorScheme.onBackground, fontSize = 12.sp, maxLines = 1)
+                    Text(label, color = MaterialTheme.colorScheme.onBackground, fontSize = 12.sp, maxLines = 2, textAlign = TextAlign.Center)
                 }
             }
         }
-        if (singles.isEmpty()) Text("还没有角色", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (players.isEmpty()) Text("还没有可以一起玩的好友哦~", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             listOf(true to "我出题", false to "AI出题").forEach { (mine, label) ->
                 Box(
@@ -100,6 +100,9 @@ private fun GuessSetup(vm: GuessViewModel) {
 @Composable
 private fun GuessPlay(vm: GuessViewModel) {
     val who = vm.opponent ?: return
+    val app = LocalContext.current.applicationContext as BaiyuApp
+    val all by remember { app.db.characterDao().all() }.collectAsState(emptyList())
+    val canShare = all.any { it.id == who.id && !it.isGroup }
     var input by rememberSaveable { mutableStateOf("") }
     var leaving by remember { mutableStateOf(false) }
     val list = rememberLazyListState()
@@ -167,7 +170,7 @@ private fun GuessPlay(vm: GuessViewModel) {
                 Text(result, color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     GuessButton("返回大厅", Modifier.weight(1f)) { vm.quit() }
-                    GuessButton("转发给角色", Modifier.weight(1f)) { vm.share() }
+                    if (canShare) GuessButton("转发给角色", Modifier.weight(1f)) { vm.share() }
                 }
             }
         } else {

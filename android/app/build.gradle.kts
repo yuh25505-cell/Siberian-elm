@@ -16,7 +16,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = buildNumber
-        versionName = "5.91.$buildNumber"
+        versionName = "5.92.$buildNumber"
     }
 
     signingConfigs {
@@ -26,7 +26,7 @@ android {
                 storeFile = file(path)
                 storePassword = System.getenv("KEYSTORE_PASSWORD")
                 keyAlias = System.getenv("KEY_ALIAS")
-                keyPassword = System.getenv("KEY_PASSWORD")
+                keyPassword = System.getenv("KEYSTORE_PASSWORD")
             }
         }
     }
