@@ -1,5 +1,6 @@
 package com.baiyu.phone.ui.settings
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -30,7 +31,7 @@ private fun minutesText(seconds: Int) =
 private fun hoursText(hours: Double) =
     if (hours % 1.0 == 0.0) "${hours.toInt()}" else "$hours"
 
-/** 后台活动：总开关、检测间隔、每个角色的频率。 */
+/** 后台活动：总开关、检测间隔、每个角色的频率（可以一个个设，也可以批量设）。 */
 @Composable
 internal fun BackgroundPage() {
     val app = LocalContext.current.applicationContext as BaiyuApp
@@ -40,15 +41,23 @@ internal fun BackgroundPage() {
     var picking by remember { mutableStateOf<CharacterEntity?>(null) }
     var typing by remember { mutableStateOf(false) }
     var typingCooldown by remember { mutableStateOf(false) }
+    // null 表示没在批量设置；否则是勾上的角色
+    var selected by remember { mutableStateOf<Set<String>?>(null) }
+    var batching by remember { mutableStateOf(false) }
+    var nothing by remember { mutableStateOf(false) }
     val relationStore = remember { RelationStore.get(app) }
     val relations by relationStore.value.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { chats = app.db.characterDao().list().filter { !it.isGroup } }
+    BackHandler(enabled = selected != null) { selected = null }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
         ScreenTopBar(title = "后台活动")
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding()) {
             GroupedList {
-                GroupedRow("开启后台活动", config.enabled) { store.save(config.copy(enabled = !config.enabled)) }
+                GroupedRow("开启后台活动", config.enabled) {
+                    selected = null
+                    store.save(config.copy(enabled = !config.enabled))
+                }
             }
             if (config.enabled) {
                 GroupedList {
@@ -65,11 +74,28 @@ internal fun BackgroundPage() {
                     GroupedRow(text = "拉黑冷静期 · ${hoursText(relations.cooldownHours)}小时", onClick = { typingCooldown = true })
                 }
                 if (chats.isNotEmpty()) {
+                    val marks = selected
+                    GroupedList {
+                        if (marks == null) {
+                            GroupedRow(text = "批量设置", onClick = { selected = emptySet() })
+                        } else {
+                            GroupedRow(text = "全选", onClick = { selected = chats.map { it.id }.toSet() })
+                            RowDivider()
+                            GroupedRow(text = "全不选", onClick = { selected = emptySet() })
+                            RowDivider()
+                            GroupedRow(text = "设置频率", onClick = { if (marks.isEmpty()) nothing = true else batching = true })
+                            RowDivider()
+                            GroupedRow(text = "完成", onClick = { selected = null })
+                        }
+                    }
                     GroupedList {
                         chats.forEachIndexed { i, c ->
                             if (i > 0) RowDivider()
                             val level = LEVELS.firstOrNull { it.first == config.levels[c.id].orEmpty() }?.second ?: "关闭"
-                            GroupedRow(text = "${c.name} · $level", onClick = { picking = c })
+                            GroupedRow("${c.name} · $level", marks != null && c.id in marks) {
+                                if (marks == null) picking = c
+                                else selected = if (c.id in marks) marks - c.id else marks + c.id
+                            }
                         }
                     }
                 }
@@ -120,6 +146,30 @@ internal fun BackgroundPage() {
                 }
             } + AppleAction("取消", AppleAction.Style.Bold) { picking = null },
             onDismiss = { picking = null },
+        )
+    }
+
+    if (batching) {
+        AppleDialog(
+            title = "设置频率",
+            actions = LEVELS.map { (key, label) ->
+                AppleAction(label) {
+                    val ids = selected.orEmpty()
+                    val levels = if (key.isEmpty()) config.levels - ids else config.levels + ids.associateWith { key }
+                    store.save(config.copy(levels = levels))
+                    batching = false
+                    selected = null
+                }
+            } + AppleAction("取消", AppleAction.Style.Bold) { batching = false },
+            onDismiss = { batching = false },
+        )
+    }
+
+    if (nothing) {
+        AppleDialog(
+            title = "请先选择角色",
+            actions = listOf(AppleAction("好", AppleAction.Style.Bold) { nothing = false }),
+            onDismiss = { nothing = false },
         )
     }
 }
