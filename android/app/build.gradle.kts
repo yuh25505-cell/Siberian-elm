@@ -16,7 +16,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = buildNumber
-        versionName = "5.70.$buildNumber"
+        versionName = "5.71.$buildNumber"
     }
 
     signingConfigs {
@@ -50,20 +50,6 @@ android {
     }
 }
 
-/** 打包时把网页版的头像框清单带进安装包，内置头像框从这里读。 */
-abstract class CopyFramesTask : DefaultTask() {
-    @get:InputFile
-    abstract val source: RegularFileProperty
-
-    @get:OutputDirectory
-    abstract val outputDir: DirectoryProperty
-
-    @TaskAction
-    fun run() {
-        source.get().asFile.copyTo(outputDir.get().file("avatar-frames.js").asFile, overwrite = true)
-    }
-}
-
 /** 打包时从网页版里摘出塔罗牌组带进安装包。删网页版之前要先把它挪进 assets。 */
 abstract class CopyTarotTask : DefaultTask() {
     @get:InputFile
@@ -81,10 +67,6 @@ abstract class CopyTarotTask : DefaultTask() {
 
 androidComponents {
     onVariants { variant ->
-        val copy = tasks.register<CopyFramesTask>("copy${variant.name}Frames") {
-            source.set(rootProject.layout.projectDirectory.file("../avatar-frames.js"))
-        }
-        variant.sources.assets?.addGeneratedSourceDirectory(copy, CopyFramesTask::outputDir)
         val tarot = tasks.register<CopyTarotTask>("copy${variant.name}Tarot") {
             source.set(rootProject.layout.projectDirectory.file("../index.html"))
         }
