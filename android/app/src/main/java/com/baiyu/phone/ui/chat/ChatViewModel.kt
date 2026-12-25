@@ -4,8 +4,10 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.paging.cachedIn
+import com.baiyu.phone.common.Remark
 import com.baiyu.phone.data.files.ChatImage
 import com.baiyu.phone.data.lovers.LoversStore
+import com.baiyu.phone.data.settings.LookStore
 import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.data.entity.CharacterEntity
 import com.baiyu.phone.data.entity.MessageEntity
@@ -80,17 +82,17 @@ class ChatViewModel(private val app: BaiyuApp, private val cid: String) : ViewMo
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "我")
 
     /**
-     * 标题：平时是角色名（群聊是“群名(人数)”，人数含我自己）；
+     * 标题：平时是备注名或角色名（群聊是“群名(人数)”，人数含我自己）；
      * 等待回复时显示“对方正在输入...”（群聊“成员正在输入...”），线下模式显示“对方正在赴约中...”。
      */
-    val title = combine(character, repo.isBusy(cid)) { c, b ->
+    val title = combine(character, repo.isBusy(cid), LookStore.get(app).value) { c, b, looks ->
         when {
             c == null -> ""
             b && c.offlineEnabled -> "对方正在赴约中..."
             b && c.isGroup -> "成员正在输入..."
             b -> "对方正在输入..."
             c.isGroup -> "${c.name}(${c.members.split(',').count { it.isNotBlank() } + 1})"
-            else -> c.name
+            else -> Remark.of(looks.picks, c)
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
 

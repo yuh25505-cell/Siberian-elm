@@ -20,7 +20,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** 设定页里的“记忆互通”和“时间感知”，单聊和群聊共用，改了马上生效。 */
+/** 设定页里的“记忆互通”“时间感知”和用量统计，单聊和群聊共用，改了马上生效。 */
 @Composable
 internal fun ChatContextSection(cid: String) {
     val app = LocalContext.current.applicationContext as BaiyuApp
@@ -54,6 +54,7 @@ internal fun ChatContextSection(cid: String) {
             GroupedValueRow("自定义时间", custom.ifBlank { "未设置" }) { editingTime = true }
         }
     }
+    UsageRow(cid)
 
     if (picking) {
         AppleChoiceDialog(

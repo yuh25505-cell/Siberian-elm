@@ -42,6 +42,8 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.baiyu.phone.BaiyuApp
+import com.baiyu.phone.common.Remark
+import com.baiyu.phone.data.settings.LookStore
 import com.baiyu.phone.data.settings.Relation
 import com.baiyu.phone.data.settings.RelationStore
 import com.baiyu.phone.common.formatListTime
@@ -69,10 +71,13 @@ fun CharacterListScreen(
     val app = LocalContext.current.applicationContext as BaiyuApp
     val vm: CharacterListViewModel = viewModel { CharacterListViewModel(app.characters, app.cardImporter) }
     val list by vm.characters.collectAsStateWithLifecycle()
-    val spaceUnread = SpaceStore.get(app).value.collectAsStateWithLifecycle().value.unread
+    val space = SpaceStore.get(app).value.collectAsStateWithLifecycle().value
+    val spaceUnread = space.unread
+    val looks by LookStore.get(app).value.collectAsStateWithLifecycle()
 
     val relations by RelationStore.get(app).value.collectAsStateWithLifecycle()
 
+    var folded by remember { mutableStateOf(setOf<String>()) }
     var creating by remember { mutableStateOf(false) }
     var menuFor by remember { mutableStateOf<CharacterEntity?>(null) }
     var deleting by remember { mutableStateOf<CharacterEntity?>(null) }
@@ -90,6 +95,101 @@ fun CharacterListScreen(
                     importFailed = true
                 }
             }
+        }
+    }
+
+    // 顺序同网页版：置顶 → 各好友分组（按组里最新消息排）→ 群聊和没分组的
+    val pinned = list.filter { it.isPinned }.sortedByDescending { it.updatedAt }
+    val others = list.filter { !it.isPinned }.sortedByDescending { it.updatedAt }
+    val sections = space.groups
+        .map { g -> g to others.filter { c -> !c.isGroup && space.groups.firstOrNull { c.id in it.members }?.id == g.id } }
+        .filter { it.second.isNotEmpty() }
+        .sortedByDescending { it.second.first().updatedAt }
+    val grouped = sections.flatMap { s -> s.second.map { it.id } }.toSet()
+    val rest = others.filter { it.id !in grouped }
+
+    val row: @Composable (CharacterEntity) -> Unit = { c ->
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(
+                    if (c.isPinned) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                    else Color.Transparent
+                )
+                .combinedClickable(
+                    onClick = { onOpenChat(c.id) },
+                    onLongClick = { menuFor = c }
+                )
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Avatar(c.avatarPath, c.name, 50.dp)
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                Remark.of(looks.picks, c),
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            if (!c.isGroup) SparkBadges(c.id)
+                        }
+                        Text(
+                            formatListTime(c.updatedAt),
+                            fontSize = 14.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 8.dp)
+                        )
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val relation = relations.of(c.id)
+                        Text(
+                            when (relation.status) {
+                                Relation.PENDING_USER -> "[好友申请] ${relation.reason}"
+                                Relation.BLOCKED_BY_AI -> "[你已被对方拉黑]"
+                                else -> c.lastPreview
+                            },
+                            fontSize = 15.sp,
+                            color = when (relation.status) {
+                                Relation.PENDING_USER -> Color(0xFFFF9500)
+                                Relation.BLOCKED_BY_AI -> MaterialTheme.colorScheme.error
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (c.unreadCount > 0) {
+                            Text(
+                                text = if (c.unreadCount > 99) "99+" else c.unreadCount.toString(),
+                                fontSize = 12.sp,
+                                color = Color.White,
+                                modifier = Modifier
+                                    .padding(start = 8.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.error)
+                                    .padding(horizontal = 7.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
+                }
+            }
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 78.dp),
+                color = MaterialTheme.colorScheme.outlineVariant
+            )
         }
     }
 
@@ -117,90 +217,34 @@ fun CharacterListScreen(
                 .background(MaterialTheme.colorScheme.surface),
             contentPadding = PaddingValues(bottom = 24.dp)
         ) {
-            items(list, key = { it.id }) { c ->
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(
-                            if (c.isPinned) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                            else Color.Transparent
-                        )
-                        .combinedClickable(
-                            onClick = { onOpenChat(c.id) },
-                            onLongClick = { menuFor = c }
-                        )
-                ) {
+            items(pinned, key = { it.id }) { row(it) }
+            sections.forEach { (group, members) ->
+                val closed = group.id in folded
+                item(key = "group:${group.id}") {
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { folded = if (closed) folded - group.id else folded + group.id }
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Avatar(c.avatarPath, c.name, 50.dp)
-                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        c.name,
-                                        fontSize = 17.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false)
-                                    )
-                                    if (!c.isGroup) SparkBadges(c.id)
-                                }
-                                Text(
-                                    formatListTime(c.updatedAt),
-                                    fontSize = 14.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(start = 8.dp)
-                                )
-                            }
-                            Row(
-                                Modifier.fillMaxWidth().padding(top = 2.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                val relation = relations.of(c.id)
-                                Text(
-                                    when (relation.status) {
-                                        Relation.PENDING_USER -> "[好友申请] ${relation.reason}"
-                                        Relation.BLOCKED_BY_AI -> "[你已被对方拉黑]"
-                                        else -> c.lastPreview
-                                    },
-                                    fontSize = 15.sp,
-                                    color = when (relation.status) {
-                                        Relation.PENDING_USER -> Color(0xFFFF9500)
-                                        Relation.BLOCKED_BY_AI -> MaterialTheme.colorScheme.error
-                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                if (c.unreadCount > 0) {
-                                    Text(
-                                        text = if (c.unreadCount > 99) "99+" else c.unreadCount.toString(),
-                                        fontSize = 12.sp,
-                                        color = Color.White,
-                                        modifier = Modifier
-                                            .padding(start = 8.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.error)
-                                            .padding(horizontal = 7.dp, vertical = 1.dp)
-                                    )
-                                }
-                            }
-                        }
+                        Text(
+                            if (closed) "▸" else "▾",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            group.name,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 6.dp)
+                        )
                     }
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 78.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant
-                    )
                 }
+                if (!closed) items(members, key = { it.id }) { row(it) }
             }
+            items(rest, key = { it.id }) { row(it) }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Row(Modifier.fillMaxWidth().navigationBarsPadding()) {
@@ -289,7 +333,7 @@ fun CharacterListScreen(
 
     menuFor?.let { c ->
         AppleDialog(
-            title = c.name,
+            title = Remark.of(looks.picks, c),
             onDismiss = { menuFor = null },
             actions = listOf(
                 AppleAction(if (c.isPinned) "取消置顶" else "置顶") { menuFor = null; vm.togglePin(c) },

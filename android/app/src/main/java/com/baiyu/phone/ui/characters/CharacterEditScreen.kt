@@ -113,6 +113,7 @@ fun CharacterEditScreen(
             GroupedList {
                 FieldRow("名字", vm.name) { vm.name = it }
             }
+            if (!vm.isNew) RemarkGroupSection(id)
             GroupedList {
                 FieldBlock("角色设定", vm.aiPersona, minLines = 6) { vm.aiPersona = it }
             }
