@@ -16,6 +16,9 @@ object MessageType {
     /** 情侣空间邀请卡片。extra 是状态：pending / accepted / rejected。 */
     const val LOVERS_INVITE = "lovers_space_invitation"
 
+    /** 情侣空间解除卡片（“情侣空间已解除”）。我解除的靠右显示。 */
+    const val LOVERS_DISCONNECT = "lovers_space_disconnect"
+
     /** 查岗线索卡片。content 是给AI看的整句话，extra 里是房间、物品、发现的内容。 */
     const val KK_ITEM = "kk_item_share"
 

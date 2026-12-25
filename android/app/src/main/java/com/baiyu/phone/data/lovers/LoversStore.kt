@@ -58,6 +58,11 @@ class LoversStore private constructor(ctx: Context) {
         if (cid !in state.value) save(state.value + (cid to LoveSpace()))
     }
 
+    /** 关掉某个角色的空间：里面的说说、信、照片等全部清掉，以后可以重新开通。 */
+    fun close(cid: String) {
+        if (cid in state.value) save(state.value - cid)
+    }
+
     /** 改某个角色的空间；没开通的不处理。 */
     fun update(cid: String, change: (LoveSpace) -> LoveSpace) {
         val old = state.value[cid] ?: return
