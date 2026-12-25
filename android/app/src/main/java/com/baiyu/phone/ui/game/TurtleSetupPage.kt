@@ -32,7 +32,7 @@ internal val Sea = Color(0xFF0A9396)
 internal fun TurtleSetupPage(vm: TurtleViewModel) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val all by remember { app.db.characterDao().all() }.collectAsState(emptyList())
-    val singles = all.filter { !it.isGroup }
+    val players = gamePlayers(all)
     var picked by rememberSaveable { mutableStateOf(listOf<String>()) }
     var choice by rememberSaveable { mutableStateOf(TurtleProvider.RANDOM) }
     var type by rememberSaveable { mutableStateOf("") }
@@ -71,17 +71,17 @@ internal fun TurtleSetupPage(vm: TurtleViewModel) {
                 TurtleField(answer, "谜底", 3) { answer = it }
             }
             if (choice != TurtleProvider.ME) TurtleField(type, "题目类型", 1) { type = it }
-            if (singles.isEmpty()) {
-                Text("还没有角色", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(8.dp))
+            if (players.isEmpty()) {
+                Text("还没有可以一起玩的好友哦~", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(8.dp))
             }
-            singles.forEach { c ->
-                PlayerRow(c.avatarPath, c.name, c.id in picked) {
+            players.forEach { (c, label) ->
+                PlayerRow(c.avatarPath, label, c.id in picked) {
                     picked = if (c.id in picked) picked - c.id else picked + c.id
                 }
             }
         }
         TurtleButton("开始游戏", Modifier.navigationBarsPadding().padding(16.dp).fillMaxWidth()) {
-            vm.start(singles.filter { it.id in picked }, choice, type, riddle, answer)
+            vm.start(players.map { it.first }.filter { it.id in picked }, choice, type, riddle, answer)
         }
     }
 }

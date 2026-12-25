@@ -48,7 +48,7 @@ internal fun UndercoverScreen(vm: UndercoverViewModel) {
 private fun SpySetup(vm: UndercoverViewModel) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val all by remember { app.db.characterDao().all() }.collectAsState(emptyList())
-    val singles = all.filter { !it.isGroup }
+    val players = gamePlayers(all)
     var random by rememberSaveable { mutableStateOf(false) }
     var count by rememberSaveable { mutableStateOf(5) }
     var picked by rememberSaveable { mutableStateOf(listOf<String>()) }
@@ -65,7 +65,7 @@ private fun SpySetup(vm: UndercoverViewModel) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(28.dp)) {
                     SpyChip("－", false) { if (count > 2) count-- }
                     Text("$count", color = MaterialTheme.colorScheme.onBackground, fontSize = 64.sp, fontWeight = FontWeight.Bold)
-                    SpyChip("＋", false) { if (count < singles.size) count++ }
+                    SpyChip("＋", false) { if (count < players.size) count++ }
                 }
             }
         } else {
@@ -75,7 +75,7 @@ private fun SpySetup(vm: UndercoverViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                items(singles, key = { it.id }) { c ->
+                items(players, key = { it.first.id }) { (c, label) ->
                     val on = c.id in picked
                     Column(
                         Modifier.clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surface)
@@ -85,17 +85,17 @@ private fun SpySetup(vm: UndercoverViewModel) {
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Avatar(c.avatarPath, c.name, 52.dp)
-                        Text(c.name, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, maxLines = 1)
+                        Text(label, color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, maxLines = 2, textAlign = TextAlign.Center)
                     }
                 }
             }
         }
         SpyButton(if (vm.busy) "AI正在出题…" else "开始游戏", Modifier.fillMaxWidth().padding(top = 12.dp), !vm.busy) {
             if (random) {
-                if (singles.size < count) vm.message = "可用玩家不足！需要 $count 人，但只有 ${singles.size} 人可选。"
-                else vm.start(singles.shuffled().take(count))
+                if (players.size < count) vm.message = "可用玩家不足！需要 $count 人，但只有 ${players.size} 人可选。"
+                else vm.start(players.map { it.first }.shuffled().take(count))
             } else {
-                vm.start(singles.filter { it.id in picked })
+                vm.start(players.map { it.first }.filter { it.id in picked })
             }
         }
     }
@@ -103,6 +103,9 @@ private fun SpySetup(vm: UndercoverViewModel) {
 
 @Composable
 private fun SpyPlay(vm: UndercoverViewModel) {
+    val app = LocalContext.current.applicationContext as BaiyuApp
+    val real by remember { app.db.characterDao().all() }.collectAsState(emptyList())
+    val realIds = real.filter { !it.isGroup }.map { it.id }.toSet()
     var leaving by remember { mutableStateOf(false) }
     var sharing by remember { mutableStateOf(false) }
     var input by rememberSaveable { mutableStateOf("") }
@@ -269,7 +272,7 @@ private fun SpyPlay(vm: UndercoverViewModel) {
                 SpyButton("取消", Modifier.weight(1f)) { sharing = false }
                 SpyButton("分享", Modifier.weight(1f), chosen.isNotEmpty()) {
                     sharing = false
-                    vm.share(chosen)
+                    vm.share(chosen.filter { it in realIds })
                 }
             }
         }
