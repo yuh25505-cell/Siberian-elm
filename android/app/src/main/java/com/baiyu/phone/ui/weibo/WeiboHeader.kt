@@ -8,6 +8,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.baiyu.phone.BaiyuApp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -28,7 +32,12 @@ internal fun WeiboHeader(
     onEdit: () -> Unit,
     onAvatar: () -> Unit,
     onCover: () -> Unit,
+    onFollowing: () -> Unit,
 ) {
+    val app = LocalContext.current.applicationContext as BaiyuApp
+    val state by app.weibo.value.collectAsStateWithLifecycle()
+    val followingCount = weiboFollowing().size
+    val postCount = state.posts.count { it.authorId == "user" }
     Column(Modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth().height(190.dp)) {
             Box(
@@ -66,11 +75,12 @@ internal fun WeiboHeader(
             if (profile.profession.isNotBlank()) {
                 Text(profile.profession, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
             }
-            Text(
-                "${profile.followingCount.ifBlank { "0" }} 关注    ${profile.fansCount.ifBlank { "0" }} 粉丝",
-                color = MaterialTheme.colorScheme.onBackground,
-                fontSize = 15.sp,
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                val color = MaterialTheme.colorScheme.onBackground
+                Text("$followingCount 关注", color = color, fontSize = 15.sp, modifier = Modifier.clickable { onFollowing() })
+                Text("$postCount 微博", color = color, fontSize = 15.sp)
+                Text("${profile.fansCount.ifBlank { "0" }} 粉丝", color = color, fontSize = 15.sp)
+            }
             WeiboPersonaEntry()
         }
         HorizontalDivider(thickness = 6.dp, color = MaterialTheme.colorScheme.surfaceVariant)

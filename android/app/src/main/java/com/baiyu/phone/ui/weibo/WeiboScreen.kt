@@ -46,6 +46,7 @@ internal fun WeiboMineTab() {
     var writing by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     var acting by remember { mutableStateOf(false) }
+    var following by remember { mutableStateOf(false) }
     var actBusy by remember { mutableStateOf(false) }
     var commentOn by remember { mutableStateOf<Pair<Long, WeiboComment?>?>(null) }
     var deleting by remember { mutableStateOf<Long?>(null) }
@@ -122,6 +123,7 @@ internal fun WeiboMineTab() {
                     onEdit = { editing = true },
                     onAvatar = { imageMenu = PICK_AVATAR },
                     onCover = { imageMenu = PICK_COVER },
+                    onFollowing = { following = true },
                 )
             }
             items(state.posts, key = { it.id }) { post ->
@@ -162,6 +164,7 @@ internal fun WeiboMineTab() {
             act(id, type, hint)
         }
     }
+    if (following) WeiboFollowingList { following = false }
     if (writing) {
         WeiboFieldsDialog(
             "发微博",
@@ -206,12 +209,11 @@ internal fun WeiboMineTab() {
                 "昵称" to profile.nickname,
                 "职业" to profile.profession,
                 "粉丝" to profile.fansCount,
-                "关注" to profile.followingCount,
             ),
             { editing = false },
         ) { v ->
             app.weibo.updateProfile {
-                it.copy(nickname = v[0].trim(), profession = v[1].trim(), fansCount = v[2].trim(), followingCount = v[3].trim())
+                it.copy(nickname = v[0].trim(), profession = v[1].trim(), fansCount = v[2].trim())
             }
             editing = false
         }
