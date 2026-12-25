@@ -120,7 +120,7 @@ internal fun WerewolfPlay(vm: WerewolfViewModel) {
             when (wait) {
                 is WolfWait.Speak -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surface).padding(12.dp)) {
-                        if (input.isEmpty()) Text("请输入你的发言", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 16.sp)
+                        if (input.isEmpty()) Text("请输入你的发言...", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 16.sp)
                         BasicTextField(
                             value = input,
                             onValueChange = { input = it },
@@ -145,10 +145,10 @@ internal fun WerewolfPlay(vm: WerewolfViewModel) {
                         }
                     }
                 }
-                is WolfWait.Witch -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    wait.saveName?.let { WolfButton("救 $it", Modifier.weight(1f)) { wait.done.complete("save") } }
-                    if (wait.canPoison) WolfButton("用毒药", Modifier.weight(1f)) { wait.done.complete("poison") }
-                    WolfButton("跳过", Modifier.weight(1f)) { wait.done.complete("none") }
+                is WolfWait.Witch -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    wait.saveName?.let { WolfButton("使用解药救 $it", Modifier.fillMaxWidth()) { wait.done.complete("save") } }
+                    if (wait.canPoison) WolfButton("使用毒药", Modifier.fillMaxWidth()) { wait.done.complete("poison") }
+                    WolfButton("跳过", Modifier.fillMaxWidth()) { wait.done.complete("none") }
                 }
                 else -> Text(
                     if (vm.me?.id in vm.dead) "你已淘汰，正在观战" else "等待其他玩家…",
