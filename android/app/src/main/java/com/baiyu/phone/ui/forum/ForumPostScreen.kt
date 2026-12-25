@@ -5,7 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -24,6 +24,7 @@ import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.data.forum.ForumComment
 import com.baiyu.phone.data.forum.ForumPost
 import com.baiyu.phone.data.forum.ForumStore
+import com.baiyu.phone.data.space.SpaceStore
 import com.baiyu.phone.domain.forum.ForumCommentRunner
 import com.baiyu.phone.net.ChatClient
 import com.baiyu.phone.ui.components.AppleAction
@@ -35,10 +36,27 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import org.json.JSONArray
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.UUID
 
 private val commentScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 private var commenting by mutableStateOf(false)
+
+private fun deleteComment(store: ForumStore, postId: String, commentId: String) {
+    val data = store.export()
+    val posts = data.getJSONArray("posts")
+    for (i in 0 until posts.length()) {
+        val p = posts.getJSONObject(i)
+        if (p.optString("id") != postId) continue
+        val old = p.getJSONArray("comments")
+        val kept = (0 until old.length()).map { old.getJSONObject(it) }.filter { it.optString("id") != commentId }
+        p.put("comments", JSONArray(kept))
+    }
+    store.restore(data)
+}
 
 /** 帖子详情：正文、评论楼层、底部写评论。点某条评论就是回复它。连载章节帖子顶部多一条追更栏。 */
 @Composable
@@ -47,10 +65,12 @@ internal fun ForumPostScreen(post: ForumPost, onBack: () -> Unit) {
     val store = remember { ForumStore.get(app) }
     val runner = remember { ForumCommentRunner(store, ChatClient()) }
     val state by store.value.collectAsStateWithLifecycle()
+    val myName = SpaceStore.get(app).value.value.nickname.ifBlank { "我" }
     var input by rememberSaveable { mutableStateOf("") }
     var replyTo by rememberSaveable { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var sharing by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<String?>(null) }
     BackHandler { onBack() }
     val series = if (post.seriesId.isBlank()) null else state.series.firstOrNull { it.id == post.seriesId }
 
@@ -90,7 +110,14 @@ internal fun ForumPostScreen(post: ForumPost, onBack: () -> Unit) {
                     Text(post.title, color = main, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         NameAvatar(post.author, 32.dp)
-                        Text(post.author, color = sub)
+                        Column {
+                            Text(post.author, color = sub)
+                            Text(
+                                SimpleDateFormat("yyyy/M/d HH:mm:ss", Locale.CHINA).format(Date(post.timestamp)),
+                                color = sub,
+                                fontSize = 12.sp,
+                            )
+                        }
                     }
                     if (series != null) {
                         Column(
@@ -124,14 +151,18 @@ internal fun ForumPostScreen(post: ForumPost, onBack: () -> Unit) {
                     Text("评论 ${post.comments.size}", color = main, fontWeight = FontWeight.SemiBold)
                 }
             }
-            items(post.comments, key = { it.id }) { c ->
-                Column(Modifier.fillMaxWidth().clickable { replyTo = c.author }.padding(vertical = 10.dp)) {
+            itemsIndexed(post.comments, key = { _, c -> c.id }) { index, c ->
+                Column(Modifier.fillMaxWidth().clickable { if (c.author != myName) replyTo = c.author }.padding(vertical = 10.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         NameAvatar(c.author, 34.dp)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(c.author, color = sub, fontWeight = FontWeight.SemiBold)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(c.author, color = sub, fontWeight = FontWeight.SemiBold)
+                                Text("${index + 1}楼", color = sub, fontSize = 12.sp)
+                            }
                             Text(c.content, color = main)
                         }
+                        Text("×", color = sub, fontSize = 20.sp, modifier = Modifier.clickable { deleting = c.id }.padding(horizontal = 6.dp))
                     }
                     HorizontalDivider(Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.surfaceVariant)
                 }
@@ -154,7 +185,7 @@ internal fun ForumPostScreen(post: ForumPost, onBack: () -> Unit) {
                         val text = replyTo?.let { "回复 @$it：${input.trim()}" } ?: input.trim()
                         store.addComments(
                             post.id,
-                            listOf(ForumComment(UUID.randomUUID().toString(), "我", text, System.currentTimeMillis())),
+                            listOf(ForumComment(UUID.randomUUID().toString(), myName, text, System.currentTimeMillis())),
                         )
                         input = ""
                         replyTo = null
@@ -165,6 +196,20 @@ internal fun ForumPostScreen(post: ForumPost, onBack: () -> Unit) {
     }
 
     if (sharing) ForumShareDialog(post) { sharing = false }
+    deleting?.let { id ->
+        AppleDialog(
+            title = "删除评论",
+            message = "确定要删除这条评论吗？",
+            actions = listOf(
+                AppleAction("取消") { deleting = null },
+                AppleAction("删除", AppleAction.Style.Destructive) {
+                    deleteComment(store, post.id, id)
+                    deleting = null
+                },
+            ),
+            onDismiss = { deleting = null },
+        )
+    }
     error?.let {
         AppleDialog(
             title = it,
@@ -177,6 +222,7 @@ internal fun ForumPostScreen(post: ForumPost, onBack: () -> Unit) {
 /** 居中弹窗：自己发帖。分类写成 #标签。 */
 @Composable
 internal fun CreatePostDialog(groupId: String, onDismiss: () -> Unit, onCreate: (ForumPost) -> Unit) {
+    val app = LocalContext.current.applicationContext as BaiyuApp
     var title by remember { mutableStateOf("") }
     var content by remember { mutableStateOf("") }
     var tags by remember { mutableStateOf("") }
@@ -190,7 +236,7 @@ internal fun CreatePostDialog(groupId: String, onDismiss: () -> Unit, onCreate: 
                         ForumPost(
                             id = UUID.randomUUID().toString(),
                             groupId = groupId,
-                            author = "我",
+                            author = SpaceStore.get(app).value.value.nickname.ifBlank { "我" },
                             title = title.trim(),
                             content = content.trim(),
                             categories = Regex("#([^\\s#]+)").findAll(tags).map { it.groupValues[1] }.toList(),
