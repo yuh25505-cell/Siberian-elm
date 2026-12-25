@@ -1,5 +1,6 @@
 package com.baiyu.phone.ui.components
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,7 +19,8 @@ import androidx.compose.ui.unit.sp
 fun ScreenTopBar(
     title: String,
     leading: (@Composable () -> Unit)? = null,
-    trailing: (@Composable () -> Unit)? = null
+    trailing: (@Composable () -> Unit)? = null,
+    onTitleClick: (() -> Unit)? = null
 ) {
     Box(
         modifier = Modifier
@@ -29,7 +31,8 @@ fun ScreenTopBar(
         Box(Modifier.align(Alignment.CenterStart)) { leading?.invoke() }
         Text(
             text = title,
-            modifier = Modifier.align(Alignment.Center).padding(horizontal = 72.dp),
+            modifier = Modifier.align(Alignment.Center).padding(horizontal = 72.dp)
+                .then(if (onTitleClick != null) Modifier.clickable(onClick = onTitleClick) else Modifier),
             fontSize = 17.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,

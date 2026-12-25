@@ -37,7 +37,8 @@ internal fun ChatTopBar(
     cid: String,
     isGroup: Boolean,
     avatar: AvatarStyle,
-    menu: @Composable () -> Unit
+    menu: @Composable () -> Unit,
+    onTitle: (() -> Unit)? = null
 ) {
     val back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     val hasTitle = TopPart.TITLE in parts
@@ -56,7 +57,8 @@ internal fun ChatTopBar(
                 TopPart.AVATAR -> if (!isGroup) TopAvatar(cid, avatar)
                 TopPart.TITLE -> Text(
                     text = title,
-                    modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
+                    modifier = Modifier.weight(1f).padding(horizontal = 4.dp)
+                        .then(if (onTitle != null) Modifier.clickable(onClick = onTitle) else Modifier),
                     fontSize = 17.sp,
                     fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center,

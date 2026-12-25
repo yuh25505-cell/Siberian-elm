@@ -48,9 +48,11 @@ import com.baiyu.phone.common.AppState
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.entity.MessageStatus
 import com.baiyu.phone.data.lovers.LoversStore
+import com.baiyu.phone.data.settings.LookStore
 import com.baiyu.phone.data.settings.Relation
 import com.baiyu.phone.data.settings.RelationStore
 import com.baiyu.phone.domain.RelationFlow
+import com.baiyu.phone.domain.StatusText
 import com.baiyu.phone.domain.group.GroupMeta
 import com.baiyu.phone.domain.reply.BubblePreview
 import com.baiyu.phone.domain.reply.Poll
@@ -103,6 +105,7 @@ fun ChatScreen(
     val canEditNotice = meta.isOwner(GroupMeta.USER) || meta.isAdmin(GroupMeta.USER)
 
     var needApi by remember { mutableStateOf(false) }
+    var editStatus by remember { mutableStateOf(false) }
     var showVoice by remember { mutableStateOf(false) }
     var showNotice by remember { mutableStateOf(false) }
     var showStickers by remember { mutableStateOf(false) }
@@ -201,7 +204,10 @@ fun ChatScreen(
     val source = looks.of(cid).template
     val template = remember(source) { templateOf(source) }
     val pageColor = template.page?.current()
-    val titleText = status?.takeIf { !isGroup && !busy && it.isNotBlank() }?.let { "$title · $it" } ?: title
+    val userLooks by LookStore.get(app).value.collectAsStateWithLifecycle()
+    val statusText = StatusText.of(userLooks.picks[StatusText.key(cid)], status)
+    val titleText = if (!isGroup && !busy && title.isNotBlank()) "$title · $statusText" else title
+    val onTitle: (() -> Unit)? = if (!isGroup && !busy) ({ editStatus = true }) else null
 
     /** 顶部栏右边的菜单：重新生成、公告/心声、设定。 */
     val menuButtons: @Composable () -> Unit = {
@@ -248,7 +254,7 @@ fun ChatScreen(
                                 onCancel = { picked = emptySet() }
                             )
                         } else if (template.top == DEFAULT_TOP) {
-                            ScreenTopBar(title = titleText, trailing = menuButtons)
+                            ScreenTopBar(title = titleText, trailing = menuButtons, onTitleClick = onTitle)
                         } else {
                             ChatTopBar(
                                 parts = template.top,
@@ -256,7 +262,8 @@ fun ChatScreen(
                                 cid = cid,
                                 isGroup = isGroup,
                                 avatar = template.topAvatar,
-                                menu = menuButtons
+                                menu = menuButtons,
+                                onTitle = onTitle
                             )
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -371,6 +378,21 @@ fun ChatScreen(
                 }
             }
         }
+    }
+
+    if (editStatus) {
+        AppleInputDialog(
+            title = "编辑对方状态",
+            initial = statusText,
+            confirmText = "确定",
+            onConfirm = { text ->
+                editStatus = false
+                val value = StatusText.edited(status, text)
+                LookStore.get(app).pick(StatusText.key(cid), value)
+                notice = "状态已更新" to "“${vm.characterName()}”的当前状态已更新为：${StatusText.of(value, status)}"
+            },
+            onDismiss = { editStatus = false }
+        )
     }
 
     if (applyInput) {
