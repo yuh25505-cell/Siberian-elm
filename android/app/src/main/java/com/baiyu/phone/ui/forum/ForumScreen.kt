@@ -187,7 +187,7 @@ fun ForumScreen() {
         } else if (!busy) {
             forumScope.launch {
                 val chars = app.db.characterDao().list().filter { !it.isGroup }.map { it.name to it.aiPersona }
-                if (chars.size < 2) error = "同人创作至少需要两个角色" else fanficChars = chars
+                if (chars.isEmpty()) error = "同人创作至少需要两个角色" else fanficChars = chars
             }
         }
     }
