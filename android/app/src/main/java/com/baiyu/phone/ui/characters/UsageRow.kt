@@ -1,6 +1,7 @@
 package com.baiyu.phone.ui.characters
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,6 +17,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.baiyu.phone.BaiyuApp
+import com.baiyu.phone.common.PendingChat
+import com.baiyu.phone.data.entity.MessageEntity
+import com.baiyu.phone.data.entity.MessageType
+import com.baiyu.phone.ui.chat.ChatJump
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialogFrame
 import com.baiyu.phone.ui.components.GroupedList
@@ -27,9 +32,9 @@ import kotlinx.coroutines.withContext
 
 private data class Part(val name: String, val count: Int, val color: Color)
 
-private data class Usage(val total: Int, val parts: List<Part>, val big: List<Pair<String, Int>>)
+private data class Usage(val total: Int, val parts: List<Part>, val big: List<MessageEntity>)
 
-/** “总消息”和“Token”两行。算法照网页版：按字数估算，点开看占比和超过 300 字的大消息。 */
+/** “总消息”和“Token”两行。算法照网页版：按字数估算，点开看占比和超过 300 字的大消息，点大消息跳到聊天里那一条。 */
 @Composable
 internal fun UsageRow(cid: String) {
     val app = LocalContext.current.applicationContext as BaiyuApp
@@ -82,10 +87,17 @@ internal fun UsageRow(cid: String) {
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.error
                     )
-                    u.big.forEach { (text, count) ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(text, fontSize = 13.sp, maxLines = 1, modifier = Modifier.weight(1f))
-                            Text("$count", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    u.big.forEach { m ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable {
+                                showing = false
+                                ChatJump.target.value = m
+                                PendingChat.id = cid
+                            }.padding(vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(m.content.take(15) + "...", fontSize = 13.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                            Text("${m.content.length}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -116,6 +128,7 @@ private suspend fun load(app: BaiyuApp, cid: String): Usage? = withContext(Dispa
     val recent = messages.recentDone(cid, c.maxMemory.coerceAtLeast(1))
     val mine = recent.filter { it.role == "user" }.sumOf { it.content.length }
     val theirs = recent.filter { it.role != "user" }.sumOf { it.content.length }
+    val hidden = setOf(MessageType.INNER_VOICE, MessageType.HINT, MessageType.SUMMARY)
 
     Usage(
         total,
@@ -128,8 +141,7 @@ private suspend fun load(app: BaiyuApp, cid: String): Usage? = withContext(Dispa
             Part("短期记忆(AI)", theirs, Color(0xFFA8E6CF)),
             Part("系统格式指令", 800, Color(0xFFD4A5A5))
         ),
-        recent.filter { it.content.length > 300 }
+        recent.filter { it.content.length > 300 && it.type !in hidden }
             .sortedByDescending { it.content.length }
-            .map { it.content.take(15) + "..." to it.content.length }
     )
 }
