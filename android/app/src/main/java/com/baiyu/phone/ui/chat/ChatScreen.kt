@@ -206,7 +206,11 @@ fun ChatScreen(
     val pageColor = template.page?.current()
     val userLooks by LookStore.get(app).value.collectAsStateWithLifecycle()
     val statusText = StatusText.of(userLooks.picks[StatusText.key(cid)], status)
-    val titleText = if (!isGroup && !busy && title.isNotBlank()) "$title · $statusText" else title
+    val statusLine: (@Composable () -> Unit)? = if (!isGroup && title.isNotBlank()) {
+        { StatusLine(statusText, StatusText.away(userLooks.picks, cid, status)) }
+    } else {
+        null
+    }
     val onTitle: (() -> Unit)? = if (!isGroup && !busy) ({ editStatus = true }) else null
 
     /** 顶部栏右边的菜单：重新生成、公告/心声、设定。 */
@@ -254,16 +258,22 @@ fun ChatScreen(
                                 onCancel = { picked = emptySet() }
                             )
                         } else if (template.top == DEFAULT_TOP) {
-                            ScreenTopBar(title = titleText, trailing = menuButtons, onTitleClick = onTitle)
+                            ScreenTopBar(
+                                title = title,
+                                onTitleClick = onTitle,
+                                subtitle = statusLine,
+                                trailing = menuButtons
+                            )
                         } else {
                             ChatTopBar(
                                 parts = template.top,
-                                title = titleText,
+                                title = title,
                                 cid = cid,
                                 isGroup = isGroup,
                                 avatar = template.topAvatar,
                                 menu = menuButtons,
-                                onTitle = onTitle
+                                onTitle = onTitle,
+                                subtitle = statusLine
                             )
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

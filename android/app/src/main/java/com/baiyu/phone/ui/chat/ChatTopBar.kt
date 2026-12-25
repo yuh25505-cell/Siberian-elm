@@ -2,6 +2,7 @@ package com.baiyu.phone.ui.chat
 
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -38,7 +39,8 @@ internal fun ChatTopBar(
     isGroup: Boolean,
     avatar: AvatarStyle,
     menu: @Composable () -> Unit,
-    onTitle: (() -> Unit)? = null
+    onTitle: (() -> Unit)? = null,
+    subtitle: (@Composable () -> Unit)? = null
 ) {
     val back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     val hasTitle = TopPart.TITLE in parts
@@ -55,16 +57,22 @@ internal fun ChatTopBar(
                     modifier = Modifier.clickable { back?.onBackPressed() }.padding(horizontal = 10.dp)
                 )
                 TopPart.AVATAR -> if (!isGroup) TopAvatar(cid, avatar)
-                TopPart.TITLE -> Text(
-                    text = title,
+                TopPart.TITLE -> Column(
                     modifier = Modifier.weight(1f).padding(horizontal = 4.dp)
                         .then(if (onTitle != null) Modifier.clickable(onClick = onTitle) else Modifier),
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = title,
+                        fontSize = 17.sp,
+                        lineHeight = 21.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    subtitle?.invoke()
+                }
                 TopPart.MENU -> {
                     if (!hasTitle) Spacer(Modifier.weight(1f))
                     menu()
