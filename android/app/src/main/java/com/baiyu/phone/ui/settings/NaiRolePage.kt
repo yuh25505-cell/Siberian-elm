@@ -14,25 +14,42 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.baiyu.phone.BaiyuApp
+import com.baiyu.phone.data.settings.LookStore
+import com.baiyu.phone.data.settings.Nai
 import com.baiyu.phone.data.settings.NaiRole
 import com.baiyu.phone.ui.components.*
 
-/** 先选角色，再填这个角色自己的生图提示词。 */
+/** 单聊、群聊设定里的“NovelAI 出图”一行，开了 NovelAI 才显示，和网页版一致。 */
 @Composable
-internal fun NaiRolePage(onClose: () -> Unit) {
+internal fun NaiRoleSection(cid: String, name: String) {
+    val context = LocalContext.current
+    if (!remember { Nai.load(context).enabled }) return
+    val looks by remember { LookStore.get(context) }.value.collectAsStateWithLifecycle()
+    val useRole = remember(looks) { NaiRole.load(context, cid).useRole }
+    var open by remember { mutableStateOf(false) }
+    GroupedList {
+        GroupedValueRow("NovelAI 出图", if (useRole) "角色专属" else "系统默认") { open = true }
+    }
+    if (open) NaiRolePage(only = cid to name) { open = false }
+}
+
+/** 填角色自己的生图提示词。only 为空时先选角色。 */
+@Composable
+internal fun NaiRolePage(only: Pair<String, String>? = null, onClose: () -> Unit) {
     val context = LocalContext.current
     val app = context.applicationContext as BaiyuApp
     val flow = remember { app.db.characterDao().all() }
     val characters by flow.collectAsState(initial = emptyList())
-    var editing by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var role by remember { mutableStateOf(NaiRole()) }
+    var editing by remember { mutableStateOf(only) }
+    var role by remember { mutableStateOf(only?.let { NaiRole.load(context, it.first) } ?: NaiRole()) }
     val done = {
         val current = editing
         if (current == null) onClose()
         else {
             NaiRole.save(context, current.first, role)
-            editing = null
+            if (only != null) onClose() else editing = null
         }
     }
 

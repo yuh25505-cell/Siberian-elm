@@ -86,6 +86,7 @@ internal fun ClawMachinePage(onClose: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var width by remember { mutableStateOf(300f) }
     var message by remember { mutableStateOf<String?>(null) }
+    var missed by remember { mutableStateOf(false) }
     var mystery by remember { mutableStateOf<CompletableDeferred<String?>?>(null) }
     val clawX = remember { Animatable(0.5f) }
     val clawY = remember { Animatable(0f) }
@@ -108,7 +109,7 @@ internal fun ClawMachinePage(onClose: () -> Unit) {
             clawY.animateTo(0f, tween(1000))
             clawX.animateTo(0.15f, tween(1000, easing = LinearEasing))
             if (target == null) {
-                message = "差一点点就抓到了！"
+                missed = true
             } else {
                 fall.animateTo(1f, tween(500))
                 var value = target.tier.value
@@ -119,11 +120,11 @@ internal fun ClawMachinePage(onClose: () -> Unit) {
                     val input = answer.await()
                     mystery = null
                     value = input?.trim()?.toDoubleOrNull()?.takeIf { it.isFinite() } ?: 0.0
-                    result = if (input == null) "你放弃了神秘奖励。" else "余额增加了 ${yuan(value)}"
+                    result = if (input == null) "你放弃了神秘奖励。" else "神秘力量生效！余额增加了 ${yuan(value)}"
                 } else if (value < 0) {
-                    result = "抓到了恶作剧娃娃！扣除 ${yuan(-value)}"
+                    result = "哎呀！抓到了恶作剧娃娃！扣除 ${yuan(-value)}"
                 } else {
-                    result = "抓到了${target.tier.label}娃娃，获得 ${yuan(value)}！"
+                    result = "恭喜！抓到了 ${target.tier.label} 娃娃，获得 ${yuan(value)}！"
                 }
                 if (value != 0.0) {
                     app.wallet.set(app.wallet.balance.value + value)
@@ -240,5 +241,13 @@ internal fun ClawMachinePage(onClose: () -> Unit) {
     }
     message?.let {
         AppleDialog(title = it, actions = listOf(AppleAction("好", AppleAction.Style.Bold) { message = null }), onDismiss = { message = null })
+    }
+    if (missed) {
+        AppleDialog(
+            title = "好可惜！",
+            message = "差一点点就抓到了！再试一次？",
+            actions = listOf(AppleAction("加油", AppleAction.Style.Bold) { missed = false }),
+            onDismiss = { missed = false },
+        )
     }
 }

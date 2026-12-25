@@ -17,6 +17,7 @@ import com.baiyu.phone.ui.components.GroupedSwitchRow
 import com.baiyu.phone.ui.components.GroupedValueRow
 import com.baiyu.phone.ui.components.RowDivider
 import com.baiyu.phone.ui.groups.GroupActivitySection
+import com.baiyu.phone.ui.settings.NaiRoleSection
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -55,6 +56,7 @@ internal fun ChatContextSection(cid: String) {
             GroupedValueRow("自定义时间", custom.ifBlank { "未设置" }) { editingTime = true }
         }
     }
+    chats.firstOrNull { it.id == cid }?.let { NaiRoleSection(cid, it.name) }
     if (chats.any { it.id == cid && it.isGroup }) {
         GroupActivitySection(cid)
     }
