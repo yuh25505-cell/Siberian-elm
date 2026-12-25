@@ -4,9 +4,10 @@ import com.baiyu.phone.common.newId
 import com.baiyu.phone.data.weibo.WeiboComment
 import com.baiyu.phone.data.weibo.WeiboPost
 import com.baiyu.phone.data.weibo.WeiboStore
+import org.json.JSONArray
 import org.json.JSONObject
 
-/** 角色在后台行动时发微博、评论和回复微博（指令照网页版后台活动）。 */
+/** 角色在单聊和后台行动时发微博、评论和回复微博（指令照网页版）。 */
 object WeiboChatActions {
 
     fun prompt(store: WeiboStore, cid: String, name: String): String = buildString {
@@ -15,6 +16,7 @@ object WeiboChatActions {
         val nick = role?.nickname.orEmpty().ifBlank { name }
         append("\n# 微博 (放进 chatResponse 数组)\n")
         append("- 发微博: {\"type\": \"weibo_post\", \"content\": \"正文\", \"baseLikesCount\": 点赞数, \"baseCommentsCount\": 评论数, \"comments\": \"昵称: 评论\\n昵称: 评论\"}\n")
+        append("- 发文字图微博: {\"type\": \"weibo_post\", \"postType\": \"text_image\", \"content\": \"(可选)配文\", \"hiddenContent\": \"文字图内容\", \"baseLikesCount\": 点赞数, \"baseCommentsCount\": 评论数, \"comments\": \"昵称: 评论\\n昵称: 评论\"}\n")
         append("- 评论微博: {\"type\": \"weibo_comment\", \"postId\": 微博编号, \"commentText\": \"内容\"}\n")
         append("- 回复微博评论: {\"type\": \"weibo_reply\", \"postId\": 微博编号, \"commentId\": \"评论编号\", \"replyText\": \"内容\"}\n")
         append("- 你的微博职业: ${role?.profession.orEmpty().ifBlank { "无" }}\n")
@@ -39,7 +41,8 @@ object WeiboChatActions {
             when (o.optString("type")) {
                 "weibo_post" -> {
                     val content = o.optString("content").trim()
-                    if (content.isEmpty()) return@forEachIndexed
+                    val hidden = o.optString("hiddenContent").trim()
+                    if (content.isEmpty() && hidden.isEmpty()) return@forEachIndexed
                     store.addPost(
                         WeiboPost(
                             id = now,
@@ -48,8 +51,10 @@ object WeiboChatActions {
                             authorNickname = nick,
                             authorAvatar = role?.avatar.orEmpty().ifBlank { avatar },
                             content = content,
+                            hiddenContent = hidden,
+                            postType = if (hidden.isEmpty()) "" else "text_image",
                             timestamp = now,
-                            comments = passers(o.optString("comments"), now),
+                            comments = passers(o.opt("comments"), now),
                             baseLikesCount = o.optInt("baseLikesCount"),
                             baseCommentsCount = o.optInt("baseCommentsCount"),
                         )
@@ -81,12 +86,21 @@ object WeiboChatActions {
         return count
     }
 
-    /** 路人评论是一整段文字，一行一条“昵称: 内容”。 */
-    private fun passers(raw: String, now: Long): List<WeiboComment> =
-        raw.split("\n").mapIndexedNotNull { i, line ->
-            val parts = line.split(Regex("[:：]"), limit = 2)
-            val who = parts.first().trim().ifEmpty { "路人" }
-            val text = parts.getOrNull(1).orEmpty().trim()
-            if (text.isEmpty()) null else WeiboComment(id = newId(), authorNickname = who, text = text, timestamp = now + i)
+    /** 路人评论两种写法都认：一组 {authorNickname, commentText}，或一整段一行一条“昵称: 内容”。 */
+    private fun passers(raw: Any?, now: Long): List<WeiboComment> {
+        val pairs: List<Pair<String, String>> = if (raw is JSONArray) {
+            (0 until raw.length()).mapNotNull { raw.optJSONObject(it) }
+                .map { it.optString("authorNickname") to it.optString("commentText") }
+        } else {
+            (raw as? String).orEmpty().split("\n").map { line ->
+                val parts = line.split(Regex("[:：]"), limit = 2)
+                parts.first() to parts.getOrNull(1).orEmpty()
+            }
         }
+        return pairs.mapIndexedNotNull { i, (who, words) ->
+            val text = words.trim()
+            if (text.isEmpty()) null
+            else WeiboComment(id = newId(), authorNickname = who.trim().ifEmpty { "路人" }, text = text, timestamp = now + i)
+        }
+    }
 }

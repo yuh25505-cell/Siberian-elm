@@ -26,6 +26,7 @@ import com.baiyu.phone.domain.reply.TransferStatus
 import com.baiyu.phone.domain.reply.WaimaiCodec
 import com.baiyu.phone.net.ChatClient
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -55,13 +56,16 @@ class ReplyRunner(
         val system = if (character.offlineEnabled) {
             PromptBuilder.offline(character, books, summaries)
         } else {
+            val state = db.messageDao().latestStatus(cid).first().orEmpty().ifBlank { "在线" }
             PromptBuilder.system(
                 character,
                 books,
                 now = ChatContext.now(cid),
                 stickers = stickers.map { it.name }.distinct(),
                 summaries = summaries
-            ) + TransferPrompt.BLOCK + ChatExtras.prompt(cid, character.name) + nai.prompt(group = false)
+            ) + TransferPrompt.BLOCK + ChatExtras.prompt(cid, character.name) +
+                ChatExtras.weiboPrompt(cid, character.name) +
+                "\n- **你当前的状态**: 【$state】\n" + nai.prompt(group = false)
         } + ChatContext.linked(db, cid)
 
         val id = newId()
