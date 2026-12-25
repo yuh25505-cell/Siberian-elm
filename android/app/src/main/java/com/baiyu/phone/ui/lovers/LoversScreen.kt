@@ -20,9 +20,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.room.withTransaction
 import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.common.newId
 import com.baiyu.phone.data.entity.CharacterEntity
+import com.baiyu.phone.data.entity.MessageEntity
+import com.baiyu.phone.data.entity.MessageStatus
+import com.baiyu.phone.data.entity.MessageType
 import com.baiyu.phone.data.lovers.Comment
 import com.baiyu.phone.data.lovers.Diary
 import com.baiyu.phone.data.lovers.Letter
@@ -126,6 +130,8 @@ private fun LoveSpacePage(c: CharacterEntity, store: LoversStore) {
     var removing by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     var asking by remember { mutableStateOf(false) }
     var dating by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    var confirming by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
 
@@ -146,6 +152,36 @@ private fun LoveSpacePage(c: CharacterEntity, store: LoversStore) {
             } finally {
                 busy = null
             }
+        }
+    }
+
+    /** 解除关系：聊天里留下“情侣空间已解除”卡片和居中提示，再给AI一条隐藏指令，然后清掉空间。 */
+    fun disconnect() {
+        val now = System.currentTimeMillis()
+        scope.launch {
+            app.db.withTransaction {
+                val dao = app.db.messageDao()
+                dao.save(
+                    MessageEntity(
+                        newId(), c.id, "user", "情侣空间已解除", MessageStatus.DONE, now,
+                        MessageType.LOVERS_DISCONNECT, "", ""
+                    )
+                )
+                dao.save(
+                    MessageEntity(
+                        newId(), c.id, "user", "你和 ${c.name} 的情侣空间已解除", MessageStatus.DONE, now + 1,
+                        MessageType.SYSTEM, "", ""
+                    )
+                )
+                dao.save(
+                    MessageEntity(
+                        newId(), c.id, "user", "[系统指令：用户刚刚解除了与你的情侣关系。]", MessageStatus.DONE, now + 2,
+                        MessageType.HINT, "", ""
+                    )
+                )
+                app.db.characterDao().touch(c.id, "[情侣空间已解除]", now + 2)
+            }
+            store.close(c.id)
         }
     }
 
@@ -246,7 +282,7 @@ private fun LoveSpacePage(c: CharacterEntity, store: LoversStore) {
     } else {
         Box(Modifier.fillMaxSize().background(colors.background)) {
             Column(Modifier.fillMaxSize()) {
-                LoveHeader(c, store, onDate = { dating = true }, onFocus = { focusing = true }, onAlbum = { albuming = true }, onDays = { walking = true })
+                LoveHeader(c, store, onDate = { menu = true }, onFocus = { focusing = true }, onAlbum = { albuming = true }, onDays = { walking = true })
                 LoveTabs(tab) { tab = it }
                 when (tab) {
                     0 -> MomentList(
@@ -305,6 +341,30 @@ private fun LoveSpacePage(c: CharacterEntity, store: LoversStore) {
         }
     }
 
+    if (menu) AppleDialog(
+        title = "情侣空间设置",
+        actions = listOf(
+            AppleAction("设置在一起的第一天") { menu = false; dating = true },
+            AppleAction("取消空间", AppleAction.Style.Destructive) { menu = false; confirming = "cancel" },
+            AppleAction("解除关系", AppleAction.Style.Destructive) { menu = false; confirming = "disconnect" },
+            AppleAction("关闭") { menu = false }
+        ),
+        onDismiss = { menu = false }
+    )
+    confirming?.let { kind ->
+        val isCancel = kind == "cancel"
+        AppleDialog(
+            title = if (isCancel) "取消情侣空间？空间里的内容会清空，不会通知对方" else "解除与“${c.name}”的关系？空间会清空，对方会收到通知",
+            actions = listOf(
+                AppleAction("再想想") { confirming = null },
+                AppleAction(if (isCancel) "取消空间" else "解除关系", AppleAction.Style.Destructive) {
+                    confirming = null
+                    if (isCancel) store.close(c.id) else disconnect()
+                }
+            ),
+            onDismiss = { confirming = null }
+        )
+    }
     if (dating) AppleInputDialog(
         title = "在一起的第一天", initial = space.start.ifBlank { LocalDate.now().toString() }, confirmText = "保存",
         onConfirm = { v ->
