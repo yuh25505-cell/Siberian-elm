@@ -1,5 +1,6 @@
 package com.baiyu.phone.ui.stickers
 
+import androidx.compose.foundation.layout.size
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
@@ -38,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import coil.compose.AsyncImage
 import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.data.entity.StickerEntity
 import com.baiyu.phone.data.entity.StickerKind
@@ -242,6 +244,13 @@ fun StickerLibraryScreen(kind: String, cid: String) {
                     title = "为表情命名 (${uploadIndex + 1}/${uploading.size})",
                     initial = fileName,
                     confirmText = "好",
+                    preview = {
+                        AsyncImage(
+                            model = uri,
+                            contentDescription = null,
+                            modifier = Modifier.padding(top = 12.dp).size(96.dp)
+                        )
+                    },
                     onConfirm = { if (it.isNotBlank()) nextUpload(named + (uri to it.trim())) },
                     onDismiss = { askStop = true }
                 )

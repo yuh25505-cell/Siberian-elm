@@ -38,7 +38,8 @@ fun AppleInputDialog(
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
     multiline: Boolean = false,
-    allowBlank: Boolean = title == "编辑对方状态"
+    allowBlank: Boolean = title == "编辑对方状态",
+    preview: (@Composable () -> Unit)? = null
 ) {
     var text by remember { mutableStateOf(initial) }
     val focus = remember { FocusRequester() }
@@ -57,6 +58,7 @@ fun AppleInputDialog(
         )
     ) {
         Text(text = title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        preview?.invoke()
         Box(
             modifier = Modifier
                 .padding(top = 12.dp)
