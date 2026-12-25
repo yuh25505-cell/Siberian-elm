@@ -60,7 +60,7 @@ class LookStore private constructor(ctx: Context) {
     fun export(refs: FileRefs, ids: Set<String>): JSONObject {
         val picks = JSONObject()
         state.value.picks.forEach { (k, v) ->
-            if (k == "weibo:user" || k == DESKTOP_FRAME || k == NAI || k == IMAGE_QUALITY || k == OFFLINE_PRESETS || k == API_PRESETS || k.startsWith(TEMPLATE_IMAGE) || k.split(":").getOrNull(1) in ids) picks.put(k, if (v.startsWith("/")) refs.ref(v) else v)
+            if (k == "weibo:user" || k == DESKTOP_FRAME || k == NAI || k == IMAGE_QUALITY || k == OFFLINE_PRESETS || k == API_PRESETS || k.startsWith(TEMPLATE_IMAGE) || k.startsWith(PAGE_TEMPLATE) || k.split(":").getOrNull(1) in ids) picks.put(k, if (v.startsWith("/")) refs.ref(v) else v)
         }
         val frames = JSONArray()
         state.value.frames.forEach { frames.put(refs.ref(it)) }
@@ -146,6 +146,9 @@ class LookStore private constructor(ctx: Context) {
 
         /** 页面模板的图片素材：键是这个前缀加图片名字。 */
         const val TEMPLATE_IMAGE = "tplimg:"
+
+        /** 聊天页以外的页面模板，键是“pagetpl:页面”。 */
+        const val PAGE_TEMPLATE = "pagetpl:"
 
         /** 上传图片时的压缩清晰度，100 是不压缩。默认和网页版一样是 70。 */
         fun uploadQuality(ctx: Context): Int = get(ctx).value.value.picks[IMAGE_QUALITY]?.toIntOrNull() ?: 70

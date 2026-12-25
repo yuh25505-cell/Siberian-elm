@@ -34,9 +34,9 @@ private fun extract(reply: String): String {
  * 按用户的大白话要求，在现有模板上改出一套新模板。AI 写错了会把错误告诉它再写一次，
  * 还是错就抛出 TemplateError。接口出错也会抛出异常。
  */
-suspend fun writeTemplate(cfg: ApiConfig, current: String, wish: String): String = withContext(Dispatchers.IO) {
+suspend fun writeTemplate(cfg: ApiConfig, current: String, wish: String, scope: String = ""): String = withContext(Dispatchers.IO) {
     val client = ChatClient()
-    val prompt = "$GUIDE\n\n现在的模板：\n$current\n\n用户想要：$wish"
+    val prompt = "$GUIDE\n$scope\n\n现在的模板：\n$current\n\n用户想要：$wish"
     var result = extract(client.complete(cfg, "", listOf("user" to prompt)))
     try {
         parseTemplate(result)

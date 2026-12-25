@@ -147,7 +147,7 @@ private class Node(val name: String, val line: Int, val attrs: Map<String, Strin
 }
 
 private val CHILDREN = mapOf(
-    "页面" to setOf("顶部栏", "消息列表", "输入栏", "装饰"),
+    "页面" to setOf("顶部栏", "消息列表", "输入栏", "装饰", "卡片"),
     "顶部栏" to setOf("返回", "头像", "文字", "菜单"),
     "消息列表" to setOf("对方消息", "我的消息", "卡片"),
     "对方消息" to setOf("头像", "气泡"),
@@ -216,6 +216,8 @@ fun parseTemplate(source: String): PageTemplate {
             else -> readCard(n, cards)
         }
     }
+    // 桌面、动态这些页面没有消息列表，卡片直接写在 <页面> 里
+    root.children.filter { it.name == "卡片" }.forEach { readCard(it, cards) }
     val topNode = child("顶部栏")
     val topAvatar = topNode?.children?.firstOrNull { it.name == "头像" }?.let {
         AvatarStyle(number(it, "大小", 20..40), number(it, "圆角", 0..20))

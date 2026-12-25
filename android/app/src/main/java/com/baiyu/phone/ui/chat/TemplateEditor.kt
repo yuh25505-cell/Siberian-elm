@@ -57,12 +57,18 @@ import kotlinx.coroutines.launch
 
 /** 整页编辑模板。写错了不保存，原来能用的样子不变。saved 为空表示正在用默认模板。 */
 @Composable
-internal fun TemplateEditor(saved: String, onSave: (String) -> Unit, onClose: () -> Unit) {
+internal fun TemplateEditor(
+    saved: String,
+    onSave: (String) -> Unit,
+    onClose: () -> Unit,
+    default: String = DEFAULT_TEMPLATE,
+    aiScope: String = ""
+) {
     val context = LocalContext.current
     val app = context.applicationContext as BaiyuApp
     val store = remember { ChatLookStore.get(app) }
     val scope = rememberCoroutineScope()
-    val start = saved.ifBlank { DEFAULT_TEMPLATE }
+    val start = saved.ifBlank { default }
     var text by rememberSaveable { mutableStateOf(start) }
     var error by remember { mutableStateOf<String?>(null) }
     var confirmLeave by remember { mutableStateOf(false) }
@@ -106,7 +112,7 @@ internal fun TemplateEditor(saved: String, onSave: (String) -> Unit, onClose: ()
         writing = true
         scope.launch {
             try {
-                text = writeTemplate(app.apiSettings.config.value, text, wish)
+                text = writeTemplate(app.apiSettings.config.value, text, wish, aiScope)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -149,7 +155,7 @@ internal fun TemplateEditor(saved: String, onSave: (String) -> Unit, onClose: ()
                     trailing = {
                         TextButton(onClick = {
                             if (check(text)) {
-                                onSave(if (text.trim() == DEFAULT_TEMPLATE) "" else text)
+                                onSave(if (text.trim() == default) "" else text)
                                 onClose()
                             }
                         }) { Text("保存", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
