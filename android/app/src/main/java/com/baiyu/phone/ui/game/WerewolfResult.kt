@@ -13,15 +13,20 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.ui.components.Avatar
 
-/** 结算页；点“发送复盘到聊天”后在同一页勾选角色。 */
+/** 结算页；点“发送复盘到聊天”后在同一页勾选角色。NPC 没有聊天窗口，可以勾但发送时会跳过。 */
 @Composable
 internal fun WerewolfResult(vm: WerewolfViewModel) {
+    val app = LocalContext.current.applicationContext as BaiyuApp
+    val real by remember { app.db.characterDao().all() }.collectAsState(emptyList())
+    val realIds = real.filter { !it.isGroup }.map { it.id }.toSet()
     var sharing by remember { mutableStateOf(false) }
     val others = vm.players.filter { !it.isUser }
     var chosen by remember { mutableStateOf(others.map { it.id }) }
@@ -72,7 +77,7 @@ internal fun WerewolfResult(vm: WerewolfViewModel) {
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 WolfButton("取消", Modifier.weight(1f)) { sharing = false }
-                WolfButton("发送", Modifier.weight(1f), chosen.isNotEmpty()) { vm.share(chosen) }
+                WolfButton("发送", Modifier.weight(1f), chosen.isNotEmpty()) { vm.share(chosen.filter { it in realIds }) }
             }
         } else {
             Text(

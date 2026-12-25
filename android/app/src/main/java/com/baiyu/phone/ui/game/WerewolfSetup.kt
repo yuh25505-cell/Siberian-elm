@@ -20,6 +20,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.baiyu.phone.BaiyuApp
@@ -32,7 +33,7 @@ internal val Moon = Color(0xFF5856D6)
 internal fun WerewolfSetup(vm: WerewolfViewModel) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val all by remember { app.db.characterDao().all() }.collectAsState(emptyList())
-    val singles = all.filter { !it.isGroup }
+    val players = gamePlayers(all)
     var total by rememberSaveable { mutableStateOf(6) }
     var picked by rememberSaveable { mutableStateOf(listOf<String>()) }
 
@@ -63,7 +64,7 @@ internal fun WerewolfSetup(vm: WerewolfViewModel) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            items(singles, key = { it.id }) { c ->
+            items(players, key = { it.first.id }) { (c, label) ->
                 val on = c.id in picked
                 Column(
                     Modifier.clickable { picked = if (on) picked - c.id else if (picked.size < total - 1) picked + c.id else picked },
@@ -72,17 +73,17 @@ internal fun WerewolfSetup(vm: WerewolfViewModel) {
                     Box(Modifier.border(3.dp, if (on) Moon else Color.Transparent, CircleShape).padding(5.dp)) {
                         Avatar(c.avatarPath, c.name, 56.dp)
                     }
-                    Text(c.name, color = if (on) Moon else MaterialTheme.colorScheme.onBackground, fontSize = 13.sp, maxLines = 1)
+                    Text(label, color = if (on) Moon else MaterialTheme.colorScheme.onBackground, fontSize = 12.sp, maxLines = 2, textAlign = TextAlign.Center)
                 }
             }
         }
         Box(
             Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(16.dp)).background(Moon)
-                .clickable { vm.start(total, singles.filter { it.id in picked }) }.padding(14.dp),
+                .clickable { vm.start(total, players.map { it.first }.filter { it.id in picked }) }.padding(14.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                "开始游戏 ${singles.count { it.id in picked }}/${total - 1}",
+                "开始游戏 ${players.count { it.first.id in picked }}/${total - 1}",
                 color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
             )
         }
