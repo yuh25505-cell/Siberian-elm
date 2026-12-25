@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.room.withTransaction
 import com.baiyu.phone.BaiyuApp
+import com.baiyu.phone.common.PendingLovers
 import com.baiyu.phone.common.newId
 import com.baiyu.phone.data.entity.CharacterEntity
 import com.baiyu.phone.data.entity.MessageEntity
@@ -61,7 +62,7 @@ fun LoversScreen() {
     val spaces by store.spaces.collectAsStateWithLifecycle()
     val characters by remember { app.db.characterDao().all() }.collectAsState(emptyList())
     val singles = characters.filter { !it.isGroup }
-    var current by rememberSaveable { mutableStateOf<String?>(null) }
+    var current by rememberSaveable { mutableStateOf<String?>(PendingLovers.cid) }
     var opening by remember { mutableStateOf<CharacterEntity?>(null) }
 
     val chosen = singles.firstOrNull { it.id == current }
@@ -116,7 +117,9 @@ private fun LoveSpacePage(c: CharacterEntity, store: LoversStore) {
     val runner = remember { LoversRunner(ChatClient()) }
     val colors = MaterialTheme.colorScheme
 
-    var tab by rememberSaveable { mutableStateOf(0) }
+    // 从聊天的日记提醒卡片进来时，直接停在日记页
+    var tab by rememberSaveable { mutableStateOf(if (PendingLovers.cid == c.id) 3 else 0) }
+    LaunchedEffect(Unit) { PendingLovers.cid = null }
     var focusing by rememberSaveable { mutableStateOf(false) }
     var albuming by rememberSaveable { mutableStateOf(false) }
     var walking by rememberSaveable { mutableStateOf(false) }
@@ -250,9 +253,9 @@ private fun LoveSpacePage(c: CharacterEntity, store: LoversStore) {
                 onCancel = { if (old == null) { diaryDay = null } else { diaryEditing = false } }
             ) { text, mood ->
                 val next = old?.copy(mood = mood, text = text) ?: Diary(mood, text)
+                // 对方的日记和聊天提醒由存储那边在后台做（见 DiaryNotice）
                 store.update(c.id) { it.copy(diaries = it.diaries + (day to next)) }
                 diaryEditing = false
-                if (next.theirText.isBlank()) askDiary(day, next)
             }
         } else {
             BackHandler { diaryDay = null }

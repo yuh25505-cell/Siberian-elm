@@ -6,6 +6,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -21,17 +22,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.baiyu.phone.common.PendingLovers
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.taobao.TaobaoStore
 import com.baiyu.phone.domain.template.CardKind
 import com.baiyu.phone.ui.forum.ForumPostOverlay
+import com.baiyu.phone.ui.lovers.LoversScreen
 import org.json.JSONObject
 
 /**
- * 分享卡片：查岗线索、转发的帖子、分享的连载、购物车代付请求、分享的聊天记录。
+ * 分享卡片：查岗线索、转发的帖子、分享的连载、购物车代付请求、分享的聊天记录、日记提醒。
  * extra 里有 head/foot 就用它们，没有就按查岗线索显示；book 为 true 时左边带书脊。
- * extra 里有 postId 且 openable 时，点一下打开那篇帖子；有 record 时点开看聊天记录；有 payId 时底部显示代付结果。
+ * extra 里有 postId 且 openable 时，点一下打开那篇帖子；有 record 时点开看聊天记录；有 lovers 时打开情侣空间日记页；
+ * 有 payId 时底部显示代付结果。
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -58,10 +64,11 @@ fun KkShareCard(m: MessageEntity, onTap: () -> Unit, onLongPress: () -> Unit, op
     val subText = templateText?.copy(alpha = 0.7f) ?: colors.onSurfaceVariant
     var opened by remember(m.extra) { mutableStateOf(false) }
     var reading by remember(m.extra) { mutableStateOf(false) }
-    // 帖子或聊天记录打开时固定住这条消息，聊天来了新回复也不会把打开的页面关掉
+    var space by remember(m.extra) { mutableStateOf(false) }
+    // 帖子、聊天记录或情侣空间打开时固定住这条消息，聊天来了新回复也不会把打开的页面关掉
     val pinnable = LocalPinnableContainer.current
-    DisposableEffect(opened, reading, pinnable) {
-        val handle = if (opened || reading) pinnable?.pin() else null
+    DisposableEffect(opened, reading, space, pinnable) {
+        val handle = if (opened || reading || space) pinnable?.pin() else null
         onDispose { handle?.release() }
     }
     Row(
@@ -71,7 +78,11 @@ fun KkShareCard(m: MessageEntity, onTap: () -> Unit, onLongPress: () -> Unit, op
                 onClick = {
                     if (openable && record != null) reading = true
                     else if (openable && postId.isNotBlank()) opened = true
-                    else onTap()
+                    else if (openable && info.optBoolean("lovers")) {
+                        PendingLovers.cid = m.characterId
+                        PendingLovers.dismiss = { space = false }
+                        space = true
+                    } else onTap()
                 },
                 onLongClick = onLongPress
             )
@@ -109,6 +120,11 @@ fun KkShareCard(m: MessageEntity, onTap: () -> Unit, onLongPress: () -> Unit, op
     }
     if (opened) ForumPostOverlay(postId) { opened = false }
     if (reading && record != null) ChatRecordReader(head, record) { reading = false }
+    if (space) {
+        Dialog(onDismissRequest = { space = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(Modifier.fillMaxSize(), color = colors.background) { LoversScreen() }
+        }
+    }
 }
 
 /** 代付请求现在的结果，跟着桃宝数据实时变。 */

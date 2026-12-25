@@ -8,3 +8,9 @@ import androidx.compose.runtime.setValue
 object PendingChat {
     var id by mutableStateOf<String?>(null)
 }
+
+/** 聊天里点日记提醒卡片：要打开谁的情侣空间；dismiss 用来收起盖在聊天上的空间页。 */
+object PendingLovers {
+    var cid: String? = null
+    var dismiss: (() -> Unit)? = null
+}
