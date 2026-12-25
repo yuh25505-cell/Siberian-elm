@@ -65,7 +65,7 @@ internal fun MessageEditorDialog(m: MessageEntity, onDone: () -> Unit) {
                             val texts = blocks.map { it.trim() }.filter { it.isNotEmpty() }
                             if (texts.isNotEmpty()) {
                                 CoroutineScope(Dispatchers.IO).launch {
-                                    app.repository.editMany(m.characterId, m, texts)
+                                    saveEdited(app, m, texts)
                                 }
                             }
                             onDone()
