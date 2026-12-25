@@ -45,6 +45,7 @@ internal fun FanficDialog(others: List<Pair<String, String>>, onDismiss: () -> U
     var presetName by remember { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf<Int?>(null) }
     var saved by remember { mutableStateOf(false) }
+    var same by remember { mutableStateOf(false) }
     val main = MaterialTheme.colorScheme.onSurface
 
     @Composable
@@ -60,13 +61,15 @@ internal fun FanficDialog(others: List<Pair<String, String>>, onDismiss: () -> U
         actions = listOf(
             AppleAction("取消", onClick = onDismiss),
             AppleAction("开始创作", AppleAction.Style.Bold) {
-                if (a != b) {
+                if (chars[a].first != chars[b].first) {
                     onStart(
                         FanficRequest(
                             chars[a].first, chars[a].second, chars[b].first, chars[b].second,
                             words.trim(), type.trim(), style.trim(), world.trim(), long,
                         )
                     )
+                } else {
+                    same = true
                 }
             },
         ),
@@ -177,6 +180,14 @@ internal fun FanficDialog(others: List<Pair<String, String>>, onDismiss: () -> U
             title = "预设保存成功！",
             actions = listOf(AppleAction("好", AppleAction.Style.Bold) { saved = false }),
             onDismiss = { saved = false },
+        )
+    }
+
+    if (same) {
+        AppleDialog(
+            title = "请选择两个不同的角色！",
+            actions = listOf(AppleAction("好", AppleAction.Style.Bold) { same = false }),
+            onDismiss = { same = false },
         )
     }
 }
