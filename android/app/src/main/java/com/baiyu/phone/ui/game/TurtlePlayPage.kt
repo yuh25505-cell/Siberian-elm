@@ -20,9 +20,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.Avatar
@@ -34,6 +36,9 @@ internal fun TurtlePlayPage(vm: TurtleViewModel) {
     var sharing by rememberSaveable { mutableStateOf(false) }
     val list = rememberLazyListState()
     val host = vm.provider ?: return
+    val app = LocalContext.current.applicationContext as BaiyuApp
+    val real by remember { app.db.characterDao().all() }.collectAsState(emptyList())
+    val realIds = real.filter { !it.isGroup }.map { it.id }.toSet()
 
     BackHandler { if (vm.revealed) vm.quit() else leaving = true }
     LaunchedEffect(vm.log.size) { if (vm.log.isNotEmpty()) list.animateScrollToItem(vm.log.lastIndex) }
@@ -138,7 +143,7 @@ internal fun TurtlePlayPage(vm: TurtleViewModel) {
     if (sharing) {
         ShareSheet(vm.players.filter { !it.isUser && it.id != host.id }, onCancel = { sharing = false }) {
             sharing = false
-            vm.share(it)
+            vm.share(it.filter { id -> id in realIds })
         }
     }
 }

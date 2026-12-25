@@ -49,6 +49,7 @@ internal fun LudoSummary(vm: LudoViewModel) {
     val who = vm.who ?: return
     val winner = vm.winner ?: return
     val app = LocalContext.current.applicationContext as BaiyuApp
+    val real by remember { app.db.characterDao().all() }.collectAsState(emptyList())
     val scope = rememberCoroutineScope()
     var sharing by remember { mutableStateOf(false) }
     val questions = questionsOf(vm.log)
@@ -79,7 +80,9 @@ internal fun LudoSummary(vm: LudoViewModel) {
             SummaryButton("返回大厅") { vm.quit() }
             SummaryButton("再来一局") { vm.start(who) }
             SummaryButton("转发给角色") {
-                if (!sharing) {
+                if (real.none { it.id == who.id && !it.isGroup }) {
+                    vm.message = "找不到与对手的聊天窗口，无法分享。"
+                } else if (!sharing) {
                     sharing = true
                     val record = questions.mapIndexed { i, qa ->
                         "Q${i + 1}: ${qa.first()}\n" + qa.drop(1).joinToString("\n")

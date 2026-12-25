@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.baiyu.phone.BaiyuApp
@@ -44,9 +45,9 @@ internal fun LudoScreen(vm: LudoViewModel) {
 private fun LudoSetup(vm: LudoViewModel) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val all by remember { app.db.characterDao().all() }.collectAsState(emptyList())
-    val singles = all.filter { !it.isGroup }
+    val players = gamePlayers(all)
     var picked by remember { mutableStateOf("") }
-    val who = singles.firstOrNull { it.id == picked } ?: singles.firstOrNull()
+    val who = (players.firstOrNull { it.first.id == picked } ?: players.firstOrNull())?.first
     val banks = remember { LudoBankStore.get(app).load() }
     val chosen = banks.firstOrNull { it.id == vm.bankId }?.id.orEmpty()
 
@@ -59,16 +60,16 @@ private fun LudoSetup(vm: LudoViewModel) {
         Text("🎲", fontSize = 72.sp)
         Text("心动飞行棋", color = MaterialTheme.colorScheme.onBackground, fontSize = 30.sp, fontWeight = FontWeight.Bold)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            singles.forEach { c ->
-                Column(Modifier.width(68.dp).clickable { picked = c.id }, horizontalAlignment = Alignment.CenterHorizontally) {
+            players.forEach { (c, label) ->
+                Column(Modifier.width(76.dp).clickable { picked = c.id }, horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.border(3.dp, if (who?.id == c.id) Pink else Color.Transparent, CircleShape).padding(5.dp)) {
                         Avatar(c.avatarPath, c.name, 54.dp)
                     }
-                    Text(c.name, color = MaterialTheme.colorScheme.onBackground, fontSize = 12.sp, maxLines = 1)
+                    Text(label, color = MaterialTheme.colorScheme.onBackground, fontSize = 12.sp, maxLines = 2, textAlign = TextAlign.Center)
                 }
             }
         }
-        if (singles.isEmpty()) Text("还没有角色", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (players.isEmpty()) Text("还没有可以一起玩的好友哦~", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             (listOf("" to "默认题库") + banks.map { it.id to it.name }).forEach { (id, name) ->
                 Text(
