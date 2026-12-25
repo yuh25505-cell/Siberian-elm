@@ -48,6 +48,11 @@ private val http = OkHttpClient()
 private const val KEY = "voice"
 private val aside = Regex("""\(.*?\)|（.*?）|【.*?】""")
 
+/** 可选的语音模型，和网页版一样。 */
+private val models = listOf(
+    "speech-2.6-hd", "speech-2.6-turbo", "speech-02-hd", "speech-02-turbo", "speech-01-hd", "speech-01-turbo"
+)
+
 /** 语言增强的选项，和网页版一样：发给接口的值 对 显示的名字。 */
 private val boosts = listOf(
     "" to "无（默认）", "auto" to "自动判断", "Chinese" to "中文普通话", "Chinese,Yue" to "粤语",
@@ -150,6 +155,7 @@ private fun VoiceDialog(cfg: JSONObject, cid: String, voiceId: String, onDismiss
     }
     var boost by remember { mutableStateOf(cfg.optJSONObject("boosts")?.optString(cid).orEmpty()) }
     var picking by remember { mutableStateOf(false) }
+    var pickingModel by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     Dialog(onDismissRequest = onDismiss) {
         Column(Modifier.clip(RoundedCornerShape(14.dp)).background(colors.surface)) {
@@ -160,7 +166,23 @@ private fun VoiceDialog(cfg: JSONObject, cid: String, voiceId: String, onDismiss
                 Text("语音", color = colors.onSurface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.CenterHorizontally))
                 Field("Group ID", group) { group = it }
                 Field("API Key", key, secret = true) { key = it }
-                Field("模型", model) { model = it }
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).background(colors.surfaceVariant)
+                        .clickable { pickingModel = !pickingModel }.padding(10.dp)
+                ) {
+                    Text("模型", color = colors.onSurfaceVariant, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    Text(model, color = Blue, fontSize = 15.sp)
+                }
+                if (pickingModel) {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).background(colors.surfaceVariant)) {
+                        models.forEach { name ->
+                            Row(Modifier.fillMaxWidth().clickable { model = name; pickingModel = false }.padding(10.dp)) {
+                                Text(name, color = colors.onSurface, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                                if (name == model) Text("✓", color = Blue, fontSize = 15.sp)
+                            }
+                        }
+                    }
+                }
                 Field("音色 ID", voice) { voice = it }
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).background(colors.surfaceVariant).padding(start = 10.dp),
