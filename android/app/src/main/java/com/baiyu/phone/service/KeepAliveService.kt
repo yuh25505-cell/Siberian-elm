@@ -15,6 +15,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.baiyu.phone.MainActivity
 import com.baiyu.phone.data.settings.BackgroundStore
+import com.baiyu.phone.domain.GroupActivity
 
 /** 后台活动开着时常驻，让软件切走或锁屏后角色还能自己行动。 */
 class KeepAliveService : Service() {
@@ -39,7 +40,7 @@ class KeepAliveService : Service() {
             .build()
         val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
         val shown = runCatching { ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type) }.isSuccess
-        if (!shown || !BackgroundStore.get(this).config.value.enabled) {
+        if (!shown || (!BackgroundStore.get(this).config.value.enabled && !GroupActivity.anyOn(this))) {
             stopSelf()
             return START_NOT_STICKY
         }

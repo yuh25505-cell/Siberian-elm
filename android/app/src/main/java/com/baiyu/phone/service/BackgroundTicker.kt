@@ -14,26 +14,32 @@ import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.entity.MessageStatus
 import com.baiyu.phone.data.entity.MessageType
 import com.baiyu.phone.data.settings.BackgroundStore
+import com.baiyu.phone.data.settings.LookStore
 import com.baiyu.phone.data.settings.Relation
 import com.baiyu.phone.data.settings.RelationStore
 import com.baiyu.phone.domain.ChatExtras
+import com.baiyu.phone.domain.GroupActivity
 import com.baiyu.phone.domain.RelationFlow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import kotlin.random.Random
 
-/** 后台活动：每隔一段时间按频率叫醒角色自己行动，软件切走后靠 KeepAliveService 继续跑。 */
+/** 后台活动：每隔一段时间按频率叫醒角色自己行动，群聊按各自的间隔聊天，软件切走后靠 KeepAliveService 继续跑。 */
 class BackgroundTicker(private val app: BaiyuApp) : Application.ActivityLifecycleCallbacks {
 
     private var visible = 0
     private var current: Activity? = null
+
+    /** 总开关开着，或者有群开了后台活动。 */
+    @Volatile
+    private var wanted = false
 
     /** 软件切走时正开着的聊天，回来时放回去。 */
     private var hiddenChat: String? = null
@@ -42,7 +48,10 @@ class BackgroundTicker(private val app: BaiyuApp) : Application.ActivityLifecycl
         app.registerActivityLifecycleCallbacks(this)
         val store = BackgroundStore.get(app)
         CoroutineScope(Dispatchers.Main).launch {
-            store.config.map { it.enabled }.distinctUntilChanged().collect { on ->
+            combine(store.config, LookStore.get(app).value, app.characters.all()) { config, looks, chats ->
+                config.enabled || chats.any { it.isGroup && GroupActivity.seconds(looks.picks, it.id) != null }
+            }.distinctUntilChanged().collect { on ->
+                wanted = on
                 if (on) {
                     KeepAliveService.start(app)
                     current?.let { askBattery(it) }
@@ -56,6 +65,12 @@ class BackgroundTicker(private val app: BaiyuApp) : Application.ActivityLifecycl
             while (true) {
                 delay(store.config.value.seconds * 1000L)
                 runCatching { tick(store) }
+            }
+        }
+        CoroutineScope(Dispatchers.IO).launch {
+            while (true) {
+                delay(GroupActivity.MIN_SECONDS * 1000L)
+                runCatching { groupTick() }
             }
         }
     }
@@ -105,11 +120,30 @@ class BackgroundTicker(private val app: BaiyuApp) : Application.ActivityLifecycl
                 "给用户发消息（有快到时间的约定就先提醒，其次接着没聊完的话题）、更新状态、发动态、给最近的动态点赞或评论、" +
                 "发微博、评论微博、在已开通的情侣空间里活动，或者时机合适时用 {\"type\": \"video_call_request\"} 给用户打视频。]" +
                 ChatExtras.weiboPrompt(c.id, c.name)
-            // 每个聊天只留一条后台提示，编号固定，新的盖掉旧的
-            dao.save(MessageEntity("bg_${c.id}", c.id, "user", hint, MessageStatus.DONE, System.currentTimeMillis(), MessageType.HINT))
-            // 系统不让在后台启动时，把提示删掉，免得下次聊天时AI照着做
-            runCatching { ReplyService.start(app, c.id) }.onFailure { dao.delete("bg_${c.id}") }
+            wake(c.id, hint)
         }
+    }
+
+    /** 开了后台活动的群，安静超过设定的间隔就让成员自己聊几句。 */
+    private suspend fun groupTick() {
+        if (!app.apiSettings.config.value.ready) return
+        val dao = app.db.messageDao()
+        val picks = LookStore.get(app).value.value.picks
+        app.db.characterDao().list().filter { it.isGroup }.forEach { c ->
+            val seconds = GroupActivity.seconds(picks, c.id) ?: return@forEach
+            if (AppState.openChatId == c.id || dao.busy(c.id).first()) return@forEach
+            // 回复失败也会更新时间，避免接口出错时每分钟都重试
+            if (System.currentTimeMillis() - c.updatedAt < seconds * 1000L) return@forEach
+            wake(c.id, GroupActivity.hint())
+        }
+    }
+
+    private suspend fun wake(cid: String, hint: String) {
+        val dao = app.db.messageDao()
+        // 每个聊天只留一条后台提示，编号固定，新的盖掉旧的
+        dao.save(MessageEntity("bg_$cid", cid, "user", hint, MessageStatus.DONE, System.currentTimeMillis(), MessageType.HINT))
+        // 系统不让在后台启动时，把提示删掉，免得下次聊天时AI照着做
+        runCatching { ReplyService.start(app, cid) }.onFailure { dao.delete("bg_$cid") }
     }
 
     override fun onActivityStarted(activity: Activity) {
@@ -131,7 +165,7 @@ class BackgroundTicker(private val app: BaiyuApp) : Application.ActivityLifecycl
 
     override fun onActivityResumed(activity: Activity) {
         current = activity
-        if (BackgroundStore.get(app).config.value.enabled) {
+        if (wanted) {
             KeepAliveService.start(app)
             askBattery(activity)
         }
