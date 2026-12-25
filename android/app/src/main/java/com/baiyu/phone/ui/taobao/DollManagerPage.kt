@@ -93,6 +93,7 @@ internal fun DollManagerPage(store: TaobaoStore, onClose: () -> Unit) {
     var adding by remember { mutableStateOf(false) }
     var typing by remember { mutableStateOf(false) }
     var resetting by remember { mutableStateOf(false) }
+    var restored by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<Int?>(null) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
@@ -153,7 +154,7 @@ internal fun DollManagerPage(store: TaobaoStore, onClose: () -> Unit) {
             initial = "",
             confirmText = "添加",
             onConfirm = {
-                store.addDolls(listOf(it.trim()))
+                if (it.isNotBlank()) store.addDolls(listOf(it.trim()))
                 typing = false
             },
             onDismiss = { typing = false },
@@ -180,9 +181,17 @@ internal fun DollManagerPage(store: TaobaoStore, onClose: () -> Unit) {
                 AppleAction("恢复默认", AppleAction.Style.Destructive) {
                     store.resetDolls()
                     resetting = false
+                    restored = true
                 },
             ),
             onDismiss = { resetting = false },
+        )
+    }
+    if (restored) {
+        AppleDialog(
+            title = "已恢复默认娃娃！",
+            actions = listOf(AppleAction("好", AppleAction.Style.Bold) { restored = false }),
+            onDismiss = { restored = false },
         )
     }
 }

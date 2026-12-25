@@ -77,18 +77,24 @@ private fun Step(text: String, onClick: () -> Unit) {
     }
 }
 
-/** 物流步骤和网页版一样：按下单后过了多久推算。 */
-private val steps = listOf(
-    2_000L to "您的订单已提交",
-    10_000L to "付款成功，等待商家打包",
-    300_000L to "【{city}仓库】已打包，等待快递揽收",
-    1_200_000L to "【{city}快递】已揽收",
-    7_200_000L to "快件已到达【{city}分拨中心】",
-    28_800_000L to "【{city}分拨中心】已发出，下一站【{next}】",
-    72_000_000L to "快件已到达【{user}转运中心】",
-    86_400_000L to "快件正在派送中，派送员：兔兔快递员，电话：123-4567-8910，请保持电话畅通",
-    100_800_000L to "您的快件已签收，感谢您在桃宝购物，期待再次为您服务！",
-)
+/** 物流步骤和网页版一样：每一步的等待时间是接着上一步往后累加的。 */
+private val steps: List<Pair<Long, String>> = run {
+    var total = 0L
+    listOf(
+        2_000L to "您的订单已提交",
+        10_000L to "付款成功，等待商家打包",
+        300_000L to "【{city}仓库】已打包，等待快递揽收",
+        1_200_000L to "【{city}快递】已揽收",
+        7_200_000L to "快件已到达【{city}分拨中心】",
+        28_800_000L to "【{city}分拨中心】已发出，下一站【{next}】",
+        72_000_000L to "快件已到达【{user}转运中心】",
+        86_400_000L to "快件正在派送中，派送员：兔兔快递员，电话：123-4567-8910，请保持电话畅通",
+        100_800_000L to "您的快件已签收，感谢您在桃宝购物，期待再次为您服务！",
+    ).map { (wait, text) ->
+        total += wait
+        total to text
+    }
+}
 
 private val cities = listOf("东莞", "广州", "长沙", "武汉", "郑州", "北京", "上海", "成都", "西安")
 
@@ -146,7 +152,10 @@ internal fun LogisticsPage(o: Order) {
                 Card(Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         ProductImage(o.image, Modifier.size(60.dp).clip(RoundedCornerShape(10.dp)))
-                        Text("${o.name} (x${o.quantity})", fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(start = 10.dp))
+                        Column(Modifier.padding(start = 10.dp)) {
+                            Text("${o.name} (x${o.quantity})", fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface)
+                            Text(list.first().second, fontSize = 13.sp, color = Orange)
+                        }
                     }
                 }
             }
