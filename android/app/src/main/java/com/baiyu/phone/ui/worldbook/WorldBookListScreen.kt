@@ -1,28 +1,22 @@
 package com.baiyu.phone.ui.worldbook
 
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -39,6 +33,9 @@ import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.AppleInputDialog
 import com.baiyu.phone.ui.components.ScreenTopBar
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -52,6 +49,29 @@ fun WorldBookListScreen(onOpenBook: (String) -> Unit) {
     var menuFor by remember { mutableStateOf<WorldBookCategoryEntity?>(null) }
     var renaming by remember { mutableStateOf<WorldBookCategoryEntity?>(null) }
     var deleting by remember { mutableStateOf<WorldBookCategoryEntity?>(null) }
+    var deletingAll by remember { mutableStateOf<WorldBookCategoryEntity?>(null) }
+    var editing by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf(setOf<String>()) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val scope = rememberCoroutineScope()
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null) scope.launch {
+            val file = withContext(Dispatchers.IO) {
+                runCatching {
+                    val name = app.contentResolver
+                        .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                        ?.use { if (it.moveToFirst()) it.getString(0) else null }.orEmpty()
+                    name to app.contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() }
+                }.getOrNull()
+            }
+            if (file == null) notice = "导入失败" to "这个文件读不出来。"
+            else vm.importBooks(file.first, file.second) { title, text -> notice = title to text }
+        }
+    }
+
+    BackHandler(enabled = editing) { editing = false; selected = emptySet() }
 
     val sections = remember(books, cats) {
         val known = cats.map { it.id }.toSet()
@@ -72,9 +92,15 @@ fun WorldBookListScreen(onOpenBook: (String) -> Unit) {
             title = "世界书",
             trailing = {
                 Row {
-                    TextButton(onClick = { newCategory = true }) { Text("分类", fontSize = 17.sp) }
-                    TextButton(onClick = { onOpenBook(com.baiyu.phone.common.NEW_ID) }) {
-                        Text("新建", fontSize = 17.sp)
+                    TextButton(onClick = { editing = !editing; selected = emptySet() }) {
+                        Text(if (editing) "完成" else "编辑", fontSize = 17.sp)
+                    }
+                    if (!editing) {
+                        TextButton(onClick = { picker.launch("*/*") }) { Text("导入", fontSize = 17.sp) }
+                        TextButton(onClick = { newCategory = true }) { Text("分类", fontSize = 17.sp) }
+                        TextButton(onClick = { onOpenBook(com.baiyu.phone.common.NEW_ID) }) {
+                            Text("新建", fontSize = 17.sp)
+                        }
                     }
                 }
             }
@@ -111,24 +137,44 @@ fun WorldBookListScreen(onOpenBook: (String) -> Unit) {
                             Modifier
                                 .fillMaxWidth()
                                 .background(MaterialTheme.colorScheme.surface)
-                                .clickable { onOpenBook(b.id) }
+                                .clickable {
+                                    if (editing) {
+                                        selected = if (b.id in selected) selected - b.id else selected + b.id
+                                    } else {
+                                        onOpenBook(b.id)
+                                    }
+                                }
                         ) {
-                            Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                                Text(
-                                    b.name,
-                                    fontSize = 17.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    b.content,
-                                    fontSize = 14.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(top = 2.dp)
-                                )
+                            Row(
+                                Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (editing) {
+                                    Text(
+                                        if (b.id in selected) "●" else "○",
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontSize = 22.sp,
+                                        modifier = Modifier.padding(end = 12.dp)
+                                    )
+                                }
+                                Column {
+                                    Text(
+                                        b.name,
+                                        fontSize = 17.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        b.content,
+                                        fontSize = 14.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(top = 2.dp)
+                                    )
+                                }
                             }
                             HorizontalDivider(
                                 modifier = Modifier.padding(start = 16.dp),
@@ -139,6 +185,41 @@ fun WorldBookListScreen(onOpenBook: (String) -> Unit) {
                 }
             }
         }
+        if (editing && selected.isNotEmpty()) {
+            TextButton(
+                onClick = { confirmDelete = true },
+                modifier = Modifier.align(Alignment.CenterHorizontally).navigationBarsPadding()
+            ) {
+                Text("删除 (${selected.size})", fontSize = 17.sp, color = MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+
+    if (confirmDelete) {
+        AppleDialog(
+            title = "确认删除",
+            message = "确定要永久删除选中的 ${selected.size} 本世界书吗？此操作不可恢复。",
+            onDismiss = { confirmDelete = false },
+            actions = listOf(
+                AppleAction("取消") { confirmDelete = false },
+                AppleAction("删除", AppleAction.Style.Destructive) {
+                    confirmDelete = false
+                    val count = selected.size
+                    vm.deleteBooks(selected) { notice = "删除成功" to "$count 本世界书已删除。" }
+                    selected = emptySet()
+                    editing = false
+                }
+            )
+        )
+    }
+
+    notice?.let { (title, text) ->
+        AppleDialog(
+            title = title,
+            message = text,
+            onDismiss = { notice = null },
+            actions = listOf(AppleAction("好", AppleAction.Style.Bold) { notice = null })
+        )
     }
 
     if (newCategory) {
@@ -157,7 +238,8 @@ fun WorldBookListScreen(onOpenBook: (String) -> Unit) {
             onDismiss = { menuFor = null },
             actions = listOf(
                 AppleAction("重命名") { menuFor = null; renaming = c },
-                AppleAction("删除分类", AppleAction.Style.Destructive) { menuFor = null; deleting = c },
+                AppleAction("仅删除分类", AppleAction.Style.Destructive) { menuFor = null; deleting = c },
+                AppleAction("删除分类和里面的书", AppleAction.Style.Destructive) { menuFor = null; deletingAll = c },
                 AppleAction("取消", AppleAction.Style.Bold) { menuFor = null }
             )
         )
@@ -183,6 +265,21 @@ fun WorldBookListScreen(onOpenBook: (String) -> Unit) {
                 AppleAction("删除", AppleAction.Style.Destructive) {
                     deleting = null
                     vm.deleteCategory(c.id)
+                }
+            )
+        )
+    }
+
+    deletingAll?.let { c ->
+        AppleDialog(
+            title = "删除分类和里面的书？",
+            message = "“${c.name}”和里面的所有世界书会永久删除，无法恢复。",
+            onDismiss = { deletingAll = null },
+            actions = listOf(
+                AppleAction("取消") { deletingAll = null },
+                AppleAction("删除", AppleAction.Style.Destructive) {
+                    deletingAll = null
+                    vm.deleteCategoryWithBooks(c.id)
                 }
             )
         )
