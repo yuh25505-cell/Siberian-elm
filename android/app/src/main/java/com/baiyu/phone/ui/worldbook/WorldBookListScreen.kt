@@ -7,7 +7,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -17,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -33,6 +33,8 @@ import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.AppleInputDialog
 import com.baiyu.phone.ui.components.ScreenTopBar
+import java.text.Collator
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -50,6 +52,9 @@ fun WorldBookListScreen(onOpenBook: (String) -> Unit) {
     var renaming by remember { mutableStateOf<WorldBookCategoryEntity?>(null) }
     var deleting by remember { mutableStateOf<WorldBookCategoryEntity?>(null) }
     var deletingAll by remember { mutableStateOf<WorldBookCategoryEntity?>(null) }
+    var deletingBook by remember { mutableStateOf<WorldBookEntity?>(null) }
+    // 分类默认收起，这里记的是点开了的
+    var opened by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var editing by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf(setOf<String>()) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -75,9 +80,11 @@ fun WorldBookListScreen(onOpenBook: (String) -> Unit) {
 
     val sections = remember(books, cats) {
         val known = cats.map { it.id }.toSet()
+        val collator = Collator.getInstance(Locale.CHINA)
+        val sorted = books.sortedWith { a, b -> collator.compare(a.name, b.name) }
         buildList<Pair<WorldBookCategoryEntity?, List<WorldBookEntity>>> {
-            cats.forEach { c -> add(c to books.filter { it.categoryId == c.id }) }
-            val rest = books.filter { it.categoryId !in known }
+            cats.forEach { c -> add(c to sorted.filter { it.categoryId == c.id }) }
+            val rest = sorted.filter { it.categoryId !in known }
             if (rest.isNotEmpty()) add(null to rest)
         }
     }
@@ -115,35 +122,43 @@ fun WorldBookListScreen(onOpenBook: (String) -> Unit) {
                 contentPadding = PaddingValues(bottom = 24.dp)
             ) {
                 sections.forEach { (cat, list) ->
-                    if (cat != null || cats.isNotEmpty()) {
-                        item(key = "header-${cat?.id ?: "none"}") {
+                    val key = cat?.id ?: "none"
+                    val headed = cat != null || cats.isNotEmpty()
+                    val open = !headed || key in opened
+                    if (headed) {
+                        item(key = "header-$key") {
                             Text(
-                                text = cat?.name ?: "未分类",
+                                text = (if (open) "▾  " else "▸  ") + (cat?.name ?: "未分类"),
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .combinedClickable(
-                                        onClick = {},
+                                        onClick = {
+                                            opened = ArrayList(if (open) opened - key else opened + key)
+                                        },
                                         onLongClick = { if (cat != null) menuFor = cat }
                                     )
                                     .padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 6.dp)
                             )
                         }
                     }
-                    items(list, key = { it.id }) { b ->
+                    items(if (open) list else emptyList(), key = { it.id }) { b ->
                         Column(
                             Modifier
                                 .fillMaxWidth()
                                 .background(MaterialTheme.colorScheme.surface)
-                                .clickable {
-                                    if (editing) {
-                                        selected = if (b.id in selected) selected - b.id else selected + b.id
-                                    } else {
-                                        onOpenBook(b.id)
-                                    }
-                                }
+                                .combinedClickable(
+                                    onClick = {
+                                        if (editing) {
+                                            selected = if (b.id in selected) selected - b.id else selected + b.id
+                                        } else {
+                                            onOpenBook(b.id)
+                                        }
+                                    },
+                                    onLongClick = { if (!editing) deletingBook = b }
+                                )
                         ) {
                             Row(
                                 Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
@@ -208,6 +223,21 @@ fun WorldBookListScreen(onOpenBook: (String) -> Unit) {
                     vm.deleteBooks(selected) { notice = "删除成功" to "$count 本世界书已删除。" }
                     selected = emptySet()
                     editing = false
+                }
+            )
+        )
+    }
+
+    deletingBook?.let { b ->
+        AppleDialog(
+            title = "删除世界书",
+            message = "确定要删除《${b.name}》吗？此操作不可撤销。",
+            onDismiss = { deletingBook = null },
+            actions = listOf(
+                AppleAction("取消") { deletingBook = null },
+                AppleAction("删除", AppleAction.Style.Destructive) {
+                    deletingBook = null
+                    vm.deleteBooks(setOf(b.id)) {}
                 }
             )
         )
