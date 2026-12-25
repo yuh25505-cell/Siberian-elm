@@ -26,7 +26,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -62,6 +64,8 @@ fun SpacePostCard(
     val colors = MaterialTheme.colorScheme
     var menu by remember { mutableStateOf(false) }
     var revealed by remember { mutableStateOf(false) }
+    var copied by remember { mutableStateOf(false) }
+    val clipboard = LocalClipboardManager.current
     var replyTo by remember { mutableStateOf<String?>(null) }
     var picked by remember { mutableStateOf<SpaceComment?>(null) }
     val liked = ME in post.likes
@@ -185,6 +189,14 @@ fun SpacePostCard(
         )
     }
 
+    if (copied) {
+        AppleDialog(
+            title = "复制成功",
+            onDismiss = { copied = false },
+            actions = listOf(AppleAction("好", AppleAction.Style.Bold) { copied = false })
+        )
+    }
+
     if (menu) {
         AppleDialog(
             title = name,
@@ -197,6 +209,11 @@ fun SpacePostCard(
                     FavoriteStore.get(context).add("来自动态", name, keepText)
                 },
                 AppleAction("编辑") { menu = false; onEdit() },
+                AppleAction("复制内容") {
+                    menu = false
+                    clipboard.setText(AnnotatedString(post.text.ifBlank { post.desc }.ifBlank { "（无文字内容）" }))
+                    copied = true
+                },
                 AppleAction("删除", AppleAction.Style.Destructive) {
                     menu = false
                     store.update { s -> s.copy(posts = s.posts.filter { it.id != post.id }) }

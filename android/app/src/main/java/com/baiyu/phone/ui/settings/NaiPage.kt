@@ -1,6 +1,8 @@
 package com.baiyu.phone.ui.settings
 
 import android.graphics.BitmapFactory
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -56,7 +58,17 @@ internal fun NaiPage(onClose: () -> Unit) {
     var negative by remember { mutableStateOf(s.negative) }
     var busy by remember { mutableStateOf(false) }
     var image by remember { mutableStateOf<ImageBitmap?>(null) }
+    var imageBytes by remember { mutableStateOf<ByteArray?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
+    val download = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri ->
+        val bytes = imageBytes
+        if (uri != null && bytes != null) {
+            problem = runCatching {
+                context.contentResolver.openOutputStream(uri)!!.use { it.write(bytes) }
+                "已保存"
+            }.getOrDefault("保存失败")
+        }
+    }
     val scope = rememberCoroutineScope()
     val close = {
         Nai.save(context, s)
@@ -130,15 +142,16 @@ internal fun NaiPage(onClose: () -> Unit) {
                             else {
                                 busy = true
                                 image = null
+                                imageBytes = null
                                 Nai.save(context, s)
                                 scope.launch {
                                     val result = withContext(Dispatchers.IO) {
                                         runCatching {
                                             val bytes = Nai.generate(s, prompt, negative)
-                                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)!!.asImageBitmap()
+                                            bytes to BitmapFactory.decodeByteArray(bytes, 0, bytes.size)!!.asImageBitmap()
                                         }
                                     }
-                                    result.onSuccess { image = it }.onFailure { problem = it.message ?: "生成失败" }
+                                    result.onSuccess { imageBytes = it.first; image = it.second }.onFailure { problem = it.message ?: "生成失败" }
                                     busy = false
                                 }
                             }
@@ -146,6 +159,9 @@ internal fun NaiPage(onClose: () -> Unit) {
                     }
                     image?.let {
                         Image(it, null, Modifier.fillMaxWidth().padding(16.dp), contentScale = ContentScale.FillWidth)
+                        GroupedList {
+                            GroupedRow("下载图像", false) { download.launch("nai_${System.currentTimeMillis()}.png") }
+                        }
                     }
                 }
             }
