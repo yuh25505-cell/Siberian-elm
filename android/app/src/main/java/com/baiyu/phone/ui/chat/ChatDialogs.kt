@@ -113,7 +113,7 @@ private fun favorite(app: BaiyuApp, m: MessageEntity) {
     }
 }
 
-/** 多选模式的顶部条：取消 / 已选几条 / 分享 / 删除。 */
+/** 多选模式的顶部条：取消 / 已选几条 / 收藏 / 分享 / 删除。 */
 @Composable
 fun SelectionBar(count: Int, onShare: () -> Unit, onDelete: () -> Unit, onCancel: () -> Unit) {
     Row(
@@ -128,7 +128,13 @@ fun SelectionBar(count: Int, onShare: () -> Unit, onDelete: () -> Unit, onCancel
             textAlign = TextAlign.Center,
             modifier = Modifier.weight(1f)
         )
-        TextButton(onClick = onShare) { Text("分享", fontSize = 17.sp) }
+        TextButton(onClick = {
+            // 借分享的流程拿到选中的消息，然后退出多选
+            FavoriteSelection.pending = true
+            onShare()
+            onCancel()
+        }) { Text("收藏", fontSize = 17.sp) }
+        TextButton(onClick = { FavoriteSelection.pending = false; onShare() }) { Text("分享", fontSize = 17.sp) }
         TextButton(onClick = onDelete) {
             Text("删除", fontSize = 17.sp, color = MaterialTheme.colorScheme.error)
         }

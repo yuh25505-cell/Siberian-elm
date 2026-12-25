@@ -27,6 +27,9 @@ import com.baiyu.phone.data.entity.CharacterEntity
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.entity.MessageStatus
 import com.baiyu.phone.data.entity.MessageType
+import com.baiyu.phone.data.favorite.FavoriteStore
+import com.baiyu.phone.ui.components.AppleAction
+import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.Avatar
 import com.baiyu.phone.ui.components.ScreenTopBar
 import kotlinx.coroutines.launch
@@ -78,6 +81,41 @@ private suspend fun sendRecord(
     app.db.characterDao().touch(target, "[聊天记录]", now)
 }
 
+/** 多选里点了“收藏”时打个记号，下面的页面就只做收藏、不选人分享。 */
+internal object FavoriteSelection {
+    var pending = false
+
+    fun take(): Boolean = pending.also { pending = false }
+}
+
+/** 把选中的消息存进收藏（跟着备份走），收藏过的不重复存。 */
+@Composable
+private fun FavoriteSelected(messages: List<MessageEntity>, nameOf: (MessageEntity) -> String, onClose: () -> Unit) {
+    val app = LocalContext.current.applicationContext as BaiyuApp
+    var added by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(Unit) {
+        val store = FavoriteStore.get(app)
+        var n = 0
+        messages.forEach { m ->
+            val author = if (m.role == "user") "我" else nameOf(m)
+            val text = if (m.type == MessageType.TEXT || m.type == MessageType.VOICE) m.content else recordLine(m)
+            if (store.items.value.none { it.source == "来自聊天" && it.author == author && it.text == text }) {
+                store.add("来自聊天", author, text)
+                n++
+            }
+        }
+        added = n
+    }
+    added?.let { n ->
+        AppleDialog(
+            title = if (n > 0) "收藏成功" else "提示",
+            message = if (n > 0) "已成功收藏 $n 条消息。" else "选中的消息都已经收藏过了。",
+            onDismiss = onClose,
+            actions = listOf(AppleAction("好", AppleAction.Style.Bold, onClose))
+        )
+    }
+}
+
 /** 选分享给谁：整页列表，可以多选，单聊和群聊都能选。 */
 @Composable
 internal fun ShareRecordPage(
@@ -87,6 +125,11 @@ internal fun ShareRecordPage(
     onClose: () -> Unit,
     onSent: (Int) -> Unit
 ) {
+    val favoriteOnly = remember { FavoriteSelection.take() }
+    if (favoriteOnly) {
+        FavoriteSelected(messages, nameOf, onClose)
+        return
+    }
     val app = LocalContext.current.applicationContext as BaiyuApp
     val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
