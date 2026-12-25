@@ -8,16 +8,24 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.baiyu.phone.data.forum.FanficPreset
+import com.baiyu.phone.data.forum.ForumStore
 import com.baiyu.phone.domain.forum.FanficRequest
 import com.baiyu.phone.ui.components.AppleAction
+import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.AppleDialogFrame
 
 /** 居中弹窗：同人文创作要求。chars 是（名字，人设）。篇幅点一下在短篇和长篇连载之间切换。 */
 @Composable
 internal fun FanficDialog(chars: List<Pair<String, String>>, onDismiss: () -> Unit, onStart: (FanficRequest) -> Unit) {
+    val app = LocalContext.current.applicationContext
+    val store = remember { ForumStore.get(app) }
+    val state by store.value.collectAsStateWithLifecycle()
     var a by remember { mutableStateOf(0) }
     var b by remember { mutableStateOf(1) }
     var long by remember { mutableStateOf(false) }
@@ -26,6 +34,10 @@ internal fun FanficDialog(chars: List<Pair<String, String>>, onDismiss: () -> Un
     var type by remember { mutableStateOf("") }
     var style by remember { mutableStateOf("") }
     var world by remember { mutableStateOf("") }
+    var listing by remember { mutableStateOf(false) }
+    var presetName by remember { mutableStateOf<String?>(null) }
+    var deleting by remember { mutableStateOf<Int?>(null) }
+    var saved by remember { mutableStateOf(false) }
     val main = MaterialTheme.colorScheme.onSurface
 
     @Composable
@@ -54,6 +66,8 @@ internal fun FanficDialog(chars: List<Pair<String, String>>, onDismiss: () -> Un
     ) {
         Text("同人创作", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
         Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
+            row("读取预设", "") { listing = true }
+            row("保存为预设", "") { presetName = "" }
             row("角色A", chars[a].first) { picking = 0 }
             row("角色B", chars[b].first) { picking = 1 }
             row("篇幅", if (long) "长篇连载" else "短篇") { long = !long }
@@ -80,5 +94,82 @@ internal fun FanficDialog(chars: List<Pair<String, String>>, onDismiss: () -> Un
                 }
             }
         }
+    }
+
+    if (listing) {
+        AppleDialogFrame(onDismiss = { listing = false }, actions = listOf(AppleAction("取消") { listing = false })) {
+            Text("读取预设", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Column(Modifier.padding(top = 6.dp).heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                if (state.presets.isEmpty()) {
+                    Text("还没有预设", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                state.presets.forEachIndexed { i, p ->
+                    Row(Modifier.fillMaxWidth()) {
+                        Text(
+                            p.name,
+                            color = main,
+                            modifier = Modifier.weight(1f).clickable {
+                                chars.indexOfFirst { it.first == p.char1 }.let { if (it >= 0) a = it }
+                                chars.indexOfFirst { it.first == p.char2 }.let { if (it >= 0) b = it }
+                                words = p.wordCount
+                                type = p.type
+                                style = p.style
+                                world = p.worldview
+                                listing = false
+                            }.padding(vertical = 10.dp),
+                        )
+                        Text(
+                            "删除",
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.clickable { deleting = i }.padding(start = 12.dp, top = 10.dp, bottom = 10.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    presetName?.let { name ->
+        AppleDialogFrame(
+            onDismiss = { presetName = null },
+            actions = listOf(
+                AppleAction("取消") { presetName = null },
+                AppleAction("保存", AppleAction.Style.Bold) {
+                    if (name.isNotBlank()) {
+                        store.addPreset(FanficPreset(name.trim(), chars[a].first, chars[b].first, words, type, style, world))
+                        presetName = null
+                        saved = true
+                    }
+                },
+            ),
+        ) {
+            Text("保存预设", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Field("预设名称", name) { presetName = it }
+        }
+    }
+
+    deleting?.let { i ->
+        AppleDialog(
+            title = "确定要删除这个预设吗？",
+            actions = listOf(
+                AppleAction("取消") { deleting = null },
+                AppleAction("删除", AppleAction.Style.Destructive) {
+                    store.deletePreset(i)
+                    words = ""
+                    style = ""
+                    world = ""
+                    deleting = null
+                },
+            ),
+            onDismiss = { deleting = null },
+        )
+    }
+
+    if (saved) {
+        AppleDialog(
+            title = "预设保存成功！",
+            actions = listOf(AppleAction("好", AppleAction.Style.Bold) { saved = false }),
+            onDismiss = { saved = false },
+        )
     }
 }

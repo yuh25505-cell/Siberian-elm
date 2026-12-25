@@ -67,11 +67,23 @@ data class ForumChapter(
     val postId: String,
 )
 
+/** 同人创作的一套预设。 */
+data class FanficPreset(
+    val name: String,
+    val char1: String,
+    val char2: String,
+    val wordCount: String,
+    val type: String,
+    val style: String,
+    val worldview: String,
+)
+
 data class ForumState(
     val groups: List<ForumGroup> = emptyList(),
     val posts: List<ForumPost> = emptyList(),
     val series: List<ForumSeries> = emptyList(),
     val chapters: List<ForumChapter> = emptyList(),
+    val presets: List<FanficPreset> = emptyList(),
 )
 
 /** 论坛的全部数据。备份时跟设置一起进出。全应用只用一份，用 get 取。 */
@@ -91,11 +103,11 @@ class ForumStore private constructor(ctx: Context) {
         val s = state.value
         val gone = s.series.filter { it.groupId == id }.map { it.id }.toSet()
         save(
-            ForumState(
-                s.groups.filter { it.id != id },
-                s.posts.filter { it.groupId != id },
-                s.series.filter { it.groupId != id },
-                s.chapters.filter { it.seriesId !in gone },
+            s.copy(
+                groups = s.groups.filter { it.id != id },
+                posts = s.posts.filter { it.groupId != id },
+                series = s.series.filter { it.groupId != id },
+                chapters = s.chapters.filter { it.seriesId !in gone },
             )
         )
     }
@@ -119,6 +131,10 @@ class ForumStore private constructor(ctx: Context) {
     fun follow(seriesId: String) = save(
         state.value.copy(series = state.value.series.map { if (it.id == seriesId) it.copy(followedAt = System.currentTimeMillis()) else it })
     )
+
+    fun addPreset(p: FanficPreset) = save(state.value.copy(presets = state.value.presets + p))
+
+    fun deletePreset(index: Int) = save(state.value.copy(presets = state.value.presets.filterIndexed { i, _ -> i != index }))
 
     fun export(): JSONObject = encode(state.value)
 
@@ -160,8 +176,12 @@ class ForumStore private constructor(ctx: Context) {
             JSONObject().put("id", it.id).put("seriesId", it.seriesId).put("index", it.index).put("title", it.title)
                 .put("summary", it.summary).put("content", it.content).put("createdAt", it.createdAt).put("postId", it.postId)
         }
+        val presets = s.presets.map {
+            JSONObject().put("name", it.name).put("char1", it.char1).put("char2", it.char2).put("wordCount", it.wordCount)
+                .put("type", it.type).put("style", it.style).put("worldview", it.worldview)
+        }
         return JSONObject().put("groups", JSONArray(groups)).put("posts", JSONArray(posts))
-            .put("series", JSONArray(series)).put("chapters", JSONArray(chapters))
+            .put("series", JSONArray(series)).put("chapters", JSONArray(chapters)).put("presets", JSONArray(presets))
     }
 
     private fun decode(o: JSONObject) = ForumState(
@@ -193,6 +213,12 @@ class ForumStore private constructor(ctx: Context) {
             ForumChapter(
                 it.optString("id"), it.optString("seriesId"), it.optInt("index"), it.optString("title"),
                 it.optString("summary"), it.optString("content"), it.optLong("createdAt"), it.optString("postId"),
+            )
+        },
+        objects(o.optJSONArray("presets")).map {
+            FanficPreset(
+                it.optString("name"), it.optString("char1"), it.optString("char2"), it.optString("wordCount"),
+                it.optString("type"), it.optString("style"), it.optString("worldview"),
             )
         },
     )
