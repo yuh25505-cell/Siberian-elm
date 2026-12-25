@@ -2,7 +2,12 @@ package com.baiyu.phone.service
 
 import android.app.Activity
 import android.app.Application
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
 import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.common.AppState
 import com.baiyu.phone.data.entity.MessageEntity
@@ -16,21 +21,38 @@ import com.baiyu.phone.domain.RelationFlow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import kotlin.random.Random
 
-/** 后台活动：应用开在屏幕上时，每隔一段时间按频率叫醒角色自己行动。 */
+/** 后台活动：每隔一段时间按频率叫醒角色自己行动，软件切走后靠 KeepAliveService 继续跑。 */
 class BackgroundTicker(private val app: BaiyuApp) : Application.ActivityLifecycleCallbacks {
 
-    @Volatile private var visible = 0
+    private var visible = 0
+    private var current: Activity? = null
+
+    /** 软件切走时正开着的聊天，回来时放回去。 */
+    private var hiddenChat: String? = null
 
     fun start() {
         app.registerActivityLifecycleCallbacks(this)
+        val store = BackgroundStore.get(app)
+        CoroutineScope(Dispatchers.Main).launch {
+            store.config.map { it.enabled }.distinctUntilChanged().collect { on ->
+                if (on) {
+                    KeepAliveService.start(app)
+                    current?.let { askBattery(it) }
+                } else {
+                    KeepAliveService.stop(app)
+                    prefs().edit().putBoolean(ASKED, false).apply()
+                }
+            }
+        }
         CoroutineScope(Dispatchers.IO).launch {
-            val store = BackgroundStore.get(app)
             while (true) {
                 delay(store.config.value.seconds * 1000L)
                 runCatching { tick(store) }
@@ -38,9 +60,26 @@ class BackgroundTicker(private val app: BaiyuApp) : Application.ActivityLifecycl
         }
     }
 
+    private fun prefs() = app.getSharedPreferences("keepalive", Context.MODE_PRIVATE)
+
+    /** 请系统别为了省电停掉后台，每次打开后台活动只问一次。 */
+    private fun askBattery(activity: Activity) {
+        val power = app.getSystemService(PowerManager::class.java)
+        if (power.isIgnoringBatteryOptimizations(app.packageName) || prefs().getBoolean(ASKED, false)) return
+        prefs().edit().putBoolean(ASKED, true).apply()
+        runCatching {
+            activity.startActivity(
+                Intent(
+                    Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:${app.packageName}")
+                )
+            )
+        }
+    }
+
     private suspend fun tick(store: BackgroundStore) {
         val config = store.config.value
-        if (!config.enabled || visible <= 0 || !app.apiSettings.config.value.ready) return
+        if (!config.enabled || !app.apiSettings.config.value.ready) return
         val dao = app.db.messageDao()
         val relations = RelationStore.get(app)
         app.db.characterDao().list().filter { !it.isGroup }.forEach { c ->
@@ -68,21 +107,45 @@ class BackgroundTicker(private val app: BaiyuApp) : Application.ActivityLifecycl
                 ChatExtras.weiboPrompt(c.id, c.name)
             // 每个聊天只留一条后台提示，编号固定，新的盖掉旧的
             dao.save(MessageEntity("bg_${c.id}", c.id, "user", hint, MessageStatus.DONE, System.currentTimeMillis(), MessageType.HINT))
-            ReplyService.start(app, c.id)
+            // 系统不让在后台启动时，把提示删掉，免得下次聊天时AI照着做
+            runCatching { ReplyService.start(app, c.id) }.onFailure { dao.delete("bg_${c.id}") }
         }
     }
 
     override fun onActivityStarted(activity: Activity) {
+        if (visible == 0) {
+            if (AppState.openChatId == null) AppState.openChatId = hiddenChat
+            hiddenChat = null
+        }
         visible++
     }
 
     override fun onActivityStopped(activity: Activity) {
         visible--
+        if (visible <= 0) {
+            // 切走后就不算“正在看”，回复完照样弹通知
+            hiddenChat = AppState.openChatId
+            AppState.openChatId = null
+        }
+    }
+
+    override fun onActivityResumed(activity: Activity) {
+        current = activity
+        if (BackgroundStore.get(app).config.value.enabled) {
+            KeepAliveService.start(app)
+            askBattery(activity)
+        }
+    }
+
+    override fun onActivityPaused(activity: Activity) {
+        current = null
     }
 
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
-    override fun onActivityResumed(activity: Activity) = Unit
-    override fun onActivityPaused(activity: Activity) = Unit
     override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
     override fun onActivityDestroyed(activity: Activity) = Unit
+
+    private companion object {
+        const val ASKED = "asked"
+    }
 }
