@@ -43,6 +43,9 @@ object MessageType {
     /** 外卖代付卡片。content 是商品信息，extra 里是金额、状态、截止时间、付款人（见 WaimaiCodec）。 */
     const val WAIMAI = "waimai_request"
 
+    /** 我给角色点外卖的通知卡片。extra 里是菜名、图片、点餐人、备注；给AI看的话另存一条隐藏提示。 */
+    const val ELEME = "eleme_order_notification"
+
     /** 线下模式下AI回的一大段叙事，显示成整宽卡片。 */
     const val OFFLINE = "offline_text"
 

@@ -114,6 +114,14 @@ fun MessageBubble(
                 MessageType.LOVERS_DISCONNECT -> DisconnectCard(m, { if (selecting) onTap() }, onLongPress)
                 MessageType.WAIMAI -> WaimaiRow(m, speaker, myName, selecting, onTap, onLongPress)
                 MessageType.OFFLINE -> OfflineCard(m.content, tap, onLongPress)
+                MessageType.ELEME -> Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    ElemeCard(m, { if (selecting) onTap() }, onLongPress)
+                    Spacer(Modifier.width(8.dp))
+                    BubbleAvatar(m, speaker, myName)
+                }
                 MessageType.KK_ITEM -> Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = if (m.role == "user") Arrangement.End else Arrangement.Start

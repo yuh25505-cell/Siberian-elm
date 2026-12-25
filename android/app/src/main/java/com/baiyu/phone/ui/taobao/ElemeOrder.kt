@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.room.withTransaction
 import com.baiyu.phone.BaiyuApp
+import com.baiyu.phone.common.PendingChat
 import com.baiyu.phone.common.newId
 import com.baiyu.phone.data.entity.CharacterEntity
 import com.baiyu.phone.data.entity.MessageEntity
@@ -29,8 +30,9 @@ import com.baiyu.phone.data.taobao.TaobaoStore
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 
-/** 给角色点外卖：写备注、选人、确认支付，然后在和 TA 的聊天里放一条通知。 */
+/** 给角色点外卖：写备注、选人、确认支付，然后在和 TA 的聊天里放一张外卖通知卡片并跳过去。 */
 @Composable
 internal fun FoodOrderPage(food: Food, onClose: () -> Unit) {
     val app = LocalContext.current.applicationContext as BaiyuApp
@@ -40,7 +42,7 @@ internal fun FoodOrderPage(food: Food, onClose: () -> Unit) {
     var remark by remember { mutableStateOf("") }
     var target by remember { mutableStateOf<CharacterEntity?>(null) }
     var result by remember { mutableStateOf<String?>(null) }
-    var done by remember { mutableStateOf(false) }
+    var orderedId by remember { mutableStateOf<String?>(null) }
     BackHandler(onBack = onClose)
 
     Column(Modifier.fillMaxSize().imePadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -80,19 +82,23 @@ internal fun FoodOrderPage(food: Food, onClose: () -> Unit) {
                         result = "余额不足！"
                     } else {
                         store.orderFood(food, c.id)
-                        done = true
-                        result = "已下单"
                         val note = remark.trim()
                         scope.launch {
                             val now = System.currentTimeMillis()
                             val shown = "我给你点了份外卖：${food.name}"
+                            val card = JSONObject().put("food", food.name).put("image", food.image)
+                                .put("sender", c.myName.ifBlank { "我" }).put("remark", note)
                             val hint = "[系统提示：用户给你点了一份来自“${food.restaurant}”的外卖“${food.name}”，并备注说：“${note.ifBlank { "无" }}”。请根据你的人设对此作出回应。]"
                             app.db.withTransaction {
-                                app.db.messageDao().save(
-                                    MessageEntity(newId(), c.id, "user", shown, MessageStatus.DONE, now, MessageType.PAT, hint)
+                                val dao = app.db.messageDao()
+                                dao.save(
+                                    MessageEntity(newId(), c.id, "user", shown, MessageStatus.DONE, now, MessageType.ELEME, card.toString())
                                 )
+                                dao.save(MessageEntity(newId(), c.id, "user", hint, MessageStatus.DONE, now + 1, MessageType.HINT))
                                 app.db.characterDao().touch(c.id, shown.take(60), now)
                             }
+                            orderedId = c.id
+                            result = "已为“${c.name}”点好外卖"
                         }
                     }
                 },
@@ -103,7 +109,11 @@ internal fun FoodOrderPage(food: Food, onClose: () -> Unit) {
     result?.let {
         val ok = {
             result = null
-            if (done) onClose()
+            orderedId?.let { id ->
+                onClose()
+                PendingChat.id = id
+            }
+            Unit
         }
         AppleDialog(title = it, actions = listOf(AppleAction("好", AppleAction.Style.Bold, ok)), onDismiss = ok)
     }
