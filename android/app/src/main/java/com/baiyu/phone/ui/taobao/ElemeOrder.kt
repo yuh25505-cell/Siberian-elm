@@ -25,6 +25,7 @@ import com.baiyu.phone.data.entity.CharacterEntity
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.entity.MessageStatus
 import com.baiyu.phone.data.entity.MessageType
+import com.baiyu.phone.data.space.SpaceStore
 import com.baiyu.phone.data.taobao.Food
 import com.baiyu.phone.data.taobao.TaobaoStore
 import com.baiyu.phone.ui.components.AppleAction
@@ -86,8 +87,9 @@ internal fun FoodOrderPage(food: Food, onClose: () -> Unit) {
                         scope.launch {
                             val now = System.currentTimeMillis()
                             val shown = "我给你点了份外卖：${food.name}"
+                            val sender = SpaceStore.get(app).value.value.nickname.ifBlank { "我" }
                             val card = JSONObject().put("food", food.name).put("image", food.image)
-                                .put("sender", c.myName.ifBlank { "我" }).put("remark", note)
+                                .put("sender", sender).put("remark", note)
                             val hint = "[系统提示：用户给你点了一份来自“${food.restaurant}”的外卖“${food.name}”，并备注说：“${note.ifBlank { "无" }}”。请根据你的人设对此作出回应。]"
                             app.db.withTransaction {
                                 val dao = app.db.messageDao()
