@@ -56,7 +56,9 @@ class ReplyRunner(
         val system = if (character.offlineEnabled) {
             PromptBuilder.offline(character, books, summaries)
         } else {
-            val state = db.messageDao().latestStatus(cid).first().orEmpty().ifBlank { "在线" }
+            val state = StatusText.of(
+                ChatExtras.picks()[StatusText.key(cid)], db.messageDao().latestStatus(cid).first()
+            )
             PromptBuilder.system(
                 character,
                 books,
