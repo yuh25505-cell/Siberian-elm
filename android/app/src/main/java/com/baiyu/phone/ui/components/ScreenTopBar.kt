@@ -14,13 +14,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** 所有页面共用的顶部栏：标题居中，左右各留一个位置。 */
+/** 所有页面共用的顶部栏：标题居中，左右各留一个位置。trailing 必须排在最后，别的页面可能把它写在括号外面。 */
 @Composable
 fun ScreenTopBar(
     title: String,
     leading: (@Composable () -> Unit)? = null,
-    trailing: (@Composable () -> Unit)? = null,
-    onTitleClick: (() -> Unit)? = null
+    onTitleClick: (() -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null
 ) {
     Box(
         modifier = Modifier

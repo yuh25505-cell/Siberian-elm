@@ -26,7 +26,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
-/** 苹果风格的输入弹窗：一个标题，一个输入框，取消/确认。multiline 为 true 时可输入多行。 */
+/**
+ * 苹果风格的输入弹窗：一个标题，一个输入框，取消/确认。multiline 为 true 时可输入多行。
+ * allowBlank 为 true 时空着也能确认；“编辑对方状态”清空要变回“在线”，所以默认允许。
+ */
 @Composable
 fun AppleInputDialog(
     title: String,
@@ -34,7 +37,8 @@ fun AppleInputDialog(
     confirmText: String,
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
-    multiline: Boolean = false
+    multiline: Boolean = false,
+    allowBlank: Boolean = title == "编辑对方状态"
 ) {
     var text by remember { mutableStateOf(initial) }
     val focus = remember { FocusRequester() }
@@ -48,7 +52,7 @@ fun AppleInputDialog(
         actions = listOf(
             AppleAction("取消", onClick = onDismiss),
             AppleAction(confirmText, AppleAction.Style.Bold) {
-                if (text.isNotBlank()) onConfirm(text)
+                if (allowBlank || text.isNotBlank()) onConfirm(text)
             }
         )
     ) {
