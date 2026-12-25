@@ -155,7 +155,7 @@ object ChatExtras {
             append(CoupleAvatar.prompt(ctx, cid))
             append(PetFlow.prompt(ctx, cid))
 
-            append("\n- **更新状态**: `{\"type\": \"update_status\", \"status_text\": \"正在做的事\"}`\n")
+            append("\n- **更新状态**: `{\"type\": \"update_status\", \"status_text\": \"正在做的事\", \"is_busy\": false}` (is_busy: true为忙碌, false为空闲)\n")
             append(SpaceActions.prompt(SpaceStore.get(ctx).value.value, cid, name))
             if (Nai.load(ctx).enabled) {
                 append("- 发布NovelAI真实图片动态: {\"type\": \"qzone_post\", \"postType\": \"naiimag\", \"publicText\": \"(可选)动态的配文\", \"prompt\": \"详细的英文描述词...\"}，")
@@ -179,6 +179,7 @@ object ChatExtras {
     fun apply(raw: String, cid: String, name: String, avatar: String): Noted {
         val ctx = app ?: return Noted()
         val items = items(raw)
+        markAway(ctx, cid, items)
         val store = MemoryStore.get(ctx)
         var count = 0
         items.forEach { o ->
@@ -224,6 +225,17 @@ object ChatExtras {
             count,
             answer?.let { it.optString("decision") == "accept" },
             answer?.optString("responseText")?.trim().orEmpty()
+        )
+    }
+
+    /** AI更新状态时记下是不是忙碌（顶部圆点用）。状态文字本身由回复解析存进消息里。 */
+    private fun markAway(ctx: Context, cid: String, items: List<JSONObject>) {
+        val o = items.lastOrNull {
+            it.optString("type") == "update_status" && it.optString("status_text").isNotBlank()
+        } ?: return
+        LookStore.get(ctx).pick(
+            StatusText.awayKey(cid),
+            StatusText.awayValue(o.optString("status_text"), o.optBoolean("is_busy"))
         )
     }
 
