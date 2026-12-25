@@ -1,5 +1,6 @@
 package com.baiyu.phone.ui.stickers
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -8,7 +9,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -46,6 +49,7 @@ import com.baiyu.phone.ui.components.StickerImage
 /**
  * 表情库页面。“我的表情”顶部有分类胶囊，其余两种是一整个格子墙。
  * 点一个表情弹出操作；右上角“添加”可以从相册上传、批量粘贴链接、新建分类。
+ * “编辑”模式里可以多选，批量删除或移动分类。
  */
 @Composable
 fun StickerLibraryScreen(kind: String, cid: String) {
@@ -77,6 +81,12 @@ fun StickerLibraryScreen(kind: String, cid: String) {
     var catMenu by remember { mutableStateOf<String?>(null) }
     var renamingCat by remember { mutableStateOf<String?>(null) }
     var deletingCat by remember { mutableStateOf<String?>(null) }
+    var editing by remember { mutableStateOf(false) }
+    var picked by remember { mutableStateOf(setOf<String>()) }
+    var movingPicked by remember { mutableStateOf(false) }
+    var deletingPicked by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = editing) { editing = false; picked = emptySet() }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         if (uris.isNotEmpty()) vm.addUris(uris, current)
@@ -96,7 +106,14 @@ fun StickerLibraryScreen(kind: String, cid: String) {
     ) {
         ScreenTopBar(
             title = title,
-            trailing = { TextButton(onClick = { addMenu = true }) { Text("添加", fontSize = 17.sp) } }
+            trailing = {
+                Row {
+                    TextButton(onClick = { editing = !editing; picked = emptySet() }) {
+                        Text(if (editing) "完成" else "编辑", fontSize = 17.sp)
+                    }
+                    if (!editing) TextButton(onClick = { addMenu = true }) { Text("添加", fontSize = 17.sp) }
+                }
+            }
         )
         if (isUser) {
             CategoryChips(
@@ -124,10 +141,26 @@ fun StickerLibraryScreen(kind: String, cid: String) {
                 ) {
                     items(shown, key = { it.id }) { s ->
                         Column(
-                            modifier = Modifier.clickable { action = s },
+                            modifier = Modifier.clickable {
+                                if (editing) {
+                                    picked = if (s.id in picked) picked - s.id else picked + s.id
+                                } else {
+                                    action = s
+                                }
+                            },
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            StickerImage(s.source, 72.dp, Modifier.clip(RoundedCornerShape(12.dp)))
+                            Box {
+                                StickerImage(s.source, 72.dp, Modifier.clip(RoundedCornerShape(12.dp)))
+                                if (editing) {
+                                    Text(
+                                        if (s.id in picked) "●" else "○",
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontSize = 22.sp,
+                                        modifier = Modifier.align(Alignment.TopEnd)
+                                    )
+                                }
+                            }
                             Text(
                                 text = s.name,
                                 fontSize = 12.sp,
@@ -140,6 +173,61 @@ fun StickerLibraryScreen(kind: String, cid: String) {
                 }
             }
         }
+        if (editing) {
+            Row(
+                Modifier.fillMaxWidth().navigationBarsPadding(),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                if (isUser) {
+                    TextButton(onClick = { movingPicked = true }, enabled = picked.isNotEmpty()) {
+                        Text("移动到分类", fontSize = 17.sp)
+                    }
+                }
+                TextButton(onClick = { deletingPicked = true }, enabled = picked.isNotEmpty()) {
+                    Text(
+                        "删除已选 (${picked.size})",
+                        fontSize = 17.sp,
+                        color = if (picked.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant
+                        else MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        }
+    }
+
+    if (movingPicked) {
+        AppleChoiceDialog(
+            title = "移动到",
+            options = tabs,
+            selected = emptySet(),
+            multi = false,
+            emptyText = "",
+            onConfirm = { choice ->
+                choice.firstOrNull()?.let { target ->
+                    picked.forEach { vm.move(it, target) }
+                    picked = emptySet()
+                    editing = false
+                }
+                movingPicked = false
+            },
+            onDismiss = { movingPicked = false }
+        )
+    }
+
+    if (deletingPicked) {
+        AppleDialog(
+            title = "删除选中的 ${picked.size} 个表情？",
+            onDismiss = { deletingPicked = false },
+            actions = listOf(
+                AppleAction("取消") { deletingPicked = false },
+                AppleAction("删除", AppleAction.Style.Destructive) {
+                    picked.forEach { vm.delete(it) }
+                    picked = emptySet()
+                    editing = false
+                    deletingPicked = false
+                }
+            )
+        )
     }
 
     if (addMenu) {
@@ -223,8 +311,8 @@ fun StickerLibraryScreen(kind: String, cid: String) {
             selected = setOf(s.categoryId),
             multi = false,
             emptyText = "",
-            onConfirm = { picked ->
-                vm.move(s.id, picked.firstOrNull() ?: s.categoryId)
+            onConfirm = { choice ->
+                vm.move(s.id, choice.firstOrNull() ?: s.categoryId)
                 moving = null
             },
             onDismiss = { moving = null }
