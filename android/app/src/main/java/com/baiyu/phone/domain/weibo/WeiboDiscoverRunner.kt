@@ -7,6 +7,7 @@ import com.baiyu.phone.data.weibo.FeedComment
 import com.baiyu.phone.data.weibo.FeedPost
 import com.baiyu.phone.data.weibo.HotItem
 import com.baiyu.phone.data.weibo.WeiboStore
+import com.baiyu.phone.domain.NpcCodec
 import com.baiyu.phone.net.ChatClient
 import org.json.JSONArray
 import org.json.JSONObject
@@ -36,7 +37,11 @@ class WeiboDiscoverRunner(
         }
         return chosen.map {
             val o = JSONObject().put("name", it.name).put("persona", it.aiPersona.take(150) + "...")
-            if (withWeibo) o.put("weibo_profession", "未设定").put("weibo_instruction", "无")
+            if (withWeibo) {
+                val role = store.value.value.roles[it.id]
+                o.put("weibo_profession", role?.profession.orEmpty().ifBlank { "未设定" })
+                    .put("weibo_instruction", role?.instruction.orEmpty().ifBlank { "无" })
+            }
             it.name to o
         }
     }
@@ -63,7 +68,7 @@ class WeiboDiscoverRunner(
 $noLove
 # 核心规则
 1.  **强相关性**: 如果提供了“核心参考人物”，生成的话题【必须】与他们的身份、职业、人设高度相关。
-2.  **【【【严禁杜撰】】】**: 绝对禁止为列表中的人物【凭空捐造】他们人设中没有的职业、身份或背景。
+2.  **【【【严禁杜撰】】】**: 绝对禁止为列表中的人物【凭空捏造】他们人设中没有的职业、身份或背景。
 3.  **真实感与多样性**: 
     - 如果有核心人物，可以混合2-3个与他们无关的社会化虚拟热点。
     - 如果没有核心人物，请生成10个完全不同的、涵盖娱乐、民生、科技等领域的虚拟热点。
@@ -110,7 +115,7 @@ $noLove
 1.  **身份**: 发帖者都是普通人，昵称要生活化。
 2.  **内容**: 帖子内容应是生活化的日常。$topics
 3.  **热度**: 赞和评论数可高可低，模拟真实世界的随机性。
-4.  **【【【严禁杜撰】】】**: 如果你生成的内容提到了上方“核心参考人物”列表中的任何角色，你【绝对禁止】为他们【凭空捐造】人设中没有的职业、身份或背景。你只能根据提供的人设进行合理发挥。
+4.  **【【【严禁杜撰】】】**: 如果你生成的内容提到了上方“核心参考人物”列表中的任何角色，你【绝对禁止】为他们【凭空捏造】人设中没有的职业、身份或背景。你只能根据提供的人设进行合理发挥。
 5.  **格式铁律**: 你的回复【必须且只能】是一个严格的JSON数组，包含10个微博对象。每个对象包含 author, content, likes, comments, comments_list 字段。
     - "comments_list": (数组) 包含2-5条评论对象的数组，每个对象格式为 {"author": "评论者昵称", "text": "评论内容"}。
 $context
@@ -126,6 +131,9 @@ $context
         val people = figures(null, false).map { (name, o) ->
             name to JSONObject().put("name", name).put("persona", o.optString("persona").removeSuffix("...").take(100))
         }
+        val npcs = db.characterDao().list().filter { !it.isGroup }
+            .flatMap { NpcCodec.decode(it.groupMeta) }
+            .map { it.name to JSONObject().put("name", it.name).put("persona", it.persona.take(100)) }
         val prompt = """
 # 任务
 你是一个“微博内容生成器”。你的任务是围绕一个给定的热搜话题，生成一批相关的微博帖子。
@@ -148,7 +156,7 @@ $noLove
     -   "comments_list": (数组) 包含8-10个评论对象的数组，每个对象格式为 {"author": "评论者昵称", "text": "评论内容"}。
 
 # 可用人物列表 (你可以让他们发言)
-${jsonList(people)}
+${jsonList(people + npcs)}
 """.trimIndent()
 
         val posts = feed(client.complete(cfg, "", listOf("user" to prompt)))

@@ -31,6 +31,8 @@ internal fun WeiboFollowingTab() {
     val state by app.weibo.value.collectAsStateWithLifecycle()
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
     var clearing by remember { mutableStateOf(false) }
+    var listing by remember { mutableStateOf(false) }
+    val followingCount = weiboFollowing().size
     val chars = all.filter { !it.isGroup }
     val main = MaterialTheme.colorScheme.onBackground
 
@@ -46,11 +48,11 @@ internal fun WeiboFollowingTab() {
         Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).statusBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "关注 ${chars.size}",
+                    "关注 $followingCount ›",
                     fontSize = 24.sp,
                     fontWeight = FontWeight.Bold,
                     color = main,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).clickable { listing = true },
                 )
                 if (posts.isNotEmpty()) {
                     Text("清空动态", color = WeiboAccent, modifier = Modifier.clickable { clearing = true }.padding(4.dp))
@@ -75,6 +77,8 @@ internal fun WeiboFollowingTab() {
             }
         }
     }
+
+    if (listing) WeiboFollowingList { listing = false }
 
     if (clearing) {
         AppleDialog(

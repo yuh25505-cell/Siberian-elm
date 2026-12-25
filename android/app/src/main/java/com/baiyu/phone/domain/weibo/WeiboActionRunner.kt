@@ -5,6 +5,7 @@ import com.baiyu.phone.data.settings.ApiConfig
 import com.baiyu.phone.data.weibo.WeiboComment
 import com.baiyu.phone.data.weibo.WeiboPost
 import com.baiyu.phone.data.weibo.WeiboStore
+import com.baiyu.phone.domain.NpcCodec
 import com.baiyu.phone.net.ChatClient
 import org.json.JSONObject
 import java.io.IOException
@@ -23,14 +24,18 @@ class WeiboActionRunner(
     }
 
     /** 成功返回一句提示；找不到可评论的微博或接口出错会抛出异常。 */
-    suspend fun run(charId: String, type: String, hint: String, cfg: ApiConfig): String {
+    suspend fun run(charId: String, type: String, hint: String, cfg: ApiConfig, npcId: String = ""): String {
         val c = db.characterDao().get(charId) ?: throw IOException("找不到这个角色")
-        val persona = c.aiPersona.ifBlank { "一个普通的微博用户。" }
+        // npcId 不为空时让这个角色 NPC 库里的人行动，职业和微博指令沿用所属角色。
+        val npc = if (npcId.isEmpty()) null
+        else NpcCodec.decode(c.groupMeta).firstOrNull { it.id == npcId } ?: throw IOException("找不到这个 NPC")
+        val persona = (npc?.persona ?: c.aiPersona).ifBlank { "一个普通的微博用户。" }
         val hintText = hint.trim().ifBlank { "无" }
         val posts = store.value.value.posts
         val role = store.value.value.roles[c.id]
-        val name = role?.nickname.orEmpty().ifBlank { c.name }
-        val avatar = role?.avatar.orEmpty().ifBlank { c.avatarPath }
+        val name = npc?.name ?: role?.nickname.orEmpty().ifBlank { c.name }
+        val avatar = npc?.avatar ?: role?.avatar.orEmpty().ifBlank { c.avatarPath }
+        val actorId = npc?.id ?: c.id
         val profession = role?.profession.orEmpty().ifBlank { "未设定" }
         val instruction = role?.instruction.orEmpty().ifBlank { "无" }
 
@@ -72,8 +77,8 @@ class WeiboActionRunner(
             store.addPost(
                 WeiboPost(
                     id = now,
-                    authorId = c.id,
-                    authorType = "char",
+                    authorId = actorId,
+                    authorType = if (npc == null) "char" else "npc",
                     authorNickname = name,
                     authorAvatar = avatar,
                     content = content,
@@ -118,14 +123,14 @@ $task
                 target.id,
                 WeiboComment(
                     id = UUID.randomUUID().toString(),
-                    authorId = c.id,
+                    authorId = actorId,
                     authorNickname = name,
                     text = text,
                     timestamp = System.currentTimeMillis(),
                 ),
             )
         }
-        return "“${c.name}”已成功执行操作！"
+        return "“${npc?.name ?: c.name}”已成功执行操作！"
     }
 
     private fun parse(raw: String): JSONObject {

@@ -22,12 +22,13 @@ import com.baiyu.phone.ui.components.Avatar
 @Composable
 internal fun WeiboActionDialog(
     onDismiss: () -> Unit,
+    fixed: Pair<String, String>? = null,
     onDone: (charId: String, type: String, hint: String) -> Unit,
 ) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val all by app.db.characterDao().all().collectAsStateWithLifecycle(emptyList())
     val chars = all.filter { !it.isGroup }
-    var picked by remember { mutableStateOf("") }
+    var picked by remember { mutableStateOf(fixed?.first.orEmpty()) }
     var type by remember { mutableStateOf(WeiboActionRunner.POST) }
     var hint by remember { mutableStateOf("") }
     val types = listOf(
@@ -42,7 +43,7 @@ internal fun WeiboActionDialog(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("取消", color = WeiboAccent, modifier = Modifier.clickable { onDismiss() }.padding(4.dp))
                     Text(
-                        "角色行动",
+                        fixed?.second ?: "角色行动",
                         modifier = Modifier.weight(1f).wrapContentWidth(),
                         fontWeight = FontWeight.SemiBold,
                         color = main,
@@ -54,7 +55,7 @@ internal fun WeiboActionDialog(
                         modifier = Modifier.clickable(enabled = picked.isNotBlank()) { onDone(picked, type, hint) }.padding(4.dp),
                     )
                 }
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 200.dp)) {
+                if (fixed == null) LazyColumn(Modifier.fillMaxWidth().heightIn(max = 200.dp)) {
                     items(chars, key = { it.id }) { c ->
                         Row(
                             Modifier.fillMaxWidth().clickable { picked = c.id }.padding(vertical = 6.dp),
@@ -66,7 +67,7 @@ internal fun WeiboActionDialog(
                         }
                     }
                 }
-                HorizontalDivider()
+                if (fixed == null) HorizontalDivider()
                 types.forEach { (key, label) ->
                     Row(
                         Modifier.fillMaxWidth().clickable { type = key }.padding(vertical = 4.dp),

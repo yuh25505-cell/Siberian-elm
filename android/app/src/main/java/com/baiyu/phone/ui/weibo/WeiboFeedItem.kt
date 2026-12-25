@@ -44,6 +44,7 @@ internal fun WeiboFeedItem(
     var writing by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<Pair<String, String?>?>(null) }
     val busy = key in generating
+    var removing by remember { mutableStateOf<Int?>(null) }
 
     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -93,8 +94,11 @@ internal fun WeiboFeedItem(
                 }.padding(8.dp),
             )
         }
-        post.list.forEach {
-            Text("${it.author}：${it.text}", color = main, fontSize = 14.sp)
+        post.list.forEachIndexed { i, c ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${c.author}：${c.text}", color = main, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                Text("×", color = sub, fontSize = 16.sp, modifier = Modifier.clickable { removing = i }.padding(horizontal = 8.dp))
+            }
         }
     }
 
@@ -109,6 +113,24 @@ internal fun WeiboFeedItem(
                 }
             }
         }
+    }
+    removing?.let { index ->
+        AppleDialog(
+            title = "删除这条评论？",
+            actions = listOf(
+                AppleAction("取消") { removing = null },
+                AppleAction("删除", AppleAction.Style.Destructive) {
+                    app.weibo.updateFeedPost(post) {
+                        it.copy(
+                            list = it.list.filterIndexed { i, _ -> i != index },
+                            comments = (it.comments - 1).coerceAtLeast(0),
+                        )
+                    }
+                    removing = null
+                },
+            ),
+            onDismiss = { removing = null },
+        )
     }
     notice?.let { (title, message) ->
         AppleDialog(

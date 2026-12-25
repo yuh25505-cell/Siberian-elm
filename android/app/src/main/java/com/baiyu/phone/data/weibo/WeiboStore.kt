@@ -15,6 +15,9 @@ data class WeiboRole(
     val avatar: String = "",
     val profession: String = "",
     val instruction: String = "",
+    val background: String = "",
+    val fansCount: String = "",
+    val followingCount: String = "",
 )
 
 data class WeiboState(
@@ -46,8 +49,9 @@ class WeiboStore(ctx: Context, private val avatars: AvatarStore) {
 
     fun setRole(charId: String, role: WeiboRole) {
         val s = state.value
-        val old = s.roles[charId]?.avatar.orEmpty()
-        if (old != role.avatar) remove(old)
+        val old = s.roles[charId] ?: WeiboRole()
+        if (old.avatar != role.avatar) remove(old.avatar)
+        if (old.background != role.background) remove(old.background)
         save(s.copy(roles = s.roles + (charId to role)))
     }
 
@@ -175,6 +179,8 @@ class WeiboStore(ctx: Context, private val avatars: AvatarStore) {
                 id,
                 JSONObject().put("nickname", r.nickname).put("avatar", p(r.avatar))
                     .put("profession", r.profession).put("instruction", r.instruction)
+                    .put("background", p(r.background))
+                    .put("fansCount", r.fansCount).put("followingCount", r.followingCount)
             )
         }
         val roleDms = JSONObject()
@@ -199,6 +205,9 @@ class WeiboStore(ctx: Context, private val avatars: AvatarStore) {
                 file(r.optString("avatar")),
                 r.optString("profession"),
                 r.optString("instruction"),
+                file(r.optString("background")),
+                r.optString("fansCount"),
+                r.optString("followingCount"),
             )
         }
         val roleDmsJson = o.optJSONObject("roleDms") ?: JSONObject()
