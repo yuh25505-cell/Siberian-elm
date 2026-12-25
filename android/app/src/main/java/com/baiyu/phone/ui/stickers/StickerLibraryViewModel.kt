@@ -25,8 +25,8 @@ class StickerLibraryViewModel(app: BaiyuApp, val kind: String, cid: String) : Vi
     val categories = repo.categories()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    fun addUris(uris: List<Uri>, categoryId: String) {
-        viewModelScope.launch { repo.addUris(kind, owner, categoryId, uris) }
+    fun addUris(uris: List<Uri>, categoryId: String, names: List<String>) {
+        viewModelScope.launch { repo.addUris(kind, owner, categoryId, uris, names) }
     }
 
     fun addLines(text: String, categoryId: String, onDone: (BulkResult) -> Unit) {

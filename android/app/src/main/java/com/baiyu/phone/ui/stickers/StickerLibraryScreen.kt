@@ -1,5 +1,7 @@
 package com.baiyu.phone.ui.stickers
 
+import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -23,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -85,11 +88,32 @@ fun StickerLibraryScreen(kind: String, cid: String) {
     var picked by remember { mutableStateOf(setOf<String>()) }
     var movingPicked by remember { mutableStateOf(false) }
     var deletingPicked by remember { mutableStateOf(false) }
+    var uploading by remember { mutableStateOf(listOf<Uri>()) }
+    var uploadIndex by remember { mutableStateOf(0) }
+    var named by remember { mutableStateOf(listOf<Pair<Uri, String>>()) }
+    var askStop by remember { mutableStateOf(false) }
 
     BackHandler(enabled = editing) { editing = false; picked = emptySet() }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
-        if (uris.isNotEmpty()) vm.addUris(uris, current)
+        uploading = uris
+        uploadIndex = 0
+        named = emptyList()
+    }
+
+    /** 起名结束：把已经起好名的存进去。 */
+    fun finishUpload(done: List<Pair<Uri, String>>) {
+        if (done.isNotEmpty()) vm.addUris(done.map { it.first }, current, done.map { it.second })
+        uploading = emptyList()
+        named = emptyList()
+        askStop = false
+    }
+
+    /** 当前这张处理完，轮到下一张。 */
+    fun nextUpload(done: List<Pair<Uri, String>>) {
+        named = done
+        askStop = false
+        if (uploadIndex + 1 >= uploading.size) finishUpload(done) else uploadIndex++
     }
 
     val title = when (kind) {
@@ -191,6 +215,36 @@ fun StickerLibraryScreen(kind: String, cid: String) {
                         else MaterialTheme.colorScheme.error
                     )
                 }
+            }
+        }
+    }
+
+    uploading.getOrNull(uploadIndex)?.let { uri ->
+        if (askStop) {
+            AppleDialog(
+                title = "确定要取消剩余表情的上传吗？",
+                onDismiss = { nextUpload(named) },
+                actions = listOf(
+                    AppleAction("只跳过这一个") { nextUpload(named) },
+                    AppleAction("取消剩余", AppleAction.Style.Destructive) { finishUpload(named) }
+                )
+            )
+        } else {
+            key(uploadIndex) {
+                val fileName = remember {
+                    runCatching {
+                        app.contentResolver
+                            .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                            ?.use { if (it.moveToFirst()) it.getString(0) else null }
+                    }.getOrNull().orEmpty().substringBeforeLast('.').ifBlank { "表情" }
+                }
+                AppleInputDialog(
+                    title = "为表情命名 (${uploadIndex + 1}/${uploading.size})",
+                    initial = fileName,
+                    confirmText = "好",
+                    onConfirm = { if (it.isNotBlank()) nextUpload(named + (uri to it.trim())) },
+                    onDismiss = { askStop = true }
+                )
             }
         }
     }

@@ -33,13 +33,20 @@ class StickerRepository(
     /** 本次回复里AI能用的表情（通用 + 该角色专属）。 */
     suspend fun forAi(cid: String): List<StickerEntity> = dao.usableByAi(cid)
 
-    /** 从相册选图添加，表情名用图片文件名。返回成功个数。 */
-    suspend fun addUris(kind: String, ownerCid: String, categoryId: String, uris: List<Uri>): Int =
+    /** 从相册选图添加，没给名字就用图片文件名。返回成功个数。 */
+    suspend fun addUris(
+        kind: String,
+        ownerCid: String,
+        categoryId: String,
+        uris: List<Uri>,
+        names: List<String> = emptyList()
+    ): Int =
         withContext(Dispatchers.IO) {
             val now = System.currentTimeMillis()
             val list = uris.mapIndexedNotNull { i, uri ->
                 val path = files.saveFromUri(uri) ?: return@mapIndexedNotNull null
-                StickerEntity(newId(), displayName(uri), path, kind, ownerCid, categoryId, now + i)
+                val name = names.getOrNull(i) ?: displayName(uri)
+                StickerEntity(newId(), name, path, kind, ownerCid, categoryId, now + i)
             }
             if (list.isNotEmpty()) dao.saveAll(list)
             list.size
