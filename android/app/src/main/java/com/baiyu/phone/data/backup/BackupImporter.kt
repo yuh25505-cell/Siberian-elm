@@ -1,5 +1,6 @@
 package com.baiyu.phone.data.backup
 
+import com.baiyu.phone.data.settings.ErrorLog
 import android.content.Context
 import android.net.Uri
 import androidx.room.withTransaction
@@ -152,6 +153,7 @@ class BackupImporter(
         val settings = s.data.optJSONObject("settings")
         applySettings(settings)
         CloudStore.get(ctx).restore(settings?.optJSONObject("cloud"))
+        ErrorLog.set(settings?.optString("errorLog").orEmpty())
         desktop.restore(settings?.optJSONObject("desktop"), file)
         fonts.restore(settings?.optJSONObject("fonts"), file)
         tukey.restore(settings?.optJSONObject("tukey"), file)
