@@ -15,6 +15,7 @@ data class WeiboProfile(
     val userProfession: String = "",
     val userPersona: String = "",
     val instruction: String = "",
+    val personaPresets: String = "",
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("nickname", nickname)
@@ -27,6 +28,7 @@ data class WeiboProfile(
         .put("userProfession", userProfession)
         .put("userPersona", userPersona)
         .put("instruction", instruction)
+        .put("personaPresets", personaPresets)
 
     companion object {
         fun fromJson(o: JSONObject) = WeiboProfile(
@@ -40,6 +42,7 @@ data class WeiboProfile(
             userProfession = o.optString("userProfession"),
             userPersona = o.optString("userPersona"),
             instruction = o.optString("instruction"),
+            personaPresets = o.optString("personaPresets"),
         )
     }
 }

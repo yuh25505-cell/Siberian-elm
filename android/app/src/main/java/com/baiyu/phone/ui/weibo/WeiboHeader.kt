@@ -71,6 +71,7 @@ internal fun WeiboHeader(
                 color = MaterialTheme.colorScheme.onBackground,
                 fontSize = 15.sp,
             )
+            WeiboPersonaEntry()
         }
         HorizontalDivider(thickness = 6.dp, color = MaterialTheme.colorScheme.surfaceVariant)
     }
