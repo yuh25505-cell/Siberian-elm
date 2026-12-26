@@ -24,8 +24,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.domain.weibo.WeiboRoleDmRunner
 import com.baiyu.phone.net.ChatClient
-import com.baiyu.phone.ui.components.AppleAction
-import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.Avatar
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -44,15 +42,15 @@ internal fun WeiboRoleDm(charId: String, name: String, avatar: String, onBack: (
     val state by app.weibo.value.collectAsStateWithLifecycle()
     val list = state.roleDms[charId].orEmpty()
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
-    var confirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var confirm by remember { mutableStateOf<WeiboConfirm?>(null) }
+    var notice by remember { mutableStateOf<WeiboNotice?>(null) }
     val chat = list.firstOrNull { it.id == openId }
     val back = { if (chat != null) openId = null else onBack() }
     BackHandler { back() }
 
     fun generate(more: Boolean) {
         if (!app.apiSettings.config.value.ready) {
-            error = "请先配置接口"
+            notice = WeiboNotice("请先配置接口")
         } else if (!roleDmBusy) {
             roleDmBusy = true
             roleDmScope.launch {
@@ -61,7 +59,10 @@ internal fun WeiboRoleDm(charId: String, name: String, avatar: String, onBack: (
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    error = e.message ?: "生成失败"
+                    notice = WeiboNotice(
+                        "生成失败",
+                        "抱歉，生成私信时发生了一个错误。\n\n详细信息:\n${e.message ?: "未知错误"}",
+                    )
                 } finally {
                     roleDmBusy = false
                 }
@@ -86,14 +87,21 @@ internal fun WeiboRoleDm(charId: String, name: String, avatar: String, onBack: (
             Spacer(Modifier.weight(1f))
             if (chat == null) {
                 if (list.isNotEmpty()) action("清空") {
-                    confirm = "清空全部私信？" to { app.weibo.updateRoleDms(charId) { emptyList() } }
+                    confirm = WeiboConfirm(
+                        title = "确认清空",
+                        message = "确定要清空“$name”收到的所有粉丝私信吗？此操作不可恢复。",
+                        okText = "清空",
+                        done = "所有私信已清空。",
+                    ) { app.weibo.updateRoleDms(charId) { emptyList() } }
                 }
                 action(if (roleDmBusy) "生成中…" else "生成") { generate(list.isNotEmpty()) }
             } else {
                 action("删除") {
-                    confirm = "删除这个对话？" to {
-                        app.weibo.updateRoleDms(charId) { l -> l.filter { it.id != chat.id } }
-                    }
+                    confirm = WeiboConfirm(
+                        title = "删除对话",
+                        message = "确定要删除与“${chat.name}”的全部对话吗？",
+                        done = "对话已删除。",
+                    ) { app.weibo.updateRoleDms(charId) { l -> l.filter { it.id != chat.id } } }
                 }
             }
         }
@@ -142,7 +150,11 @@ internal fun WeiboRoleDm(charId: String, name: String, avatar: String, onBack: (
                             modifier = Modifier.padding(horizontal = 8.dp).widthIn(max = 260.dp)
                                 .background(if (m.mine) WeiboAccent else card, RoundedCornerShape(18.dp))
                                 .clickable(enabled = !m.mine) {
-                                    confirm = "删除这条私信？" to {
+                                    confirm = WeiboConfirm(
+                                        title = "删除私信",
+                                        message = "确定要删除这条私信吗？\n\n“${m.text.take(30)}...”",
+                                        done = "私信已删除。",
+                                    ) {
                                         app.weibo.updateRoleDms(charId) { l ->
                                             l.mapNotNull { c ->
                                                 if (c.id != chat.id) c else {
@@ -162,24 +174,6 @@ internal fun WeiboRoleDm(charId: String, name: String, avatar: String, onBack: (
         }
     }
 
-    confirm?.let { (title, ok) ->
-        AppleDialog(
-            title = title,
-            actions = listOf(
-                AppleAction("取消") { confirm = null },
-                AppleAction("删除", AppleAction.Style.Destructive) {
-                    ok()
-                    confirm = null
-                },
-            ),
-            onDismiss = { confirm = null },
-        )
-    }
-    error?.let {
-        AppleDialog(
-            title = it,
-            actions = listOf(AppleAction("好", AppleAction.Style.Bold) { error = null }),
-            onDismiss = { error = null },
-        )
-    }
+    confirm?.let { WeiboConfirmDialog(it, onNotice = { n -> notice = n }, onDismiss = { confirm = null }) }
+    notice?.let { WeiboNoticeDialog(it) { notice = null } }
 }

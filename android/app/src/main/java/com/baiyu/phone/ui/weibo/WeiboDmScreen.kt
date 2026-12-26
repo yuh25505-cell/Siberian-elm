@@ -46,24 +46,25 @@ internal fun WeiboDmScreen(onBack: () -> Unit) {
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
     var choosing by remember { mutableStateOf(false) }
     var input by rememberSaveable { mutableStateOf("") }
-    var confirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var confirm by remember { mutableStateOf<WeiboConfirm?>(null) }
+    var notice by remember { mutableStateOf<WeiboNotice?>(null) }
     val chat = state.dms.firstOrNull { it.id == openId }
     val back = { if (chat != null) openId = null else onBack() }
     BackHandler { back() }
 
-    fun ai(block: suspend () -> Unit) {
+    fun ai(failTitle: String = "生成失败", done: WeiboNotice? = null, block: suspend () -> Unit) {
         if (!app.apiSettings.config.value.ready) {
-            error = "请先配置接口"
+            notice = WeiboNotice("请先配置接口")
         } else if (!dmBusy) {
             dmBusy = true
             dmScope.launch {
                 try {
                     block()
+                    if (done != null) notice = done
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    error = e.message ?: "生成失败"
+                    notice = WeiboNotice(failTitle, "发生错误: ${e.message ?: "未知错误"}")
                 } finally {
                     dmBusy = false
                 }
@@ -88,15 +89,27 @@ internal fun WeiboDmScreen(onBack: () -> Unit) {
             Text(chat?.name ?: "私信", color = main, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             if (chat == null) {
                 if (state.dms.isNotEmpty()) action("清空") {
-                    confirm = "清空所有私信？" to { app.weibo.updateDms { emptyList() } }
+                    confirm = WeiboConfirm(
+                        title = "确认清空",
+                        message = "确定要清空所有粉丝私信吗？此操作不可恢复。",
+                        okText = "清空",
+                        done = "所有私信已清空。",
+                    ) { app.weibo.updateDms { emptyList() } }
                 }
                 action(if (dmBusy) "生成中…" else "生成") {
-                    if (state.dms.isEmpty()) ai { runner.generate(false, app.apiSettings.config.value) }
-                    else choosing = true
+                    if (state.dms.isEmpty()) {
+                        ai(done = WeiboNotice("生成成功", "粉丝私信已生成！")) {
+                            runner.generate(false, app.apiSettings.config.value)
+                        }
+                    } else choosing = true
                 }
             } else {
                 action("删除") {
-                    confirm = "删除这个对话？" to { app.weibo.updateDms { l -> l.filter { it.id != chat.id } } }
+                    confirm = WeiboConfirm(
+                        title = "删除对话",
+                        message = "确定要删除与“${chat.name}”的全部对话吗？",
+                        done = "对话已删除。",
+                    ) { app.weibo.updateDms { l -> l.filter { it.id != chat.id } } }
                 }
             }
         }
@@ -138,7 +151,19 @@ internal fun WeiboDmScreen(onBack: () -> Unit) {
                                 )
                                 .clickable {
                                     val index = chat.messages.lastIndex - i
-                                    confirm = "删除这条私信？" to { edit { l -> l.filterIndexed { n, _ -> n != index } } }
+                                    confirm = WeiboConfirm(
+                                        title = "删除私信",
+                                        message = "确定要删除这条私信吗？\n\n“${m.text.take(30)}...”",
+                                        done = "私信已删除。",
+                                    ) {
+                                        if (chat.messages.size <= 1) {
+                                            // 最后一条删掉后整个对话也没了，回到列表
+                                            app.weibo.updateDms { l -> l.filter { it.id != chat.id } }
+                                            openId = null
+                                        } else {
+                                            edit { l -> l.filterIndexed { n, _ -> n != index } }
+                                        }
+                                    }
                                 }
                                 .padding(horizontal = 14.dp, vertical = 9.dp),
                         )
@@ -161,11 +186,13 @@ internal fun WeiboDmScreen(onBack: () -> Unit) {
                         input = ""
                     }
                 }
-                action(if (dmBusy) "回复中…" else "回复") { ai { runner.reply(chat.id, app.apiSettings.config.value) } }
+                action(if (dmBusy) "回复中…" else "回复") {
+                    ai("回复生成失败") { runner.reply(chat.id, app.apiSettings.config.value) }
+                }
                 if (chat.messages.lastOrNull()?.mine == false) action("重回") {
                     if (app.apiSettings.config.value.ready && !dmBusy) {
                         edit { it.dropLastWhile { m -> !m.mine } }
-                        ai { runner.reply(chat.id, app.apiSettings.config.value) }
+                        ai("回复生成失败") { runner.reply(chat.id, app.apiSettings.config.value) }
                     }
                 }
             }
@@ -173,38 +200,32 @@ internal fun WeiboDmScreen(onBack: () -> Unit) {
     }
 
     if (choosing) {
-        fun run(more: Boolean) {
-            choosing = false
-            ai { runner.generate(more, app.apiSettings.config.value) }
-        }
         AppleDialog(
             title = "生成私信",
             actions = listOf(
-                AppleAction("追加新私信") { run(true) },
-                AppleAction("全部重新生成", AppleAction.Style.Destructive) { run(false) },
+                AppleAction("追加新私信") {
+                    choosing = false
+                    ai(done = WeiboNotice("生成成功", "新的私信已添加！")) {
+                        runner.generate(true, app.apiSettings.config.value)
+                    }
+                },
+                AppleAction("全部重新生成", AppleAction.Style.Destructive) {
+                    choosing = false
+                    confirm = WeiboConfirm(
+                        title = "重新生成",
+                        message = "已有私信记录。重新生成将覆盖现有所有私信，确定吗？",
+                        okText = "重新生成",
+                    ) {
+                        ai(done = WeiboNotice("生成成功", "粉丝私信已生成！")) {
+                            runner.generate(false, app.apiSettings.config.value)
+                        }
+                    }
+                },
                 AppleAction("取消", AppleAction.Style.Bold) { choosing = false },
             ),
             onDismiss = { choosing = false },
         )
     }
-    confirm?.let { (title, ok) ->
-        AppleDialog(
-            title = title,
-            actions = listOf(
-                AppleAction("取消") { confirm = null },
-                AppleAction("删除", AppleAction.Style.Destructive) {
-                    ok()
-                    confirm = null
-                },
-            ),
-            onDismiss = { confirm = null },
-        )
-    }
-    error?.let {
-        AppleDialog(
-            title = it,
-            actions = listOf(AppleAction("好", AppleAction.Style.Bold) { error = null }),
-            onDismiss = { error = null },
-        )
-    }
+    confirm?.let { WeiboConfirmDialog(it, onNotice = { n -> notice = n }, onDismiss = { confirm = null }) }
+    notice?.let { WeiboNoticeDialog(it) { notice = null } }
 }

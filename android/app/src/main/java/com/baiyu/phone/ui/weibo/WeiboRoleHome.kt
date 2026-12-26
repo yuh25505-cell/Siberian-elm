@@ -37,6 +37,7 @@ internal fun WeiboRoleHome(charId: String, charName: String, charAvatar: String,
     var editing by remember { mutableStateOf(false) }
     var counting by remember { mutableStateOf<Boolean?>(null) }
     var inbox by rememberSaveable { mutableStateOf(false) }
+    var notice by remember { mutableStateOf<WeiboNotice?>(null) }
     val main = MaterialTheme.colorScheme.onBackground
     val sub = MaterialTheme.colorScheme.onSurfaceVariant
 
@@ -92,7 +93,12 @@ internal fun WeiboRoleHome(charId: String, charName: String, charAvatar: String,
         }
     }
 
-    if (editing) WeiboRoleEditor(charId, charName, charAvatar) { editing = false }
+    if (editing) {
+        WeiboRoleEditor(
+            charId, charName, charAvatar,
+            onSaved = { notice = WeiboNotice("角色微博资料已保存！") },
+        ) { editing = false }
+    }
     counting?.let { fans ->
         AppleInputDialog(
             title = if (fans) "编辑粉丝数" else "编辑关注数",
@@ -107,11 +113,18 @@ internal fun WeiboRoleHome(charId: String, charName: String, charAvatar: String,
             onDismiss = { counting = null },
         )
     }
+    notice?.let { WeiboNoticeDialog(it) { notice = null } }
 }
 
 /** 居中弹窗：改角色的微博昵称、头像、背景图、职业、指令。 */
 @Composable
-private fun WeiboRoleEditor(charId: String, charName: String, charAvatar: String, onClose: () -> Unit) {
+private fun WeiboRoleEditor(
+    charId: String,
+    charName: String,
+    charAvatar: String,
+    onSaved: () -> Unit,
+    onClose: () -> Unit,
+) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val role = app.weibo.value.value.roles[charId] ?: WeiboRole()
     var picked by remember { mutableStateOf("") }
@@ -163,6 +176,7 @@ private fun WeiboRoleEditor(charId: String, charName: String, charAvatar: String
                 background = cover.ifBlank { role.background },
             ),
         )
+        onSaved()
         onClose()
     }
 }
