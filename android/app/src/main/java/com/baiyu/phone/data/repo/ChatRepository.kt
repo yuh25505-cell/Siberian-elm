@@ -125,8 +125,10 @@ class ChatRepository(private val db: AppDatabase, private val wallet: WalletStor
         }
     }
 
-    /** 用户给角色转账：先从我的钱包扣钱，余额不够返回 false。 */
-    suspend fun sendTransfer(cid: String, amount: Double, note: String): Boolean {
+    /** 用户给角色转账：先从我的钱包扣钱，余额不够返回 false。成功后记一条钱包明细。 */
+    suspend fun sendTransfer(cid: String, amount: Double, note: String, label: String = "转账给 "): Boolean {
+        val target = characterDao.get(cid)
+        val receiver = if (target?.isGroup == true) "群聊" else target?.name ?: "对方"
         if (!wallet.spend(amount)) return false
         val now = System.currentTimeMillis()
         try {
@@ -143,6 +145,7 @@ class ChatRepository(private val db: AppDatabase, private val wallet: WalletStor
             wallet.add(amount)
             throw e
         }
+        wallet.record(-amount, label + receiver)
         return true
     }
 
@@ -168,7 +171,10 @@ class ChatRepository(private val db: AppDatabase, private val wallet: WalletStor
                 characterDao.touch(cid, BubblePreview.of(MessageType.TRANSFER, ""), now)
             }
         }
-        if (accept) wallet.add(info.amount)
+        if (accept) {
+            val sender = m.sender.ifBlank { characterDao.get(cid)?.name ?: "对方" }
+            wallet.add(info.amount, "收到来自 $sender 的转账")
+        }
     }
 
     /** 用户在群里发红包（拼手气或专属）。和网页版一样只放进聊天，不动我的钱包。 */

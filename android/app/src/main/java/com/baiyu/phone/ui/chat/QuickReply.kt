@@ -122,7 +122,7 @@ internal fun QuickReplyButton(onSendText: (String) -> Unit) {
             when (item.type) {
                 "voice_message" -> app.repository.addUserItem(cid, MessageType.VOICE, item.content)
                 "ai_image" -> app.repository.addUserItem(cid, MessageType.IMAGE, item.content)
-                "transfer" -> if (!app.repository.sendTransfer(cid, 52.0, item.content)) notice = "余额不足，无法发送快捷转账"
+                "transfer" -> if (!app.repository.sendTransfer(cid, 52.0, item.content, "快捷转账给 ")) notice = "余额不足，无法发送快捷转账"
                 "waimai_request" -> app.repository.addUserItem(cid, MessageType.WAIMAI, item.content, WaimaiCodec.create(20.0))
             }
         }

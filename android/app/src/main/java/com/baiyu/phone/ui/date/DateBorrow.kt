@@ -77,7 +77,7 @@ fun DateBorrow(scene: DateScene, partner: CharacterEntity, friends: List<Charact
                     list.put(JSONObject().put("type", "支出").put("amount", amount).put("description", "借钱给用户"))
                     bank.put("balance", bank.optDouble("balance", 0.0) - amount).put("transactions", list)
                     store.putMonitor(key, data.put("bank", bank))
-                    app.wallet.add(amount)
+                    app.wallet.add(amount, "从 ${who.name} 处借款")
                     onDone("${who.name} 借给你 $money 元：$reply")
                 } else {
                     onDone("没有借到钱。${who.name}：$reply")

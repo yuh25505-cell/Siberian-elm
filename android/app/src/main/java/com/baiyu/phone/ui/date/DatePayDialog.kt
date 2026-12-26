@@ -44,6 +44,7 @@ fun DatePayDialog(
         onDismiss()
         val split = mine > 0 && theirs > 0
         val notEnough = if (split) "你的钱包不够支付AA的费用哦！" else "你的钱包空空如也，无法支付这次约会的花费！"
+        val myNote = if (split) "约会AA支出: ${scene.name}" else "约会支出: ${scene.name}"
         when {
             mine > 0 && app.wallet.balance.value < mine -> DateNotice.show("余额不足", notEnough)
             theirs > 0 && theirBalance() < theirs -> DateNotice.show(
@@ -51,7 +52,7 @@ fun DatePayDialog(
                 if (split) "\"${who.name}\"的钱包不够支付AA的费用哦。"
                 else "\"${who.name}\"的钱包好像不够支付这次约会的费用哦。",
             )
-            mine > 0 && !app.wallet.spend(mine) -> DateNotice.show("余额不足", notEnough)
+            mine > 0 && !app.wallet.spend(mine, myNote) -> DateNotice.show("余额不足", notEnough)
             else -> {
                 takeFromThem(theirs, note)
                 DateNotice.show(

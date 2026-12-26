@@ -17,6 +17,8 @@ import com.baiyu.phone.data.settings.ApiSettingsStore
 import com.baiyu.phone.data.settings.ChatLookStore
 import com.baiyu.phone.data.settings.DesktopStore
 import com.baiyu.phone.data.settings.FontStore
+import com.baiyu.phone.data.settings.Relation
+import com.baiyu.phone.data.settings.RelationStore
 import com.baiyu.phone.data.settings.ThemeSettingsStore
 import com.baiyu.phone.data.settings.WalletStore
 import com.baiyu.phone.data.tukey.TukeyStore
@@ -24,6 +26,7 @@ import com.baiyu.phone.data.weibo.WeiboStore
 import com.baiyu.phone.domain.BackupRunner
 import com.baiyu.phone.domain.CardImporter
 import com.baiyu.phone.domain.ChatExtras
+import com.baiyu.phone.domain.RelationFlow
 import com.baiyu.phone.domain.SummaryRunner
 import com.baiyu.phone.domain.call.CallController
 import com.baiyu.phone.domain.call.CallRunner
@@ -82,6 +85,10 @@ class BaiyuApp : Application() {
             repository.dropInterrupted()
             stickers.cleanOrphans()
         }
+        // 上次发出去、对方还没回应就被关掉的好友申请，接着处理（和网页版一样）
+        RelationStore.get(this).value.value.items
+            .filterValues { it.status == Relation.PENDING_AI }
+            .forEach { (cid, r) -> RelationFlow.apply(this, cid, r.reason) }
         BackgroundTicker(this).start()
         // 云备份的自动上传：软件开着的时候每分钟看一下到没到间隔
         CoroutineScope(Dispatchers.IO).launch {

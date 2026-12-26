@@ -48,18 +48,23 @@ class RelationStore private constructor(ctx: Context) {
     /** 备份导出：已经删掉的角色不带。 */
     fun export(ids: Set<String>): JSONObject = encode(state.value.copy(items = state.value.items.filterKeys { it in ids }))
 
-    /** 导入备份覆盖：备份里没有就清空。 */
+    /** 导入备份覆盖：备份里没有就清空。备份里等对方回应的申请退回“被拒绝”，可以重新发。 */
     @Synchronized
-    fun restore(o: JSONObject?) = save(recover(if (o == null) Relations() else parse(o)))
+    fun restore(o: JSONObject?) {
+        val r = recover(if (o == null) Relations() else parse(o))
+        save(
+            r.copy(
+                items = r.items.mapValues { (_, v) ->
+                    if (v.status == Relation.PENDING_AI) v.copy(status = Relation.BLOCKED_BY_AI, reason = "") else v
+                }
+            )
+        )
+    }
 
-    /** 上次没处理完就被关掉的申请，退回能重新操作的状态。 */
+    /** 角色正在写申请时被关掉的，退回能重新操作的状态。等对方回应的保留，打开软件后接着处理。 */
     private fun recover(r: Relations): Relations = r.copy(
         items = r.items.mapValues { (_, v) ->
-            when (v.status) {
-                Relation.PENDING_AI -> v.copy(status = Relation.BLOCKED_BY_AI, reason = "")
-                Relation.REFLECTING -> v.copy(status = Relation.BLOCKED_BY_USER)
-                else -> v
-            }
+            if (v.status == Relation.REFLECTING) v.copy(status = Relation.BLOCKED_BY_USER) else v
         }
     )
 
