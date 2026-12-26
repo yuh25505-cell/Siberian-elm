@@ -49,6 +49,19 @@ import org.json.JSONObject
 private val LinkBlue = Color(0xFF007AFF)
 private val DangerRed = Color(0xFFFF3B30)
 
+/** 结果提示：标题和可选说明。 */
+private data class SkNotice(val title: String, val message: String? = null)
+
+@Composable
+private fun SkNoticeDialog(notice: SkNotice, onDismiss: () -> Unit) {
+    AppleDialog(
+        title = notice.title,
+        message = notice.message,
+        onDismiss = onDismiss,
+        actions = listOf(AppleAction("好", AppleAction.Style.Bold) { onDismiss() })
+    )
+}
+
 /** 自定义剧本列表：点一下编辑，长按导出或删除。 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -63,7 +76,7 @@ internal fun ScriptKillManager(onClose: () -> Unit) {
     var chosen by remember { mutableStateOf<JSONObject?>(null) }
     var deleting by remember { mutableStateOf<JSONObject?>(null) }
     var exporting by remember { mutableStateOf<JSONObject?>(null) }
-    var notice by remember { mutableStateOf<String?>(null) }
+    var notice by remember { mutableStateOf<SkNotice?>(null) }
 
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         val script = exporting
@@ -72,9 +85,9 @@ internal fun ScriptKillManager(onClose: () -> Unit) {
             notice = try {
                 val out = context.contentResolver.openOutputStream(uri, "wt") ?: error("无法写入文件")
                 out.use { it.write(ScriptKillLibrary.export(script).toByteArray()) }
-                "导出成功"
+                SkNotice("导出成功", "剧本《${script.optString("name")}》已成功导出！")
             } catch (e: Exception) {
-                "导出失败：${e.message}"
+                SkNotice("导出失败", "发生错误: ${e.message}")
             }
         }
     }
@@ -83,18 +96,21 @@ internal fun ScriptKillManager(onClose: () -> Unit) {
             notice = try {
                 val input = context.contentResolver.openInputStream(uri) ?: error("无法读取文件")
                 val text = input.use { it.readBytes().decodeToString() }
-                ScriptKillLibrary.save(store, ScriptKillLibrary.parse(text, scripts))
-                "导入成功"
+                val script = ScriptKillLibrary.parse(text, scripts)
+                ScriptKillLibrary.save(store, script)
+                SkNotice("导入成功", "剧本《${script.optString("name")}》已成功导入！")
             } catch (e: Exception) {
-                "导入失败：${e.message}"
+                SkNotice("导入失败", "解析文件时出错: ${e.message}")
             }
         }
     }
 
     editing?.let { script ->
-        ScriptEditor(script, onCancel = { editing = null }) {
-            ScriptKillLibrary.save(store, it)
+        ScriptEditor(script, onCancel = { editing = null }) { saved ->
+            val existed = scripts.any { it.optString("id") == saved.optString("id") }
+            ScriptKillLibrary.save(store, saved)
             editing = null
+            notice = SkNotice(if (existed) "剧本更新成功！" else "新剧本保存成功！")
         }
         return
     }
@@ -150,6 +166,7 @@ internal fun ScriptKillManager(onClose: () -> Unit) {
         GenerateDialog(scripts, onDismiss = { generating = false }) {
             ScriptKillLibrary.save(store, it)
             generating = false
+            notice = SkNotice("剧本《${it.optString("name")}》已成功保存到你的自定义剧本库中！")
         }
     }
     chosen?.let { s ->
@@ -171,20 +188,19 @@ internal fun ScriptKillManager(onClose: () -> Unit) {
     deleting?.let { s ->
         AppleDialog(
             title = "删除剧本",
-            message = "确定要永久删除《${s.optString("name")}》吗？",
+            message = "确定要永久删除自定义剧本《${s.optString("name")}》吗？",
             onDismiss = { deleting = null },
             actions = listOf(
                 AppleAction("取消") { deleting = null },
                 AppleAction("删除", AppleAction.Style.Destructive) {
                     ScriptKillLibrary.delete(store, s.optString("id"))
                     deleting = null
+                    notice = SkNotice("剧本已删除。")
                 }
             )
         )
     }
-    notice?.let {
-        AppleDialog(title = it, onDismiss = { notice = null }, actions = listOf(AppleAction("好", AppleAction.Style.Bold) { notice = null }))
-    }
+    notice?.let { SkNoticeDialog(it) { notice = null } }
 }
 
 @Composable
@@ -203,8 +219,8 @@ private fun ScriptEditor(script: JSONObject, onCancel: () -> Unit, onSave: (JSON
     Column(Modifier.fillMaxSize().background(colors.background).statusBarsPadding().navigationBarsPadding().imePadding()) {
         TopRow(if (script.optString("name").isBlank()) "新剧本" else "编辑剧本", "取消", onCancel, "保存") {
             when {
-                name.isBlank() || background.isBlank() || truth.isBlank() -> warning = "剧本名称、故事背景和最终真相都不能为空"
-                roles.isEmpty() -> warning = "请至少添加一个角色"
+                name.isBlank() || background.isBlank() || truth.isBlank() -> warning = "剧本名称、故事背景和最终真相都不能为空！"
+                roles.isEmpty() -> warning = "请至少添加一个角色！"
                 else -> onSave(
                     ScriptKillLibrary.build(script.optString("id"), name.trim(), background.trim(), roles, clues, truth.trim())
                 )
@@ -239,24 +255,31 @@ private fun ScriptEditor(script: JSONObject, onCancel: () -> Unit, onSave: (JSON
     }
 
     roleAt?.let { at ->
-        RoleDialog(roles.getOrNull(at), onDismiss = { roleAt = null }) { role ->
+        RoleDialog(
+            roles.getOrNull(at),
+            onDismiss = { roleAt = null },
+            onBlank = { warning = "角色名称不能为空！" }
+        ) { role ->
             roles = if (at < 0) roles + role else roles.mapIndexed { n, old -> if (n == at) role else old }
             roleAt = null
         }
     }
     clueAt?.let { at ->
-        ClueDialog(clues.getOrNull(at), roles.map { it.optString("name") }, onDismiss = { clueAt = null }) { clue ->
+        ClueDialog(
+            clues.getOrNull(at),
+            roles.map { it.optString("name") },
+            onDismiss = { clueAt = null },
+            onBlank = { warning = "线索描述不能为空！" }
+        ) { clue ->
             clues = if (at < 0) clues + clue else clues.mapIndexed { n, old -> if (n == at) clue else old }
             clueAt = null
         }
     }
-    warning?.let {
-        AppleDialog(title = it, onDismiss = { warning = null }, actions = listOf(AppleAction("好", AppleAction.Style.Bold) { warning = null }))
-    }
+    warning?.let { SkNoticeDialog(SkNotice(it)) { warning = null } }
 }
 
 @Composable
-private fun RoleDialog(role: JSONObject?, onDismiss: () -> Unit, onSave: (JSONObject) -> Unit) {
+private fun RoleDialog(role: JSONObject?, onDismiss: () -> Unit, onBlank: () -> Unit, onSave: (JSONObject) -> Unit) {
     var name by remember { mutableStateOf(role?.optString("name").orEmpty()) }
     var description by remember { mutableStateOf(role?.optString("description").orEmpty()) }
     var storyline by remember { mutableStateOf(role?.optString("storyline").orEmpty()) }
@@ -264,12 +287,16 @@ private fun RoleDialog(role: JSONObject?, onDismiss: () -> Unit, onSave: (JSONOb
     var killer by remember { mutableStateOf(role?.optBoolean("isKiller") ?: false) }
     val field = MaterialTheme.colorScheme.background
     FormDialog(
-        if (role == null) "添加角色" else "编辑角色", "保存", name.isNotBlank(), onDismiss,
+        if (role == null) "添加角色" else "编辑角色", "保存", true, onDismiss,
         {
-            onSave(
-                JSONObject().put("name", name.trim()).put("description", description.trim())
-                    .put("storyline", storyline.trim()).put("tasks", tasks.trim()).put("isKiller", killer)
-            )
+            if (name.isBlank()) {
+                onBlank()
+            } else {
+                onSave(
+                    JSONObject().put("name", name.trim()).put("description", description.trim())
+                        .put("storyline", storyline.trim()).put("tasks", tasks.trim()).put("isKiller", killer)
+                )
+            }
         }
     ) {
         Input(name, "角色名称", field) { name = it }
@@ -281,14 +308,23 @@ private fun RoleDialog(role: JSONObject?, onDismiss: () -> Unit, onSave: (JSONOb
 }
 
 @Composable
-private fun ClueDialog(clue: JSONObject?, roles: List<String>, onDismiss: () -> Unit, onSave: (JSONObject) -> Unit) {
+private fun ClueDialog(
+    clue: JSONObject?,
+    roles: List<String>,
+    onDismiss: () -> Unit,
+    onBlank: () -> Unit,
+    onSave: (JSONObject) -> Unit
+) {
     var owner by remember { mutableStateOf(clue?.optString("owner") ?: "公共") }
     var description by remember { mutableStateOf(clue?.optString("description").orEmpty()) }
     var key by remember { mutableStateOf(clue?.optBoolean("isKey") ?: false) }
     val colors = MaterialTheme.colorScheme
     FormDialog(
-        if (clue == null) "添加线索" else "编辑线索", "保存", description.isNotBlank(), onDismiss,
-        { onSave(JSONObject().put("owner", owner).put("description", description.trim()).put("isKey", key)) }
+        if (clue == null) "添加线索" else "编辑线索", "保存", true, onDismiss,
+        {
+            if (description.isBlank()) onBlank()
+            else onSave(JSONObject().put("owner", owner).put("description", description.trim()).put("isKey", key))
+        }
     ) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(colors.background)) {
             (listOf("公共") + roles).distinct().forEach { option ->
@@ -316,24 +352,28 @@ private fun GenerateDialog(existing: List<JSONObject>, onDismiss: () -> Unit, on
     var summary by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<JSONObject?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var notice by remember { mutableStateOf<SkNotice?>(null) }
 
     fun generate() {
         val cfg = app.apiSettings.config.value
+        if (elements.isBlank()) {
+            notice = SkNotice("请输入剧本的核心要素！")
+            return
+        }
         if (!cfg.ready) {
-            error = "请先配置接口"
+            notice = SkNotice("请先配置接口")
             return
         }
         busy = true
-        error = null
         result = null
         scope.launch {
             try {
                 result = ScriptKillLibrary.parse(ScriptKillLibrary.generate(cfg, players, elements.trim(), summary.trim()), existing)
+                notice = SkNotice("生成成功！", "剧本已生成，请在下方预览。如果满意，可以点击保存。")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                error = "生成失败：${e.message}"
+                notice = SkNotice("生成失败", "发生了一个错误：\n${e.message}")
             } finally {
                 busy = false
             }
@@ -357,12 +397,12 @@ private fun GenerateDialog(existing: List<JSONObject>, onDismiss: () -> Unit, on
         Input(summary, "剧情梗概", colors.background, lines = 3) { summary = it }
         Box(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(LinkBlue)
-                .clickable(enabled = !busy && elements.isNotBlank()) { generate() }.padding(vertical = 10.dp),
+                .clickable(enabled = !busy) { generate() }.padding(vertical = 10.dp),
             contentAlignment = Alignment.Center
         ) { Text(if (busy) "生成中…" else "生成", color = Color.White, fontSize = 16.sp) }
-        error?.let { Text(it, color = DangerRed, fontSize = 14.sp) }
         result?.let { Text(it.toString(2), color = colors.onSurface, fontSize = 13.sp) }
     }
+    notice?.let { SkNoticeDialog(it) { notice = null } }
 }
 
 /** 居中的苹果样式表单弹窗。 */
