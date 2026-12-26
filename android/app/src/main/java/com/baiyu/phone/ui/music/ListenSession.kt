@@ -54,8 +54,8 @@ internal object ListenSession {
                 ready = true
                 if (playing) it.start()
             }
-            // 单曲模式放完重放这一首，其它模式按顺序或随机走
-            p.setOnCompletionListener { if (music.value.value.mode == "single") play(t) else skip(1) }
+            // 和网页版一样：放完就跳下一首（随机模式随机挑）
+            p.setOnCompletionListener { skip(1) }
             p.setOnErrorListener { _, _, _ ->
                 release()
                 failed = true
