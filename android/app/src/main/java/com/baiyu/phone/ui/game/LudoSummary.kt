@@ -24,6 +24,8 @@ import com.baiyu.phone.common.newId
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.entity.MessageStatus
 import com.baiyu.phone.data.entity.MessageType
+import com.baiyu.phone.ui.chat.ShareLink
+import com.baiyu.phone.ui.chat.ShareLinkCodec
 import kotlinx.coroutines.launch
 
 /** 从对局记录里挑出问答：每一组第一项是问题，后面是两个人的话。 */
@@ -89,12 +91,13 @@ internal fun LudoSummary(vm: LudoViewModel) {
                     }.joinToString("\n\n")
                     // 记录里的“你”对角色来说是用户
                     val name = if (winner == "你") "用户" else winner
-                    val content = "[系统指令：刚刚结束了一局飞行棋。重要：本次游戏的胜利者是【$name】。这是游戏复盘，请根据这个结果，以你的角色人设，和用户聊聊刚才的游戏。]\n\n" +
-                        "飞行棋游戏结束啦！🎉\n\n胜利者: $name\n\n--- 心动问答 ---\n$record"
+                    val body = "飞行棋游戏结束啦！🎉\n\n胜利者: $name\n\n--- 心动问答 ---\n$record"
+                    val content = "[系统指令：刚刚结束了一局飞行棋。重要：本次游戏的胜利者是【$name】。这是游戏复盘，请根据这个结果，以你的角色人设，和用户聊聊刚才的游戏。]\n\n$body"
+                    val card = ShareLinkCodec.encode(ShareLink("心动飞行棋 - 游戏复盘", "点击查看详细复盘记录", "游戏中心", body))
                     scope.launch {
                         val now = System.currentTimeMillis()
                         app.db.withTransaction {
-                            app.db.messageDao().save(MessageEntity(newId(), who.id, "user", content, MessageStatus.DONE, now, MessageType.TEXT, ""))
+                            app.db.messageDao().save(MessageEntity(newId(), who.id, "user", content, MessageStatus.DONE, now, MessageType.TEXT, card))
                             app.db.characterDao().touch(who.id, "心动飞行棋 - 游戏复盘", now)
                         }
                         vm.message = "游戏复盘已发送至与“${who.name}”的聊天中"

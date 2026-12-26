@@ -17,7 +17,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewModelScope
+import androidx.room.withTransaction
 import com.baiyu.phone.BaiyuApp
+import com.baiyu.phone.common.newId
+import com.baiyu.phone.data.entity.MessageEntity
+import com.baiyu.phone.data.entity.MessageStatus
+import com.baiyu.phone.data.entity.MessageType
+import com.baiyu.phone.ui.chat.ShareLink
+import com.baiyu.phone.ui.chat.ShareLinkCodec
+import kotlinx.coroutines.launch
 
 /** 结算、对局记录、选角色发送，都在这一页里切换。 */
 @Composable
@@ -72,7 +81,7 @@ internal fun ScriptKillResult(vm: ScriptKillViewModel) {
                 CaseButton(if (sending.size == others.size) "全不选" else "全选", Modifier.weight(1f)) {
                     chosen = if (sending.size == others.size) emptyList() else others.map { it.id }
                 }
-                CaseButton("发送", Modifier.weight(1f), sending.isNotEmpty()) { vm.share(sending) }
+                CaseButton("发送", Modifier.weight(1f), sending.isNotEmpty()) { sendCaseReview(app, vm, sending) }
             }
             "record" -> CaseButton("回到结算", Modifier.fillMaxWidth()) { mode = "result" }
             else -> {
@@ -86,6 +95,27 @@ internal fun ScriptKillResult(vm: ScriptKillViewModel) {
                 }
             }
         }
+    }
+}
+
+/** 聊天里显示成卡片，给角色的指令只放在 AI 看的内容里，和网页版一致。 */
+private fun sendCaseReview(app: BaiyuApp, vm: ScriptKillViewModel, ids: List<String>) {
+    val result = vm.winner ?: return
+    val who = vm.players.joinToString("\n") { "- ${it.name}: 扮演 ${it.role.name}${if (it.role.isKiller) " (🔪凶手)" else ""}" }
+    val detail = vm.votes.joinToString("\n") { "- ${it.first}  →  ${it.second}" }
+    val body = "剧本杀 - 游戏复盘\n\n剧本：${vm.script?.name}\n胜利方：$result\n\n本局摘要：\n${vm.summary.orEmpty()}\n\n玩家身份：\n$who\n\n投票详情：\n$detail"
+    val content = "[系统指令：刚刚结束了一局剧本杀，这是游戏复盘。请根据这个复盘内容，以你的角色人设，和用户聊聊刚才的游戏。]\n\n$body"
+    val card = ShareLinkCodec.encode(ShareLink("剧本杀 - 游戏复盘", "点击查看详细复盘记录", "游戏中心", body))
+    vm.viewModelScope.launch {
+        val now = System.currentTimeMillis()
+        app.db.withTransaction {
+            ids.forEach { id ->
+                app.db.messageDao().save(MessageEntity(newId(), id, "user", content, MessageStatus.DONE, now, MessageType.TEXT, card))
+                app.db.characterDao().touch(id, "剧本杀 - 游戏复盘", now)
+            }
+        }
+        vm.message = "游戏复盘已发送至 ${ids.size} 位AI角色的聊天中"
+        vm.screen = "hall"
     }
 }
 
