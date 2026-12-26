@@ -7,8 +7,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -23,7 +25,12 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.room.withTransaction
 import com.baiyu.phone.BaiyuApp
+import com.baiyu.phone.common.PendingChat
+import com.baiyu.phone.data.entity.MessageEntity
+import com.baiyu.phone.data.entity.MessageStatus
+import com.baiyu.phone.data.entity.MessageType
 import com.baiyu.phone.data.studio.StudioRecord
 import com.baiyu.phone.data.studio.StudioStore
 import com.baiyu.phone.domain.studio.Narration
@@ -31,9 +38,12 @@ import com.baiyu.phone.domain.studio.PlayMsg
 import com.baiyu.phone.domain.studio.PlaySetup
 import com.baiyu.phone.domain.studio.StudioRunner
 import com.baiyu.phone.net.ChatClient
+import com.baiyu.phone.ui.chat.ShareLink
+import com.baiyu.phone.ui.chat.ShareLinkCodec
 import com.baiyu.phone.ui.components.Avatar
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
+import com.baiyu.phone.ui.components.AppleDialogFrame
 import com.baiyu.phone.ui.components.AppleProgressDialog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -62,6 +72,7 @@ internal fun StudioPlayPage(setup: PlaySetup, onExit: () -> Unit) {
     var summary by remember { mutableStateOf<Boolean?>(null) }
     var writing by remember { mutableStateOf(false) }
     var novel by remember { mutableStateOf<String?>(null) }
+    var confirmShare by remember { mutableStateOf(false) }
     val list = rememberLazyListState()
     BackHandler { confirmExit = true }
 
@@ -147,6 +158,30 @@ internal fun StudioPlayPage(setup: PlaySetup, onExit: () -> Unit) {
         }
     }
 
+    /** 把小说发给扮演对手的角色，然后跳进那个聊天。 */
+    fun shareNovel(text: String) {
+        scope.launch {
+            val who = app.db.characterDao().list().firstOrNull {
+                !it.isGroup && it.name == setup.aiChatName && it.avatarPath == setup.aiAvatar && it.aiPersona == setup.aiCorePersona
+            }
+            if (who == null) {
+                error = "找不到扮演的角色"
+                return@launch
+            }
+            val title = "我们共同演绎的小说：《${script.name}》"
+            val card = ShareLinkCodec.encode(ShareLink(title, "点击查看我们共同创作的故事！", "小剧场", text))
+            val now = System.currentTimeMillis()
+            app.db.withTransaction {
+                app.db.messageDao().save(
+                    MessageEntity(UUID.randomUUID().toString(), who.id, "user", "$title\n\n$text", MessageStatus.DONE, now, MessageType.TEXT, card)
+                )
+                app.db.characterDao().touch(who.id, title, now)
+            }
+            PendingChat.id = who.id
+            onExit()
+        }
+    }
+
     val userName = if (setup.userRole == 1) setup.role1Name else setup.role2Name
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
         StudioHeader(script.name, left = "退场", onLeft = { confirmExit = true }, right = listOf("刷新" to { reroll() }))
@@ -215,7 +250,37 @@ internal fun StudioPlayPage(setup: PlaySetup, onExit: () -> Unit) {
         )
     }
     if (writing) AppleProgressDialog("正在将你们的演绎过程创作成小说...")
-    novel?.let { StudioNovelDialog(it, onClose = onExit) }
+    novel?.let { text ->
+        AppleDialogFrame(
+            onDismiss = onExit,
+            actions = listOf(
+                AppleAction("分享给角色") { confirmShare = true },
+                AppleAction("关闭", AppleAction.Style.Bold, onExit),
+            ),
+        ) {
+            Text("故事", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                text,
+                fontSize = 15.sp,
+                lineHeight = 24.sp,
+                modifier = Modifier.padding(top = 10.dp).heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
+            )
+        }
+        if (confirmShare) {
+            AppleDialog(
+                title = "确认分享",
+                message = "确定要将这篇小说分享给“${setup.aiChatName}”吗？",
+                actions = listOf(
+                    AppleAction("取消") { confirmShare = false },
+                    AppleAction("分享", AppleAction.Style.Bold) {
+                        confirmShare = false
+                        shareNovel(text)
+                    },
+                ),
+                onDismiss = { confirmShare = false },
+            )
+        }
+    }
     error?.let {
         AppleDialog(title = it, actions = listOf(AppleAction("好", AppleAction.Style.Bold) { error = null }), onDismiss = { error = null })
     }

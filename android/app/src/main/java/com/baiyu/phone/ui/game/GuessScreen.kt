@@ -111,6 +111,17 @@ private fun GuessPlay(vm: GuessViewModel) {
     LaunchedEffect(vm.lines.size) { if (vm.lines.isNotEmpty()) list.animateScrollToItem(vm.lines.lastIndex) }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().navigationBarsPadding().imePadding()) {
+        if (vm.result == null) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.End) {
+                Text(
+                    "放弃",
+                    color = Sun,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clickable { vm.end("玩家放弃了游戏。") }.padding(vertical = 8.dp),
+                )
+            }
+        }
         Column(
             Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Sun).padding(18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -186,12 +197,13 @@ private fun GuessPlay(vm: GuessViewModel) {
 
     if (leaving) {
         AppleDialog(
-            title = "退出这局游戏？",
+            title = "退出游戏",
+            message = "确定要中途退出游戏吗？谜底将会揭晓。",
             actions = listOf(
                 AppleAction("取消") { leaving = false },
                 AppleAction("退出", AppleAction.Style.Destructive) {
                     leaving = false
-                    vm.quit()
+                    vm.end("游戏被中途放弃。")
                 },
             ),
             onDismiss = { leaving = false },

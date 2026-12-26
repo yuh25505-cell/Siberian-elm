@@ -128,6 +128,7 @@ class GuessViewModel(application: Application) : AndroidViewModel(application) {
                 if (it.speaker == null) "[系统提示: ${it.text}]" else "${it.speaker}: ${it.text}"
             }
             val reply = runner.reply(cfg(), who.name, who.aiPersona, myName, history, iGive, word, text)
+            if (result != null) return@run
             if (reply.over) {
                 result = reply.text
             } else {
@@ -138,6 +139,14 @@ class GuessViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
+    }
+
+    /** 中途放弃或退出：直接结束这一局，亮出谜底。 */
+    fun end(reason: String) {
+        if (result != null) return
+        job?.cancel()
+        busy = false
+        result = reason
     }
 
     /** 让对方换个说法：撤掉这条和我触发它的那句，再发一次。 */
