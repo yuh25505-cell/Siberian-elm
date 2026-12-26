@@ -59,9 +59,11 @@ internal fun ElemePage(onClose: () -> Unit) {
         return
     }
     editing?.let { food ->
-        FoodEditor(food, onCancel = { editing = null }) {
-            store.saveFood(it)
+        FoodEditor(food, onCancel = { editing = null }) { saved ->
+            val old = state.foods.any { it.id == saved.id }
+            store.saveFood(saved)
             editing = null
+            notice = if (old) "美食信息已更新！" else "新美食已添加！"
         }
         return
     }
@@ -166,6 +168,7 @@ internal fun ElemePage(onClose: () -> Unit) {
                 AppleAction("删除", AppleAction.Style.Destructive) {
                     store.deleteFood(f.id)
                     deleting = null
+                    notice = "该美食已从列表中移除。"
                 },
             ),
             onDismiss = { deleting = null },
@@ -180,6 +183,7 @@ internal fun ElemePage(onClose: () -> Unit) {
                 AppleAction("清空", AppleAction.Style.Destructive) {
                     state.foods.forEach { store.deleteFood(it.id) }
                     clearing = false
+                    notice = "所有美食已被清空！"
                 },
             ),
             onDismiss = { clearing = false },
@@ -196,6 +200,7 @@ private fun FoodEditor(food: Food, onCancel: () -> Unit, onSave: (Food) -> Unit)
     var price by remember { mutableStateOf(if (food.price > 0) food.price.toString() else "") }
     var image by remember { mutableStateOf(food.image) }
     var restaurant by remember { mutableStateOf(food.restaurant) }
+    var invalid by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().imePadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth()) {
@@ -205,6 +210,8 @@ private fun FoodEditor(food: Food, onCancel: () -> Unit, onSave: (Food) -> Unit)
                 val v = price.trim().toDoubleOrNull()
                 if (name.isNotBlank() && v != null && v.isFinite() && v > 0) {
                     onSave(Food(food.id, name.trim(), v, image.trim(), restaurant.trim().ifBlank { "私房小厨" }))
+                } else {
+                    invalid = true
                 }
             })
         }
@@ -228,5 +235,12 @@ private fun FoodEditor(food: Food, onCancel: () -> Unit, onSave: (Food) -> Unit)
                 }
             }
         }
+    }
+    if (invalid) {
+        AppleDialog(
+            title = "请填写美食名称和有效价格！",
+            actions = listOf(AppleAction("好", AppleAction.Style.Bold) { invalid = false }),
+            onDismiss = { invalid = false },
+        )
     }
 }

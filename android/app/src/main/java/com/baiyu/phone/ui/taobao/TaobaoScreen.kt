@@ -39,6 +39,7 @@ fun TaobaoScreen() {
     var actions by remember { mutableStateOf<Product?>(null) }
     var deleting by remember { mutableStateOf<Product?>(null) }
     var deletingRecord by remember { mutableStateOf<Transaction?>(null) }
+    var removing by remember { mutableStateOf<String?>(null) }
     var paying by remember { mutableStateOf<Double?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var requesting by remember { mutableStateOf(false) }
@@ -60,9 +61,11 @@ fun TaobaoScreen() {
         } else if (editing) {
             EditorPage(
                 state.products.firstOrNull { it.id == editId },
-                onSave = {
-                    store.saveProduct(it)
+                onSave = { p ->
+                    val old = state.products.any { it.id == p.id }
+                    store.saveProduct(p)
                     editing = false
+                    message = if (old) "商品已更新！" else "新商品已添加！"
                 },
                 onCancel = { editing = false },
                 onError = { message = it },
@@ -92,7 +95,7 @@ fun TaobaoScreen() {
                             state,
                             store.cartTotal(),
                             onChange = { id, n -> store.changeQuantity(id, n) },
-                            onRemove = { store.removeFromCart(it) },
+                            onRemove = { removing = it },
                             onCheckout = {
                                 val total = store.cartTotal()
                                 if (total > balance) message = "余额不足！" else paying = total
@@ -137,6 +140,20 @@ fun TaobaoScreen() {
 
     if (requesting) PayRequestDialog { requesting = false }
     if (gifting) BuyForDialog { gifting = false }
+    removing?.let { id ->
+        AppleDialog(
+            title = "移出购物车",
+            message = "确定要删除这个宝贝吗？",
+            actions = listOf(
+                AppleAction("取消") { removing = null },
+                AppleAction("删除", AppleAction.Style.Destructive) {
+                    store.removeFromCart(id)
+                    removing = null
+                },
+            ),
+            onDismiss = { removing = null },
+        )
+    }
     actions?.let { p ->
         AppleDialog(
             title = p.name,
@@ -163,6 +180,7 @@ fun TaobaoScreen() {
                 AppleAction("删除", AppleAction.Style.Destructive) {
                     store.deleteProduct(p.id)
                     deleting = null
+                    message = "商品已删除。"
                 },
             ),
             onDismiss = { deleting = null },
@@ -199,6 +217,7 @@ fun TaobaoScreen() {
                     app.wallet.set(app.wallet.balance.value - t.amount)
                     store.deleteTransaction(t.id)
                     deletingRecord = null
+                    message = "该条记录已删除，余额已更新。"
                 },
             ),
             onDismiss = { deletingRecord = null },
