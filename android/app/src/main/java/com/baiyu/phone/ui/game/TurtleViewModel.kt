@@ -66,7 +66,7 @@ class TurtleViewModel(application: Application) : AndroidViewModel(application) 
     fun start(chosen: List<CharacterEntity>, choice: TurtleProvider, type: String, myRiddle: String, myAnswer: String) {
         if (busy) return
         if (chosen.isEmpty()) {
-            message = "请至少邀请一位AI玩家"
+            message = "请至少邀请一位AI或NPC玩家！"
             return
         }
         if (!cfg().ready) {
@@ -82,14 +82,24 @@ class TurtleViewModel(application: Application) : AndroidViewModel(application) 
             TurtleProvider.RANDOM -> all.random()
         }
         if (host.isUser && (myRiddle.isBlank() || myAnswer.isBlank())) {
-            message = "作为出题人，谜面和谜底都不能为空哦"
+            message = "作为出题人，谜面和谜底都不能为空哦！"
             return
         }
         busy = true
         job = viewModelScope.launch {
             try {
-                val (r, a) = if (host.isUser) myRiddle.trim() to myAnswer.trim()
-                else runner.riddle(cfg(), host.name, host.persona, type.trim())
+                val (r, a) = if (host.isUser) {
+                    myRiddle.trim() to myAnswer.trim()
+                } else {
+                    try {
+                        runner.riddle(cfg(), host.name, host.persona, type.trim())
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        message = "AI出题失败，请检查API或稍后重试。"
+                        return@launch
+                    }
+                }
                 players = all
                 provider = host
                 riddle = r
@@ -162,7 +172,11 @@ class TurtleViewModel(application: Application) : AndroidViewModel(application) 
         val last = log.indexOfLast { it.who?.isUser == true && (it.kind == TurtleLogKind.ASK || it.kind == TurtleLogKind.GUESS) }
         val from = if (provider?.isUser == true) 0 else last
         if (from < 0) {
-            message = "还没有你的发言记录"
+            message = "还没有你的发言记录，无法重roll。"
+            return
+        }
+        if (log.size <= from + 1) {
+            message = "AI还没有行动，无需重roll。"
             return
         }
         while (log.size > from + 1) log.removeAt(log.lastIndex)
@@ -250,7 +264,7 @@ class TurtleViewModel(application: Application) : AndroidViewModel(application) 
                     app.db.characterDao().touch(id, "海龟汤 - 游戏复盘", now)
                 }
             }
-            message = "游戏复盘已分享至 ${ids.size} 位AI玩家的聊天中"
+            message = "游戏复盘已分享至 ${ids.size} 位AI玩家的聊天中！"
             screen = "hall"
         }
     }

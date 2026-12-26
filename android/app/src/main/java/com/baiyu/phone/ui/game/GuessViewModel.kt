@@ -58,11 +58,11 @@ class GuessViewModel(application: Application) : AndroidViewModel(application) {
     fun start(who: CharacterEntity?, giving: Boolean, myWord: String) {
         if (busy) return
         if (who == null) {
-            message = "请选择一位玩伴"
+            message = "请选择一位玩伴！"
             return
         }
         if (giving && myWord.isBlank()) {
-            message = "词语不能为空"
+            message = "“我出题”模式下，词语不能为空！"
             return
         }
         if (!cfg().ready) {
@@ -78,7 +78,7 @@ class GuessViewModel(application: Application) : AndroidViewModel(application) {
             if (!giving) {
                 val made = runner.newWord(cfg(), who.name, who.aiPersona, myName)
                 if (made == null) {
-                    message = "抱歉，AI今天好像没灵感，想不出题目来。请稍后再试或检查API设置。"
+                    message = "出题失败：抱歉，AI今天好像没灵感，想不出题目来。请稍后再试或检查API设置。"
                     return@run
                 }
                 secret = made.first
@@ -154,7 +154,7 @@ class GuessViewModel(application: Application) : AndroidViewModel(application) {
         if (busy || result != null) return
         val mine = lines.getOrNull(index - 1)
         if (mine == null || !mine.fromUser) {
-            message = "无法重来，找不到触发此回应的消息"
+            message = "无法重roll，找不到触发此回应的用户消息。"
             return
         }
         lines.removeAt(index)

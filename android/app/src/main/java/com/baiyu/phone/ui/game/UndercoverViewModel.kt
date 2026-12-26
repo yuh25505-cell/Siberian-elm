@@ -79,7 +79,7 @@ class UndercoverViewModel(application: Application) : AndroidViewModel(applicati
     fun start(chosen: List<CharacterEntity>) {
         if (busy) return
         if (chosen.size < 2) {
-            message = "游戏最少需3人，请至少邀请2位"
+            message = "游戏最少需要3人！当前手动选择了 ${chosen.size} 人。"
             return
         }
         if (!cfg().ready) {
@@ -148,7 +148,10 @@ class UndercoverViewModel(application: Application) : AndroidViewModel(applicati
         lines.clear()
         screen = "play"
 
-        if (fallback) system("呜，AI今天没灵感了，已使用内置词库出题")
+        if (fallback) {
+            val read = CompletableDeferred<Unit>()
+            askUser(SpyWait.Identity("AI出题失败", "呜，AI今天没灵感了...将使用内置词库为你出题！", read), read)
+        }
         system("游戏开始，第 $round 轮。请查看自己的词语。")
         val mine = players.first { it.isUser }
         val seen = CompletableDeferred<Unit>()
@@ -311,7 +314,7 @@ class UndercoverViewModel(application: Application) : AndroidViewModel(applicati
                     app.db.characterDao().touch(id, "谁是卧底 - 游戏复盘", now)
                 }
             }
-            message = "游戏复盘已分享至 ${ids.size} 位AI玩家的聊天中"
+            message = "游戏复盘已分享至 ${ids.size} 位AI玩家的单聊中！"
             screen = "hall"
         }
     }
