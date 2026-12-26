@@ -1,6 +1,7 @@
 package com.baiyu.phone.ui.date
 
 import android.net.Uri
+import android.util.Base64
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -27,16 +28,26 @@ import com.baiyu.phone.data.date.DateScene
 import com.baiyu.phone.data.settings.ApiSettingsStore
 import kotlin.math.abs
 
-/** 场景的配图网址。自己填了图片链接就直接用；否则按描述拼 AI 图，填了生图密钥走带密钥的接口。同一个场景每次拼出来一样；没有描述就返回空。 */
+/** 场景的配图网址。自己填了图片链接或图片数据就直接用；否则按描述拼 AI 图，填了生图密钥走带密钥的接口。同一个场景每次拼出来一样；没有描述就返回空。 */
 internal fun dateImageUrl(scene: DateScene?, suffix: String = ""): String {
     if (scene == null || scene.imagePrompt.isBlank()) return ""
-    if (scene.imagePrompt.startsWith("http")) return scene.imagePrompt
+    if (scene.imagePrompt.startsWith("http") || scene.imagePrompt.startsWith("data:image")) return scene.imagePrompt
     val prompt = Uri.encode(scene.imagePrompt + suffix)
     val seed = abs(scene.id.hashCode() % 100000)
     val query = "width=1024&height=640&nologo=true&model=flux&seed=$seed"
     val key = ApiSettingsStore.currentImageKey
     return if (key.isBlank()) "https://image.pollinations.ai/prompt/$prompt?$query"
     else "https://gen.pollinations.ai/image/$prompt?$query&key=${Uri.encode(key)}"
+}
+
+/** 网址原样交给图片组件；data:image 这种图片数据要先解出来。 */
+@Composable
+internal fun rememberDateImage(url: String): Any = remember(url) {
+    if (url.startsWith("data:")) {
+        runCatching { Base64.decode(url.substringAfter(","), Base64.DEFAULT) }.getOrDefault(ByteArray(0))
+    } else {
+        url
+    }
 }
 
 /** 场景列表：两列海报卡片，AI配图（图没出来时是渐变色和大表情），点一下选人邀约，长按删除。 */
@@ -90,7 +101,7 @@ internal fun DateListPage(
                     ) {
                         Text(sceneEmoji(s.name), fontSize = 52.sp, modifier = Modifier.align(Alignment.TopCenter).padding(top = 22.dp))
                         val url = dateImageUrl(s)
-                        if (url.isNotEmpty()) AsyncImage(url, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+                        if (url.isNotEmpty()) AsyncImage(rememberDateImage(url), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
                         Column(
                             Modifier.align(Alignment.BottomStart).fillMaxWidth()
                                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f))))

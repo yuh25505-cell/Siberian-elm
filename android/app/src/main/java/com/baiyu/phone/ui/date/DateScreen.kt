@@ -159,4 +159,5 @@ fun DateScreen() {
     message?.let {
         AppleDialog(title = it, actions = listOf(AppleAction("好", AppleAction.Style.Bold) { message = null }), onDismiss = { message = null })
     }
+    DateNoticeHost()
 }

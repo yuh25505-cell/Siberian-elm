@@ -105,7 +105,7 @@ internal fun DateGamePage(sceneName: String, ch: CharacterEntity, onExit: () -> 
     fun turn(action: String?, redo: Boolean = false) {
         val cfg = app.apiSettings.config.value
         if (!cfg.ready) {
-            error = "请先配置接口"
+            error = "API未配置，无法继续约会。"
             return
         }
         busy = true
@@ -180,6 +180,7 @@ internal fun DateGamePage(sceneName: String, ch: CharacterEntity, onExit: () -> 
                 val text = "[约会记录]\n约会场所: $sceneName\n约会评级: ${shared.rating}\n--------------------\n" +
                     shared.story.joinToString("\n")
                 post(text, "", MessageType.TEXT)
+                DateNotice.show("分享成功", "你们的约会记录已发送给Ta！")
             }
             val tip = "你和“${ch.name}”在“$sceneName”的约会结束了。"
             post(tip, tip, MessageType.PAT)
@@ -207,7 +208,7 @@ internal fun DateGamePage(sceneName: String, ch: CharacterEntity, onExit: () -> 
                 Text(sceneEmoji(sceneName), fontSize = 120.sp, modifier = Modifier.align(Alignment.Center).padding(bottom = 140.dp))
             }
             if (aiBackdrop.isNotEmpty()) {
-                AsyncImage(aiBackdrop, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                AsyncImage(rememberDateImage(aiBackdrop), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
         }
         if (sprite != null) DateSpriteLayer(sprite)

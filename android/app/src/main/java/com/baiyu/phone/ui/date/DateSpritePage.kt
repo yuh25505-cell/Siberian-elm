@@ -122,7 +122,6 @@ private fun SpriteEditor(group: DateSpriteGroup, store: DateStore, onClose: () -
     var name by remember { mutableStateOf(group.name) }
     val sprites = remember { mutableStateListOf<DateSprite>().apply { addAll(group.sprites) } }
     var pickingFor by remember { mutableStateOf<String?>(null) }
-    var incomplete by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
 
     fun change(id: String, transform: (DateSprite) -> DateSprite) {
@@ -140,10 +139,13 @@ private fun SpriteEditor(group: DateSpriteGroup, store: DateStore, onClose: () -
     BackHandler { onClose() }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().imePadding()) {
         DateHeader("编辑立绘组", left = "返回", onLeft = onClose, right = listOf("保存" to {
-            if (name.isBlank() || sprites.any { it.description.isBlank() || it.image.isEmpty() }) {
-                incomplete = true
+            if (name.isBlank()) {
+                DateNotice.show("立绘组名称不能为空！")
+            } else if (sprites.any { it.description.isBlank() || it.image.isEmpty() }) {
+                DateNotice.show("存在描述或图片URL为空的立绘，请填写完整！")
             } else {
                 store.saveSpriteGroup(DateSpriteGroup(group.id, name.trim(), sprites.map { it.copy(description = it.description.trim()) }))
+                DateNotice.show("立绘组已保存！")
                 onClose()
             }
         }))
@@ -188,18 +190,15 @@ private fun SpriteEditor(group: DateSpriteGroup, store: DateStore, onClose: () -
             DateButton("删除整个立绘组", filled = false) { deleting = true }
         }
     }
-    if (incomplete) AppleDialog(
-        title = "请填好组名称、每张图片和描述",
-        actions = listOf(AppleAction("好", AppleAction.Style.Bold) { incomplete = false }),
-        onDismiss = { incomplete = false },
-    )
     if (deleting) AppleDialog(
-        title = "删除整个立绘组？",
+        title = "删除立绘组",
+        message = "确定要删除立绘组 \"${group.name.ifBlank { name }}\" 吗？此操作不可恢复。",
         actions = listOf(
             AppleAction("取消") { deleting = false },
             AppleAction("删除", AppleAction.Style.Destructive) {
                 deleting = false
                 store.deleteSpriteGroup(group.id)
+                DateNotice.show("立绘组已删除。")
                 onClose()
             },
         ),

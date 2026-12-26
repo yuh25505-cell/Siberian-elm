@@ -82,6 +82,7 @@ internal fun DateSettingsPage(onClose: () -> Unit) {
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().imePadding()) {
         DateHeader("约会设置", left = "返回", onLeft = onClose, right = listOf("保存" to {
             store.setSettings(prompt.trim(), style.trim(), picked.toList(), background, group?.id.orEmpty())
+            DateNotice.show("场景设置已保存！")
             onClose()
         }))
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
@@ -154,6 +155,7 @@ internal fun DateSettingsPage(onClose: () -> Unit) {
                 if (preset != null) {
                     add(AppleAction("更新选中预设") {
                         store.savePreset(current(preset.id, preset.name))
+                        DateNotice.show("预设已更新！")
                         close()
                     })
                     add(AppleAction("删除选中预设", AppleAction.Style.Destructive) { ask = Ask.DELETE })
@@ -170,17 +172,20 @@ internal fun DateSettingsPage(onClose: () -> Unit) {
                 val p = current(newId(), it.trim())
                 store.savePreset(p)
                 presetId = p.id
+                DateNotice.show("预设已保存！")
                 close()
             },
             onDismiss = close,
         )
         Ask.DELETE -> AppleDialog(
-            title = "删除预设“${preset?.name.orEmpty()}”？",
+            title = "确认删除",
+            message = "确定要删除预设 \"${preset?.name.orEmpty()}\" 吗？",
             actions = listOf(
                 AppleAction("取消") { close() },
                 AppleAction("删除", AppleAction.Style.Destructive) {
                     preset?.let { store.deletePreset(it.id) }
                     apply(null)
+                    DateNotice.show("预设已删除。")
                     close()
                 },
             ),

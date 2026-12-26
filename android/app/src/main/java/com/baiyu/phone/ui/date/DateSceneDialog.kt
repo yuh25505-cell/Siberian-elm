@@ -62,7 +62,7 @@ internal fun DateSceneDialog(onCreate: (DateScene) -> Unit, onDismiss: () -> Uni
             error = "场景名称和花费为必填项！"
         } else if (c == null || c < 0) {
             error = "请输入有效的花费金额！"
-        } else if (u.isNotEmpty() && !u.startsWith("http")) {
+        } else if (u.isNotEmpty() && !u.startsWith("http") && !u.startsWith("data:image")) {
             error = "请输入一个有效的网络图片URL！"
         } else {
             onCreate(DateScene(newId(), n, c, u.ifEmpty { sceneImagePrompt(n) }))
