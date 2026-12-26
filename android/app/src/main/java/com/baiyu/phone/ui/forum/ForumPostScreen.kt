@@ -79,6 +79,7 @@ internal fun ForumPostScreen(post: ForumPost, onBack: () -> Unit) {
     var input by rememberSaveable { mutableStateOf("") }
     var replyTo by rememberSaveable { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var notice by remember { mutableStateOf<ForumNotice?>(null) }
     var sharing by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<String?>(null) }
     BackHandler { onBack() }
@@ -92,11 +93,14 @@ internal fun ForumPostScreen(post: ForumPost, onBack: () -> Unit) {
             commentScope.launch {
                 try {
                     val names = app.db.characterDao().list().filter { !it.isGroup }.map { it.name }
+                    fun total() = store.value.value.posts.firstOrNull { it.id == post.id }?.comments?.size ?: 0
+                    val before = total()
                     runner.generate(post.id, names, app.apiSettings.config.value)
+                    notice = ForumNotice("召唤成功！", "已成功召唤 ${total() - before} 位豆友前来围观。")
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    error = e.message ?: "生成失败"
+                    notice = forumFailure("生成失败", e)
                 } finally {
                     commenting = false
                 }
@@ -199,6 +203,8 @@ internal fun ForumPostScreen(post: ForumPost, onBack: () -> Unit) {
                         )
                         input = ""
                         replyTo = null
+                    } else {
+                        notice = ForumNotice("评论内容不能为空！")
                     }
                 }.padding(start = 14.dp),
             )
@@ -227,11 +233,17 @@ internal fun ForumPostScreen(post: ForumPost, onBack: () -> Unit) {
             onDismiss = { error = null },
         )
     }
+    notice?.let { ForumNoticeDialog(it) { notice = null } }
 }
 
 /** 居中弹窗：自己发帖。分类写成 #标签。 */
 @Composable
-internal fun CreatePostDialog(groupId: String, onDismiss: () -> Unit, onCreate: (ForumPost) -> Unit) {
+internal fun CreatePostDialog(
+    groupId: String,
+    onDismiss: () -> Unit,
+    onBlank: () -> Unit = {},
+    onCreate: (ForumPost) -> Unit,
+) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     var title by remember { mutableStateOf("") }
     var content by remember { mutableStateOf("") }
@@ -253,6 +265,8 @@ internal fun CreatePostDialog(groupId: String, onDismiss: () -> Unit, onCreate: 
                             timestamp = System.currentTimeMillis(),
                         )
                     )
+                } else {
+                    onBlank()
                 }
             },
         ),
