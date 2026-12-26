@@ -16,6 +16,8 @@ import com.baiyu.phone.data.entity.MessageStatus
 import com.baiyu.phone.data.entity.MessageType
 import com.baiyu.phone.domain.game.TurtleRunner
 import com.baiyu.phone.net.ChatClient
+import com.baiyu.phone.ui.chat.ShareLink
+import com.baiyu.phone.ui.chat.ShareLinkCodec
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
@@ -146,6 +148,15 @@ class TurtleViewModel(application: Application) : AndroidViewModel(application) 
     /** 出题人是我时，让AI们再来一轮。 */
     fun nextRound() = run { aiRound() }
 
+    /** 提前揭晓答案并结束这一局。 */
+    fun reveal() {
+        if (revealed) return
+        job?.cancel()
+        busy = false
+        active = null
+        revealed = true
+    }
+
     fun reroll() {
         if (busy || revealed) return
         val last = log.indexOfLast { it.who?.isUser == true && (it.kind == TurtleLogKind.ASK || it.kind == TurtleLogKind.GUESS) }
@@ -225,16 +236,17 @@ class TurtleViewModel(application: Application) : AndroidViewModel(application) 
         screen = "hall"
     }
 
-    /** 把复盘发到选中角色的聊天里，对方在聊天里点“等待回复”后会聊这局。 */
+    /** 把复盘发到选中角色的聊天里：聊天里显示成卡片，给角色的指令只放在 AI 看的内容里。 */
     fun share(ids: List<String>) {
         val host = provider ?: return
         val text = "海龟汤 - 游戏复盘\n\n出题人：${host.name}\n\n谜面：\n$riddle\n\n谜底：\n$solution"
         val content = "[系统指令：刚刚结束了一局海龟汤，这是游戏复盘。请根据这个复盘内容，以你的角色人设，和用户聊聊刚才的游戏。]\n\n$text"
+        val card = ShareLinkCodec.encode(ShareLink("海龟汤 - 游戏复盘", "点击查看详细复盘记录", "游戏中心", text))
         viewModelScope.launch {
             val now = System.currentTimeMillis()
             app.db.withTransaction {
                 ids.forEach { id ->
-                    app.db.messageDao().save(MessageEntity(newId(), id, "user", content, MessageStatus.DONE, now, MessageType.TEXT, ""))
+                    app.db.messageDao().save(MessageEntity(newId(), id, "user", content, MessageStatus.DONE, now, MessageType.TEXT, card))
                     app.db.characterDao().touch(id, "海龟汤 - 游戏复盘", now)
                 }
             }

@@ -3,6 +3,7 @@ package com.baiyu.phone.ui.game
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -33,6 +34,7 @@ import com.baiyu.phone.ui.components.Avatar
 internal fun TurtlePlayPage(vm: TurtleViewModel) {
     var input by rememberSaveable { mutableStateOf("") }
     var leaving by remember { mutableStateOf(false) }
+    var revealing by remember { mutableStateOf(false) }
     var sharing by rememberSaveable { mutableStateOf(false) }
     val list = rememberLazyListState()
     val host = vm.provider ?: return
@@ -44,6 +46,17 @@ internal fun TurtlePlayPage(vm: TurtleViewModel) {
     LaunchedEffect(vm.log.size) { if (vm.log.isNotEmpty()) list.animateScrollToItem(vm.log.lastIndex) }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().navigationBarsPadding().imePadding()) {
+        if (!vm.revealed) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.End) {
+                Text(
+                    "揭晓答案",
+                    color = Sea,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clickable { revealing = true }.padding(vertical = 8.dp),
+                )
+            }
+        }
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -127,9 +140,24 @@ internal fun TurtlePlayPage(vm: TurtleViewModel) {
             onDismiss = {},
         )
     }
+    if (revealing) {
+        AppleDialog(
+            title = "揭晓答案",
+            message = "确定要提前揭晓答案并结束游戏吗？",
+            actions = listOf(
+                AppleAction("取消") { revealing = false },
+                AppleAction("确定", AppleAction.Style.Destructive) {
+                    revealing = false
+                    vm.reveal()
+                },
+            ),
+            onDismiss = { revealing = false },
+        )
+    }
     if (leaving) {
         AppleDialog(
-            title = "退出这局游戏？",
+            title = "退出游戏",
+            message = "确定要中途退出游戏吗？",
             actions = listOf(
                 AppleAction("取消") { leaving = false },
                 AppleAction("退出", AppleAction.Style.Destructive) {
@@ -201,6 +229,10 @@ private fun ShareSheet(players: List<TurtlePlayer>, onCancel: () -> Unit, onConf
                     picked = if (p.id in picked) picked - p.id else picked + p.id
                 }
             }
+        }
+        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            TurtleButton("全选", Modifier.weight(1f)) { picked = players.map { it.id } }
+            TurtleButton("全不选", Modifier.weight(1f)) { picked = emptyList() }
         }
         Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             TurtleButton("取消", Modifier.weight(1f), onClick = onCancel)
