@@ -43,6 +43,7 @@ internal fun LudoBankScreen(onClose: () -> Unit) {
     /** 正在编辑第几题，-1 是新题，null 是没在编辑。 */
     var editing by remember { mutableStateOf<Int?>(null) }
     var deleting by remember { mutableStateOf(false) }
+    var removing by remember { mutableStateOf(false) }
     /** 导入导出的结果提示。 */
     var result by remember { mutableStateOf<String?>(null) }
     val open = banks.firstOrNull { it.id == openId }
@@ -95,10 +96,7 @@ internal fun LudoBankScreen(onClose: () -> Unit) {
             initialBoth = old?.both ?: true,
             onCancel = { editing = null },
             onDelete = if (old == null) null else {
-                {
-                    replace(open.copy(questions = open.questions.filterIndexed { i, _ -> i != index }))
-                    editing = null
-                }
+                { removing = true }
             },
         ) { text, both ->
             val question = LudoQuestion(text, both)
@@ -144,6 +142,22 @@ internal fun LudoBankScreen(onClose: () -> Unit) {
                 }
             }
         }
+    }
+
+    if (removing && open != null && index != null) {
+        AppleDialog(
+            title = "删除问题",
+            message = "确定要删除这个问题吗？",
+            actions = listOf(
+                AppleAction("取消") { removing = false },
+                AppleAction("删除", AppleAction.Style.Destructive) {
+                    removing = false
+                    editing = null
+                    replace(open.copy(questions = open.questions.filterIndexed { i, _ -> i != index }))
+                },
+            ),
+            onDismiss = { removing = false },
+        )
     }
 
     if (deleting && open != null) {

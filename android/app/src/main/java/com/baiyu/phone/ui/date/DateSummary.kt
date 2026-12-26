@@ -28,6 +28,8 @@ import com.baiyu.phone.data.date.DateStore
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.entity.MessageStatus
 import com.baiyu.phone.data.entity.MessageType
+import com.baiyu.phone.ui.components.AppleAction
+import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.Avatar
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -69,12 +71,15 @@ internal fun DateSummaryCard(
 ) {
     var back by remember { mutableStateOf(false) }
     var sharing by remember { mutableStateOf(false) }
+    var closing by remember { mutableStateOf(false) }
     val app = LocalContext.current.applicationContext as BaiyuApp
     val scope = rememberCoroutineScope()
     val (c1, c2) = ratingColors(ratingType)
     val bg = if (back) Modifier.background(MaterialTheme.colorScheme.surface) else Modifier.background(Brush.verticalGradient(listOf(c1, c2)))
+    // 约会还没结束时（能分享的时候），关卡片前先问一句
+    val requestClose = { if (onShare != null) closing = true else onClose() }
     Dialog(
-        onDismissRequest = onClose,
+        onDismissRequest = requestClose,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Column(
@@ -120,8 +125,22 @@ internal fun DateSummaryCard(
                         }
                     }
                 }
-                DateButton(if (onShare != null) "不分享，结束" else "关闭", filled = false, onClick = onClose)
+                DateButton(if (onShare != null) "不分享，结束" else "关闭", filled = false, onClick = requestClose)
             }
         }
+    }
+    if (closing) {
+        AppleDialog(
+            title = "确认关闭",
+            message = "确定要关闭结算卡片吗？关闭后约会即告结束。",
+            actions = listOf(
+                AppleAction("取消") { closing = false },
+                AppleAction("关闭", AppleAction.Style.Destructive) {
+                    closing = false
+                    onClose()
+                },
+            ),
+            onDismiss = { closing = false },
+        )
     }
 }
