@@ -27,9 +27,10 @@ import com.baiyu.phone.data.date.DateScene
 import com.baiyu.phone.data.settings.ApiSettingsStore
 import kotlin.math.abs
 
-/** 场景的 AI 图片网址。填了生图密钥走带密钥的接口。同一个场景每次拼出来一样，所以图不会变；没有描述就返回空。 */
+/** 场景的配图网址。自己填了图片链接就直接用；否则按描述拼 AI 图，填了生图密钥走带密钥的接口。同一个场景每次拼出来一样；没有描述就返回空。 */
 internal fun dateImageUrl(scene: DateScene?, suffix: String = ""): String {
     if (scene == null || scene.imagePrompt.isBlank()) return ""
+    if (scene.imagePrompt.startsWith("http")) return scene.imagePrompt
     val prompt = Uri.encode(scene.imagePrompt + suffix)
     val seed = abs(scene.id.hashCode() % 100000)
     val query = "width=1024&height=640&nologo=true&model=flux&seed=$seed"

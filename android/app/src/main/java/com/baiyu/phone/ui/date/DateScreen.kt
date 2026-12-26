@@ -27,7 +27,6 @@ import com.baiyu.phone.domain.date.DateRunner
 import com.baiyu.phone.net.ChatClient
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
-import com.baiyu.phone.ui.components.AppleInputDialog
 import com.baiyu.phone.ui.components.AppleProgressDialog
 import com.baiyu.phone.ui.components.Avatar
 import kotlinx.coroutines.CancellationException
@@ -51,8 +50,7 @@ fun DateScreen() {
     var playing by remember { mutableStateOf<Pair<String, CharacterEntity>?>(null) }
     var generating by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<DateScene?>(null) }
-    var customName by remember { mutableStateOf<String?>(null) }
-    var askName by remember { mutableStateOf(false) }
+    var creating by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
 
     fun generate() {
@@ -123,7 +121,7 @@ fun DateScreen() {
             onPick = { picking = it },
             onDelete = { deleting = it },
             onGenerate = { generate() },
-            onCustom = { askName = true },
+            onCustom = { creating = true },
             onHistory = { page = "history" },
         )
     }
@@ -147,28 +145,14 @@ fun DateScreen() {
             onDismiss = { deleting = null },
         )
     }
-    if (askName) {
-        AppleInputDialog(
-            title = "场景名称",
-            initial = "",
-            confirmText = "下一步",
-            onConfirm = {
-                askName = false
-                if (it.isNotBlank()) customName = it.trim()
+    if (creating) {
+        DateSceneDialog(
+            onCreate = {
+                store.addScenes(listOf(it))
+                creating = false
+                message = "自定义约会场景已成功创建！"
             },
-            onDismiss = { askName = false },
-        )
-    }
-    customName?.let { n ->
-        AppleInputDialog(
-            title = "预计花费（元）",
-            initial = "520",
-            confirmText = "添加",
-            onConfirm = {
-                store.addScenes(listOf(DateScene(newId(), n, it.trim().toIntOrNull()?.coerceAtLeast(0) ?: 520, "")))
-                customName = null
-            },
-            onDismiss = { customName = null },
+            onDismiss = { creating = false },
         )
     }
     if (generating) AppleProgressDialog("AI正在构思新的约会方案...")
