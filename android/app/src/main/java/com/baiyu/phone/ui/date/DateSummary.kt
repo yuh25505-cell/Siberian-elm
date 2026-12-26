@@ -77,9 +77,15 @@ internal fun DateSummaryCard(
     val (c1, c2) = ratingColors(ratingType)
     val bg = if (back) Modifier.background(MaterialTheme.colorScheme.surface) else Modifier.background(Brush.verticalGradient(listOf(c1, c2)))
     // 约会还没结束时（能分享的时候），关卡片前先问一句
-    val requestClose = { if (onShare != null) closing = true else onClose() }
+    fun requestClose() {
+        if (onShare != null) {
+            closing = true
+        } else {
+            onClose()
+        }
+    }
     Dialog(
-        onDismissRequest = requestClose,
+        onDismissRequest = { requestClose() },
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Column(
@@ -125,7 +131,7 @@ internal fun DateSummaryCard(
                         }
                     }
                 }
-                DateButton(if (onShare != null) "不分享，结束" else "关闭", filled = false, onClick = requestClose)
+                DateButton(if (onShare != null) "不分享，结束" else "关闭", filled = false, onClick = { requestClose() })
             }
         }
     }
