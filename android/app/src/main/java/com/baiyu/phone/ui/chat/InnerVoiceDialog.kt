@@ -21,6 +21,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.common.AppState
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.settings.ChatLookStore
@@ -43,11 +45,12 @@ import com.baiyu.phone.domain.reply.InnerVoiceCodec
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.Avatar
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** 心声弹窗：默认显示最新一条（服装/行为/心声/坏心思），右上角“历史”查看全部并可清空，“样式”改标题和颜色。 */
+/** 心声弹窗：默认显示最新一条（服装/行为/心声/坏心思），右上角“历史”查看全部，可单条删除或清空，“样式”改标题和颜色。 */
 @Composable
 fun InnerVoiceDialog(
     items: List<MessageEntity>,
@@ -58,9 +61,12 @@ fun InnerVoiceDialog(
 ) {
     var history by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<MessageEntity?>(null) }
     var editing by remember { mutableStateOf(false) }
     val fmt = remember { SimpleDateFormat("M月d日 HH:mm", Locale.CHINA) }
     val context = LocalContext.current
+    val app = context.applicationContext as BaiyuApp
+    val scope = rememberCoroutineScope()
     val cid = remember { AppState.openChatId.orEmpty() }
     val looks by ChatLookStore.get(context).value.collectAsState()
     val style = remember(looks) { VoiceStyle.decode(looks.of(cid).voice) }
@@ -128,6 +134,12 @@ fun InnerVoiceDialog(
                     items.forEach { m ->
                         Box(Modifier.padding(bottom = 12.dp)) {
                             VoiceCard(m, style, MaterialTheme.colorScheme.background, fmt.format(Date(m.createdAt)))
+                            Text(
+                                "删除",
+                                fontSize = 14.sp,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.align(Alignment.TopEnd).clickable { deleting = m }.padding(12.dp)
+                            )
                         }
                     }
                 }
@@ -136,6 +148,21 @@ fun InnerVoiceDialog(
     }
 
     if (editing) VoiceStyleEditor(cid) { editing = false }
+
+    deleting?.let { m ->
+        AppleDialog(
+            title = "确认删除",
+            message = "确定要删除这条心声记录吗？",
+            onDismiss = { deleting = null },
+            actions = listOf(
+                AppleAction("取消") { deleting = null },
+                AppleAction("删除", AppleAction.Style.Destructive) {
+                    deleting = null
+                    scope.launch { app.db.messageDao().delete(m.id) }
+                }
+            )
+        )
+    }
 
     if (confirmClear) {
         AppleDialog(

@@ -49,6 +49,7 @@ fun PhoneScreen(vm: KkViewModel) {
     var error by remember { mutableStateOf<String?>(null) }
     var removing by remember { mutableStateOf<Int?>(null) }
     var clearing by remember { mutableStateOf(false) }
+    var clearingAll by remember { mutableStateOf(false) }
     var photo by remember { mutableStateOf<Int?>(null) }
     var picking by remember { mutableStateOf(false) }
 
@@ -102,7 +103,7 @@ fun PhoneScreen(vm: KkViewModel) {
     val openChat = chat?.let { data.optJSONArray("chats")?.optJSONObject(it) }
     Column(Modifier.fillMaxSize()) {
         if (s == null) {
-            PhoneHome(c.name, data, onOpen = { section = it }) { app_, image ->
+            PhoneHome(c.name, data, onOpen = { section = it }, onClear = { clearingAll = true }) { app_, image ->
                 val next = JSONObject(latest().toString())
                 val icons = next.optJSONObject("icons") ?: JSONObject()
                 vm.store.putMonitor(key, next.put("icons", icons.put(app_, image)))
@@ -159,6 +160,19 @@ fun PhoneScreen(vm: KkViewModel) {
             },
         ),
         onDismiss = { clearing = false },
+    )
+    // 清空全部：只删手机里的内容，图标、壁纸、小组件保留
+    if (clearingAll) AppleDialog(
+        title = "确认清空",
+        message = "确定要清空“${c.name}”的所有手机数据吗？此操作不可恢复。",
+        actions = listOf(
+            AppleAction("取消") { clearingAll = false },
+            AppleAction("清空", AppleAction.Style.Destructive) {
+                vm.store.putMonitor(key, PhoneSection.entries.fold(latest()) { d, x -> PhoneData.clear(d, x) })
+                clearingAll = false
+            },
+        ),
+        onDismiss = { clearingAll = false },
     )
     photo?.let { i ->
         AppleDialog(

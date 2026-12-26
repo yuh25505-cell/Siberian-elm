@@ -35,7 +35,7 @@ import org.json.JSONObject
 /** 角色手机的主屏幕。长按某个图标可以换图。onIcon 传空字符串表示恢复默认。 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun PhoneHome(name: String, data: JSONObject, onOpen: (PhoneSection) -> Unit, onIcon: (String, String) -> Unit) {
+fun PhoneHome(name: String, data: JSONObject, onOpen: (PhoneSection) -> Unit, onClear: () -> Unit, onIcon: (String, String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val frame = LocalPhoneFrame.current
@@ -60,6 +60,7 @@ fun PhoneHome(name: String, data: JSONObject, onOpen: (PhoneSection) -> Unit, on
     Column {
         Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 24.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("${name}的手机", color = ink, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text("清空", color = MaterialTheme.colorScheme.error, fontSize = 17.sp, modifier = Modifier.clickable(onClick = onClear).padding(12.dp))
             Text("外观", color = MaterialTheme.colorScheme.primary, fontSize = 17.sp, modifier = Modifier.clickable { frame?.openLook?.invoke() }.padding(12.dp))
         }
         LazyVerticalGrid(
