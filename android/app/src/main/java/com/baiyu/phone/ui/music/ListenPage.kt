@@ -48,7 +48,14 @@ internal fun ListenPage(onClose: () -> Unit) {
 internal fun ListenFor(cid: String, onClose: () -> Unit) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val store = remember { MusicStore.get(app) }
-    remember { ListenSession.open(store, cid) }
+
+    // 正在和别人听歌时，先问一下要不要换人
+    var allowed by remember(cid) { mutableStateOf(ListenSession.chatId == null || ListenSession.chatId == cid) }
+    if (!allowed) {
+        SwitchListener(ListenSession.chatId.orEmpty(), cid, onClose) { allowed = true }
+        return
+    }
+    remember(cid) { ListenSession.open(store, cid) }
 
     val state by store.value.collectAsState()
     val looks by LookStore.get(app).value.collectAsState()
@@ -57,6 +64,8 @@ internal fun ListenFor(cid: String, onClose: () -> Unit) {
 
     var adding by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<Track?>(null) }
+    var askLyrics by remember { mutableStateOf<String?>(null) }
+    var lyricsFor by remember { mutableStateOf<String?>(null) }
 
     val current = state.tracks.firstOrNull { it.id == ListenSession.currentId }
     val seconds = (state.seconds[cid] ?: 0L) + ListenSession.pending
@@ -143,9 +152,16 @@ internal fun ListenFor(cid: String, onClose: () -> Unit) {
                 item {
                     Row(
                         Modifier.padding(vertical = 14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(36.dp),
+                        horizontalArrangement = Arrangement.spacedBy(28.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        Text(
+                            modeName(state.mode),
+                            color = MaterialTheme.colorScheme.primary,
+                            fontSize = 15.sp,
+                            modifier = Modifier.clip(RoundedCornerShape(50))
+                                .clickable { store.setMode(nextMode(state.mode)) }.padding(8.dp),
+                        )
                         ControlButton("⏮\uFE0E", 30) { ListenSession.skip(-1) }
                         ControlButton(if (ListenSession.playing) "⏸\uFE0E" else "▶\uFE0E", 44) { ListenSession.toggle() }
                         ControlButton("⏭\uFE0E", 30) { ListenSession.skip(1) }
@@ -173,6 +189,12 @@ internal fun ListenFor(cid: String, onClose: () -> Unit) {
                             Text(t.artist, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, maxLines = 1)
                         }
                         Text(
+                            "歌词",
+                            color = MaterialTheme.colorScheme.primary,
+                            fontSize = 14.sp,
+                            modifier = Modifier.clickable { lyricsFor = t.id }.padding(start = 10.dp),
+                        )
+                        Text(
                             "删除",
                             color = MaterialTheme.colorScheme.error,
                             fontSize = 14.sp,
@@ -184,7 +206,21 @@ internal fun ListenFor(cid: String, onClose: () -> Unit) {
         }
     }
 
-    AddSongFlow(adding) { adding = false }
+    AddSongFlow(adding, onAdded = { askLyrics = it }) { adding = false }
+    LyricsImport(lyricsFor) { lyricsFor = null }
+    askLyrics?.let { id ->
+        AppleDialog(
+            title = "导入歌词",
+            actions = listOf(
+                AppleAction("取消") { askLyrics = null },
+                AppleAction("导入", AppleAction.Style.Bold) {
+                    askLyrics = null
+                    lyricsFor = id
+                },
+            ),
+            onDismiss = { askLyrics = null },
+        )
+    }
     deleting?.let { t ->
         AppleDialog(
             title = "删除“${t.name}”",
@@ -199,6 +235,37 @@ internal fun ListenFor(cid: String, onClose: () -> Unit) {
             onDismiss = { deleting = null },
         )
     }
+}
+
+private fun modeName(mode: String) = when (mode) {
+    "random" -> "随机"
+    "single" -> "单曲"
+    else -> "顺序"
+}
+
+private fun nextMode(mode: String) = when (mode) {
+    "order" -> "random"
+    "random" -> "single"
+    else -> "order"
+}
+
+/** 切换听歌对象的确认弹窗。 */
+@Composable
+private fun SwitchListener(oldId: String, newId: String, onCancel: () -> Unit, onSwitch: () -> Unit) {
+    val app = LocalContext.current.applicationContext as BaiyuApp
+    val oldFlow = remember(oldId) { app.db.characterDao().observe(oldId) }
+    val newFlow = remember(newId) { app.db.characterDao().observe(newId) }
+    val old by oldFlow.collectAsState(initial = null)
+    val new by newFlow.collectAsState(initial = null)
+    AppleDialog(
+        title = "切换听歌对象",
+        message = "您正和「${old?.name ?: "未知"}」听歌。要结束并开始和「${new?.name ?: "当前"}」的新会话吗？",
+        actions = listOf(
+            AppleAction("取消", onClick = onCancel),
+            AppleAction("确定", AppleAction.Style.Destructive, onSwitch),
+        ),
+        onDismiss = onCancel,
+    )
 }
 
 @Composable

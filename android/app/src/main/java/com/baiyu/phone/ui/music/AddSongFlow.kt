@@ -16,7 +16,7 @@ import kotlinx.coroutines.withContext
 
 /** 添加歌曲的一串弹窗。要一直挂在页面上，open 为 true 时开始。 */
 @Composable
-internal fun AddSongFlow(open: Boolean, onClose: () -> Unit) {
+internal fun AddSongFlow(open: Boolean, onAdded: (String) -> Unit = {}, onClose: () -> Unit) {
     val context = LocalContext.current
     val store = remember { MusicStore.get(context) }
     val scope = rememberCoroutineScope()
@@ -113,11 +113,11 @@ internal fun AddSongFlow(open: Boolean, onClose: () -> Unit) {
                 val local = file
                 reset()
                 if (link != null) {
-                    store.addUrl(songName, artist, link)
+                    onAdded(store.addUrl(songName, artist, link))
                 } else if (local != null) {
                     scope.launch {
-                        val ok = withContext(Dispatchers.IO) { store.addFile(local, songName, artist) }
-                        if (!ok) notice = "添加失败，单首歌曲不能超过 20MB"
+                        val id = withContext(Dispatchers.IO) { store.addFile(local, songName, artist) }
+                        if (id == null) notice = "添加失败，单首歌曲不能超过 20MB" else onAdded(id)
                     }
                 }
             },

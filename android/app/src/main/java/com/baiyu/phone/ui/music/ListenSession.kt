@@ -54,7 +54,8 @@ internal object ListenSession {
                 ready = true
                 if (playing) it.start()
             }
-            p.setOnCompletionListener { skip(1) }
+            // 单曲模式放完重放这一首，其它模式按顺序或随机走
+            p.setOnCompletionListener { if (music.value.value.mode == "single") play(t) else skip(1) }
             p.setOnErrorListener { _, _, _ ->
                 release()
                 failed = true
@@ -95,6 +96,10 @@ internal object ListenSession {
     fun skip(step: Int) {
         val tracks = store?.value?.value?.tracks.orEmpty()
         if (tracks.isEmpty()) return
+        if (step > 0 && store?.value?.value?.mode == "random") {
+            play(tracks.random())
+            return
+        }
         val i = tracks.indexOfFirst { it.id == currentId }
         play(tracks[if (i < 0) 0 else (i + step + tracks.size) % tracks.size])
     }

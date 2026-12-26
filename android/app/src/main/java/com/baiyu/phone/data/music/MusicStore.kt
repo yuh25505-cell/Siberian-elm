@@ -11,7 +11,7 @@ import org.json.JSONObject
 import java.io.File
 
 /** 一首歌。local 为 true 时 url 是应用里保存的文件名，否则是网络链接。 */
-data class Track(val id: String, val name: String, val artist: String, val url: String, val local: Boolean)
+data class Track(val id: String, val name: String, val artist: String, val url: String, val local: Boolean, val lrc: String = "")
 
 /** 悬浮歌词条设置。color 为空表示跟随日间/夜间。 */
 data class LyricsBar(
@@ -21,12 +21,13 @@ data class LyricsBar(
     val show: Boolean = true,
 )
 
-/** seconds 是每个聊天“一起听”的累计秒数。 */
+/** seconds 是每个聊天“一起听”的累计秒数。mode：order 顺序 / random 随机 / single 单曲。 */
 data class MusicState(
     val tracks: List<Track> = emptyList(),
     val volume: Float = 1f,
     val seconds: Map<String, Long> = emptyMap(),
     val bar: LyricsBar = LyricsBar(),
+    val mode: String = "order",
 )
 
 /** “一起听”曲库。备份时随约会数据一起进出。 */
@@ -39,11 +40,19 @@ class MusicStore private constructor(private val context: Context) {
     /** 播放器要用的地址。 */
     fun source(t: Track): String = if (t.local) File(dir, t.url).absolutePath else t.url
 
-    fun addUrl(name: String, artist: String, url: String) =
-        save(state.value.copy(tracks = state.value.tracks + Track(newId(), name, artist, url, false)))
+    fun addUrl(name: String, artist: String, url: String): String {
+        val id = newId()
+        save(state.value.copy(tracks = state.value.tracks + Track(id, name, artist, url, false)))
+        return id
+    }
 
-    /** 把选中的本地歌曲复制进应用。超过 20MB 或读不出来返回 false。要在后台线程调用。 */
-    fun addFile(uri: Uri, name: String, artist: String): Boolean {
+    fun setLyrics(id: String, lrc: String) =
+        save(state.value.copy(tracks = state.value.tracks.map { if (it.id == id) it.copy(lrc = lrc) else it }))
+
+    fun setMode(mode: String) = save(state.value.copy(mode = mode))
+
+    /** 把选中的本地歌曲复制进应用，返回歌曲编号；超过 20MB 或读不出来返回 null。要在后台线程调用。 */
+    fun addFile(uri: Uri, name: String, artist: String): String? {
         val id = newId()
         val file = File(dir, id)
         val ok = runCatching {
@@ -53,10 +62,10 @@ class MusicStore private constructor(private val context: Context) {
         }.getOrDefault(false)
         if (!ok) {
             file.delete()
-            return false
+            return null
         }
         save(state.value.copy(tracks = state.value.tracks + Track(id, name, artist, id, true)))
-        return true
+        return id
     }
 
     fun delete(t: Track) {
@@ -117,20 +126,20 @@ class MusicStore private constructor(private val context: Context) {
 
     private fun encode(s: MusicState): JSONObject {
         val tracks = s.tracks.map {
-            JSONObject().put("id", it.id).put("name", it.name).put("artist", it.artist).put("url", it.url).put("local", it.local)
+            JSONObject().put("id", it.id).put("name", it.name).put("artist", it.artist).put("url", it.url).put("local", it.local).put("lrc", it.lrc)
         }
         val seconds = JSONObject()
         s.seconds.forEach { (k, v) -> seconds.put(k, v) }
         val bar = JSONObject().put("fontSize", s.bar.fontSize).put("bgOpacity", s.bar.bgOpacity)
             .put("color", s.bar.color).put("show", s.bar.show)
         return JSONObject().put("tracks", JSONArray(tracks)).put("volume", s.volume.toDouble()).put("seconds", seconds)
-            .put("bar", bar)
+            .put("bar", bar).put("mode", s.mode)
     }
 
     private fun decode(o: JSONObject): MusicState {
         val arr = o.optJSONArray("tracks") ?: JSONArray()
         val tracks = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.map {
-            Track(it.optString("id"), it.optString("name"), it.optString("artist"), it.optString("url"), it.optBoolean("local"))
+            Track(it.optString("id"), it.optString("name"), it.optString("artist"), it.optString("url"), it.optBoolean("local"), it.optString("lrc"))
         }
         val sec = o.optJSONObject("seconds") ?: JSONObject()
         val seconds = sec.keys().asSequence().associateWith { sec.optLong(it) }
@@ -138,7 +147,7 @@ class MusicStore private constructor(private val context: Context) {
         val bar = LyricsBar(
             b.optInt("fontSize", 14), b.optInt("bgOpacity", 0), b.optString("color"), b.optBoolean("show", true),
         )
-        return MusicState(tracks, o.optDouble("volume", 1.0).toFloat(), seconds, bar)
+        return MusicState(tracks, o.optDouble("volume", 1.0).toFloat(), seconds, bar, o.optString("mode", "order"))
     }
 
     companion object {

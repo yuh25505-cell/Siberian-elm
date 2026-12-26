@@ -84,10 +84,10 @@ internal fun FloatingLyrics() {
     var tools by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(false) }
 
-    LaunchedEffect(track?.id) {
+    LaunchedEffect(track?.id, track?.lrc) {
         line = "♪"
         if (track == null) return@LaunchedEffect
-        val lines = if (track.local) emptyList() else withContext(Dispatchers.IO) { load(track) }
+        val lines = withContext(Dispatchers.IO) { load(track) }
         if (lines.isEmpty()) {
             line = "♪ 暂无歌词 ♪"
             return@LaunchedEffect

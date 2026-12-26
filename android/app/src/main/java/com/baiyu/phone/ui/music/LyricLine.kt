@@ -57,13 +57,16 @@ private fun fetch(t: Track): List<Pair<Double, String>> {
     return emptyList()
 }
 
-internal fun load(t: Track): List<Pair<Double, String>> =
-    cache[t.id] ?: fetch(t).also { if (it.isNotEmpty()) cache[t.id] = it }
+internal fun load(t: Track): List<Pair<Double, String>> = when {
+    // 手动导入的歌词优先；本地歌曲不联网找
+    t.lrc.isNotBlank() -> parse(t.lrc).sortedBy { it.first }
+    t.local -> emptyList()
+    else -> cache[t.id] ?: fetch(t).also { if (it.isNotEmpty()) cache[t.id] = it }
+}
 
 /** 给角色看的当前歌词和后两句。还没抓到时先在后台抓，下一次回复就能带上。 */
 internal fun lyricContext(t: Track): String {
-    if (t.local) return ""
-    val lines = cache[t.id]
+    val lines = if (t.lrc.isNotBlank() || t.local) load(t).ifEmpty { return "" } else cache[t.id]
     if (lines == null) {
         io.launch { load(t) }
         return ""
@@ -76,14 +79,14 @@ internal fun lyricContext(t: Track): String {
         if (next.isEmpty()) "" else "- **即将演唱**: ${next.joinToString(" / ") { "\"${it.second}\"" }}\n"
 }
 
-/** 滚动歌词，当前句高亮。本地歌曲不联网找歌词。 */
+/** 滚动歌词，当前句高亮。本地歌曲只显示手动导入的歌词。 */
 @Composable
 internal fun LyricLine(track: Track) {
-    if (track.local) return
-    var lines by remember(track.id) { mutableStateOf(emptyList<Pair<Double, String>>()) }
-    var index by remember(track.id) { mutableStateOf(-1) }
+    if (track.local && track.lrc.isBlank()) return
+    var lines by remember(track.id, track.lrc) { mutableStateOf(emptyList<Pair<Double, String>>()) }
+    var index by remember(track.id, track.lrc) { mutableStateOf(-1) }
     val list = rememberLazyListState()
-    LaunchedEffect(track.id) {
+    LaunchedEffect(track.id, track.lrc) {
         list.scrollToItem(0)
         lines = withContext(Dispatchers.IO) { load(track) }
         while (lines.isNotEmpty()) {
