@@ -44,8 +44,8 @@ internal fun LudoBankScreen(onClose: () -> Unit) {
     var editing by remember { mutableStateOf<Int?>(null) }
     var deleting by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf(false) }
-    /** 导入导出的结果提示。 */
-    var result by remember { mutableStateOf<String?>(null) }
+    /** 结果提示：标题和可选说明。 */
+    var result by remember { mutableStateOf<Pair<String, String?>?>(null) }
     val open = banks.firstOrNull { it.id == openId }
 
     fun update(list: List<LudoBank>) {
@@ -60,9 +60,9 @@ internal fun LudoBankScreen(onClose: () -> Unit) {
             result = runCatching { LudoBankFile.read(context, uri, banks) }.fold(
                 onSuccess = {
                     update(banks + it)
-                    "已导入“${it.name}”，共 ${it.questions.size} 题"
+                    "导入成功" to "问题库“${it.name}”已成功导入，包含 ${it.questions.size} 个问题！"
                 },
-                onFailure = { "导入失败，这不是题库文件" },
+                onFailure = { "导入失败" to "无法解析文件，请确保它是正确的题库备份文件。\n\n错误: ${it.message ?: "未知错误"}" },
             )
         }
     }
@@ -70,8 +70,8 @@ internal fun LudoBankScreen(onClose: () -> Unit) {
         val bank = banks.firstOrNull { it.id == openId }
         if (uri != null && bank != null) {
             result = runCatching { LudoBankFile.write(context, uri, bank) }.fold(
-                onSuccess = { "导出成功" },
-                onFailure = { "导出失败" },
+                onSuccess = { "导出成功" to "问题库“${bank.name}”已成功导出！" },
+                onFailure = { "导出失败" to "发生了一个错误: ${it.message ?: "未知错误"}" },
             )
         }
     }
@@ -98,6 +98,7 @@ internal fun LudoBankScreen(onClose: () -> Unit) {
             onDelete = if (old == null) null else {
                 { removing = true }
             },
+            onBlank = { result = "问题内容不能为空！" to null },
         ) { text, both ->
             val question = LudoQuestion(text, both)
             val list = if (old == null) open.questions + question
@@ -162,7 +163,8 @@ internal fun LudoBankScreen(onClose: () -> Unit) {
 
     if (deleting && open != null) {
         AppleDialog(
-            title = "删除“${open.name}”？",
+            title = "确认删除",
+            message = "确定要删除问题库“${open.name}”吗？这将同时删除库内所有问题。",
             actions = listOf(
                 AppleAction("取消") { deleting = false },
                 AppleAction("删除", AppleAction.Style.Destructive) {
@@ -175,9 +177,10 @@ internal fun LudoBankScreen(onClose: () -> Unit) {
         )
     }
 
-    result?.let { text ->
+    result?.let { (title, message) ->
         AppleDialog(
-            title = text,
+            title = title,
+            message = message,
             actions = listOf(AppleAction("好") { result = null }),
             onDismiss = { result = null },
         )
@@ -192,6 +195,7 @@ private fun Editor(
     initialBoth: Boolean?,
     onCancel: () -> Unit,
     onDelete: (() -> Unit)?,
+    onBlank: () -> Unit = {},
     onSave: (String, Boolean) -> Unit,
 ) {
     var text by remember { mutableStateOf(initial) }
@@ -210,7 +214,7 @@ private fun Editor(
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f).wrapContentWidth(),
             )
-            Action("存储") { if (text.isNotBlank()) onSave(text.trim(), both) }
+            Action("存储") { if (text.isNotBlank()) onSave(text.trim(), both) else onBlank() }
         }
         BasicTextField(
             value = text,
