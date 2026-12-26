@@ -52,6 +52,7 @@ internal fun TukeyWalletTab(ts: TukeyState) {
     var selecting by remember { mutableStateOf(false) }
     var draft by remember { mutableStateOf<AccountDraft?>(null) }
     var customKind by remember { mutableStateOf<String?>(null) }
+    var notice by remember { mutableStateOf<String?>(null) }
 
     var assets = 0.0
     var liabilities = 0.0
@@ -169,12 +170,21 @@ internal fun TukeyWalletTab(ts: TukeyState) {
                 app.tukey.addAccountType(kind, name, icon)
                 customKind = null
                 selecting = true
+                notice = "账户类型 \"$name\" 添加成功！"
             },
             onCancel = { customKind = null }
         )
     }
 
-    draft?.let { d -> AccountEditor(ts, d) { draft = null } }
+    draft?.let { d -> AccountEditor(ts, d, onDone = { notice = it }) { draft = null } }
+
+    notice?.let {
+        AppleDialog(
+            title = it,
+            actions = listOf(AppleAction("好", AppleAction.Style.Bold) { notice = null }),
+            onDismiss = { notice = null }
+        )
+    }
 }
 
 @Composable
@@ -189,7 +199,7 @@ private fun TypeChip(icon: String, name: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun AccountEditor(ts: TukeyState, draft: AccountDraft, onClose: () -> Unit) {
+private fun AccountEditor(ts: TukeyState, draft: AccountDraft, onDone: (String) -> Unit, onClose: () -> Unit) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val existing = draft.id?.let { id -> ts.accounts.firstOrNull { it.id == id } }
     var name by remember { mutableStateOf(existing?.name.orEmpty()) }
@@ -207,6 +217,7 @@ private fun AccountEditor(ts: TukeyState, draft: AccountDraft, onClose: () -> Un
                 error = "请输入有效的账户余额！"
             } else {
                 app.tukey.saveAccount(draft.id, draft.category, draft.type, name.trim(), b, remarks.trim())
+                onDone(if (draft.id == null) "新账户已添加！" else "账户已更新！")
                 onClose()
             }
         })
@@ -242,6 +253,7 @@ private fun AccountEditor(ts: TukeyState, draft: AccountDraft, onClose: () -> Un
                 AppleAction("删除", AppleAction.Style.Destructive) {
                     app.tukey.deleteAccount(existing.id)
                     confirmDelete = false
+                    onDone("账户已删除。")
                     onClose()
                 }
             ),

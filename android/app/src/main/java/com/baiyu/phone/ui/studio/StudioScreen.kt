@@ -50,8 +50,20 @@ fun StudioScreen() {
     if (playing != null) {
         StudioPlayPage(playing) { setup = null }
     } else when (page) {
-        "edit" -> StudioEditorPage(state.scripts.firstOrNull { it.id == editId }) { page = "list" }
-        "history" -> StudioHistoryPage(state.records, onDelete = { store.deleteRecord(it) }) { page = "list" }
+        "edit" -> StudioEditorPage(
+            state.scripts.firstOrNull { it.id == editId },
+            onDone = {
+                message = it
+                page = "list"
+            },
+        ) { page = "list" }
+        "history" -> StudioHistoryPage(
+            state.records,
+            onDelete = {
+                store.deleteRecord(it)
+                message = "故事记录已删除。"
+            },
+        ) { page = "list" }
         else -> StudioListPage(
             scripts = state.scripts,
             onPlay = { s ->

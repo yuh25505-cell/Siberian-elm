@@ -27,9 +27,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-/** 剧本编辑页。script 为空就是新建。 */
+/** 剧本编辑页。script 为空就是新建。onDone 是保存或删除完成后带着提示返回。 */
 @Composable
-internal fun StudioEditorPage(script: StudioScript?, onClose: () -> Unit) {
+internal fun StudioEditorPage(script: StudioScript?, onDone: (String) -> Unit, onClose: () -> Unit) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val ctx = LocalContext.current
     val store = remember { StudioStore.get(app) }
@@ -63,7 +63,7 @@ internal fun StudioEditorPage(script: StudioScript?, onClose: () -> Unit) {
         store.saveScript(
             StudioScript(script?.id ?: UUID.randomUUID().toString(), n, background.trim(), goal.trim(), opening.trim(), char1.trim(), char2.trim())
         )
-        onClose()
+        onDone("剧本已保存！")
     }
 
     fun aiFill() {
@@ -130,12 +130,13 @@ internal fun StudioEditorPage(script: StudioScript?, onClose: () -> Unit) {
     if (confirmDelete && script != null) {
         AppleDialog(
             title = "确定要永久删除剧本《${script.name}》吗？",
+            message = "此操作不可恢复。",
             actions = listOf(
                 AppleAction("取消") { confirmDelete = false },
                 AppleAction("删除", AppleAction.Style.Destructive) {
                     store.deleteScript(script.id)
                     confirmDelete = false
-                    onClose()
+                    onDone("剧本已删除。")
                 },
             ),
             onDismiss = { confirmDelete = false },
