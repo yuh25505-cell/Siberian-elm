@@ -55,10 +55,14 @@ fun LoveHeader(c: CharacterEntity, store: LoversStore, onDate: () -> Unit, onFoc
     val colors = MaterialTheme.colorScheme
     var choosing by remember { mutableStateOf(false) }
     var linking by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
 
     fun set(path: String) = store.update(c.id) { it.copy(background = path) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        uri?.let { app.avatars.saveFromUri(it) }?.let { set(it) }
+        uri?.let { app.avatars.saveFromUri(it) }?.let {
+            set(it)
+            message = "情侣空间背景已更新！"
+        }
     }
 
     Box(Modifier.fillMaxWidth()) {
@@ -103,10 +107,18 @@ fun LoveHeader(c: CharacterEntity, store: LoversStore, onDate: () -> Unit, onFoc
         title = "图片链接", initial = "", confirmText = "保存",
         onConfirm = { v ->
             linking = false
-            if (v.trim().startsWith("http")) set(v.trim())
+            if (v.trim().startsWith("http")) {
+                set(v.trim())
+                message = "情侣空间背景已更新！"
+            } else {
+                message = "请输入一个有效的URL或选择一个文件！"
+            }
         },
         onDismiss = { linking = false }
     )
+    message?.let {
+        AppleDialog(title = it, actions = listOf(AppleAction("好", AppleAction.Style.Bold) { message = null }), onDismiss = { message = null })
+    }
 }
 
 @Composable
@@ -244,7 +256,7 @@ fun AlbumPage(c: CharacterEntity, store: LoversStore) {
             title = if (path.isBlank()) "文字图描述" else "图片描述", initial = "", confirmText = "保存",
             onConfirm = { v ->
                 if (v.isBlank()) {
-                    cancel()
+                    message = if (path.isBlank()) "文字图描述不能为空！" else "图片描述不能为空！"
                 } else {
                     store.update(c.id) {
                         it.copy(photos = listOf(Photo(newId(), path, v.trim(), System.currentTimeMillis())) + it.photos)
@@ -272,6 +284,7 @@ fun AlbumPage(c: CharacterEntity, store: LoversStore) {
                 deleting = false
                 openId = null
                 store.update(c.id) { s -> s.copy(photos = s.photos.filterNot { it.id == open.id }) }
+                message = "照片已删除。"
             }
         )
     )

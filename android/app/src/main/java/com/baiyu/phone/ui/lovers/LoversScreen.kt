@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.room.withTransaction
 import com.baiyu.phone.BaiyuApp
+import com.baiyu.phone.common.PendingChat
 import com.baiyu.phone.common.PendingLovers
 import com.baiyu.phone.common.newId
 import com.baiyu.phone.data.entity.CharacterEntity
@@ -37,6 +38,7 @@ import com.baiyu.phone.data.lovers.Question
 import com.baiyu.phone.data.settings.ApiConfig
 import com.baiyu.phone.domain.lovers.LoversRunner
 import com.baiyu.phone.net.ChatClient
+import com.baiyu.phone.service.ReplyService
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.AppleInputDialog
@@ -64,6 +66,19 @@ fun LoversScreen() {
     val singles = characters.filter { !it.isGroup }
     var current by rememberSaveable { mutableStateOf<String?>(PendingLovers.cid) }
     var opening by remember { mutableStateOf<CharacterEntity?>(null) }
+    val scope = rememberCoroutineScope()
+
+    /** 和网页版一样：发邀请卡片，跳到聊天里等对方回应。已经邀请过还没回应的，不重复发。 */
+    fun invite(c: CharacterEntity) {
+        scope.launch {
+            if (app.db.messageDao().pendingInvite(c.id, "user") == null) {
+                app.repository.addUserItem(c.id, MessageType.LOVERS_INVITE, "我向你发出了一个情侣空间邀请", "pending")
+                if (app.apiSettings.config.value.ready) ReplyService.start(app, c.id)
+            }
+            PendingLovers.dismiss?.invoke()
+            PendingChat.id = c.id
+        }
+    }
 
     val chosen = singles.firstOrNull { it.id == current }
     val space = current?.let { spaces[it] }
@@ -88,7 +103,7 @@ fun LoversScreen() {
                     ) {
                         Avatar(c.avatarPath, c.name, 52.dp)
                         Text(c.name, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = colors.onSurface, modifier = Modifier.weight(1f).padding(start = 14.dp))
-                        if (s == null) Text("开启", color = LovePink, fontWeight = FontWeight.SemiBold)
+                        if (s == null) Text(if (singles.size == 1) "开启" else "邀请", color = LovePink, fontWeight = FontWeight.SemiBold)
                         else Text(loveDays(s.start)?.let { "♥ $it 天" } ?: "♥", color = LovePink, fontWeight = FontWeight.SemiBold)
                     }
                 }
@@ -97,11 +112,22 @@ fun LoversScreen() {
     }
 
     opening?.let { c ->
+        // 网页版：只有一个角色时直接开启；多个角色时要先邀请对方
+        val direct = singles.size == 1
         AppleDialog(
-            title = "和“${c.name}”开启情侣空间？",
+            title = if (direct) "和“${c.name}”开启情侣空间？" else "邀请开启情侣空间",
+            message = if (direct) "" else "你和“${c.name}”的情侣空间还未开启，要现在邀请Ta吗？",
             actions = listOf(
                 AppleAction("取消") { opening = null },
-                AppleAction("开启", AppleAction.Style.Bold) { store.open(c.id); current = c.id; opening = null }
+                AppleAction(if (direct) "开启" else "邀请", AppleAction.Style.Bold) {
+                    opening = null
+                    if (direct) {
+                        store.open(c.id)
+                        current = c.id
+                    } else {
+                        invite(c)
+                    }
+                }
             ),
             onDismiss = { opening = null }
         )
@@ -256,6 +282,7 @@ private fun LoveSpacePage(c: CharacterEntity, store: LoversStore) {
                 // 对方的日记和聊天提醒由存储那边在后台做（见 DiaryNotice）
                 store.update(c.id) { it.copy(diaries = it.diaries + (day to next)) }
                 diaryEditing = false
+                message = "日记已保存！"
             }
         } else {
             BackHandler { diaryDay = null }
@@ -280,6 +307,7 @@ private fun LoveSpacePage(c: CharacterEntity, store: LoversStore) {
             onDelete = {
                 store.update(c.id) { s -> s.copy(letters = s.letters.filterNot { it.id == reading.id }) }
                 readingId = null
+                message = "情书已删除。"
             }
         )
     } else {
@@ -315,6 +343,7 @@ private fun LoveSpacePage(c: CharacterEntity, store: LoversStore) {
                         onDelete = { q ->
                             removing = "删除这个问题？" to {
                                 store.update(c.id) { s -> s.copy(questions = s.questions.filterNot { it.id == q.id }) }
+                                message = "提问已删除。"
                             }
                         }
                     )
@@ -375,6 +404,7 @@ private fun LoveSpacePage(c: CharacterEntity, store: LoversStore) {
             val first = v.trim()
             if (runCatching { LocalDate.parse(first) }.isSuccess) {
                 store.update(c.id) { it.copy(start = first) }
+                message = "纪念日已保存！"
             } else {
                 message = "日期要写成 2026-01-31 这样"
             }
