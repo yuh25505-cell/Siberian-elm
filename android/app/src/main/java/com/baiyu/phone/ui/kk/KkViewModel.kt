@@ -75,7 +75,7 @@ class KkViewModel(application: Application) : AndroidViewModel(application) {
         val old = house() ?: return
         work {
             store.put(c.id, runner.more(app.apiSettings.config.value, role(c), old))
-            message = "翻找出了更多新东西！"
+            message = "翻找出了更多新东西！现在可以进入区域或电脑查看了。"
         }
     }
 
@@ -91,6 +91,7 @@ class KkViewModel(application: Application) : AndroidViewModel(application) {
             val now = store.value.value[c.id] ?: return@work
             val pc = now.computer ?: return@work
             store.put(c.id, now.copy(computer = pc.copy(games = pc.games + added)))
+            message = "已添加新的游戏记录！"
         }
     }
 
