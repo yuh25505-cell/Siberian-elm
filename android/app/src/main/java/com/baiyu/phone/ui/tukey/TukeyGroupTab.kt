@@ -60,6 +60,7 @@ internal fun TukeyGroupTab(ts: TukeyState) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     var manager by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
+    var replySettings by remember { mutableStateOf(false) }
     var editor by remember { mutableStateOf(false) }
     var dissolve by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<TukeyRecord?>(null) }
@@ -188,6 +189,10 @@ internal fun TukeyGroupTab(ts: TukeyState) {
                     menu = false
                     manager = true
                 },
+                AppleAction("AI回复设置") {
+                    menu = false
+                    replySettings = true
+                },
                 AppleAction("解散群聊", AppleAction.Style.Destructive) {
                     menu = false
                     dissolve = true
@@ -195,6 +200,17 @@ internal fun TukeyGroupTab(ts: TukeyState) {
                 AppleAction("取消") { menu = false }
             ),
             onDismiss = { menu = false }
+        )
+    }
+    if (replySettings && group != null) {
+        ReplySettingsDialog(
+            group = group,
+            onSave = {
+                app.tukey.setReplySettings(it)
+                replySettings = false
+                message = "回复设置已保存！"
+            },
+            onDismiss = { replySettings = false }
         )
     }
     if (dissolve) {
@@ -206,6 +222,7 @@ internal fun TukeyGroupTab(ts: TukeyState) {
                 AppleAction("解散", AppleAction.Style.Destructive) {
                     app.tukey.dissolveGroup()
                     dissolve = false
+                    message = "记账群聊已解散。"
                 }
             ),
             onDismiss = { dissolve = false }
@@ -220,6 +237,7 @@ internal fun TukeyGroupTab(ts: TukeyState) {
                 AppleAction("删除", AppleAction.Style.Destructive) {
                     deleteTukeyRecord(app, ts, r)
                     deleting = null
+                    message = "记录已删除，余额已回滚。"
                 }
             ),
             onDismiss = { deleting = null }
