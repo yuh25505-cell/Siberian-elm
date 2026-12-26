@@ -53,6 +53,10 @@ class StickerLibraryViewModel(app: BaiyuApp, val kind: String, cid: String) : Vi
         viewModelScope.launch { repo.renameCategory(id, name) }
     }
 
+    fun deleteCategoryWithStickers(id: String) {
+        viewModelScope.launch { repo.deleteCategoryWithStickers(id) }
+    }
+
     fun deleteCategory(id: String) {
         viewModelScope.launch { repo.deleteCategory(id) }
     }

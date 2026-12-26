@@ -111,6 +111,12 @@ class StickerRepository(
         catDao.delete(id)
     }
 
+    /** 删除分类和里面的全部表情。 */
+    suspend fun deleteCategoryWithStickers(id: String) {
+        delete(dao.idsInCategory(id))
+        catDao.delete(id)
+    }
+
     /** 角色已经被删掉了，它的专属表情（连图片文件）一起清掉。 */
     suspend fun cleanOrphans() {
         val gone = dao.allExclusive().filter { db.characterDao().get(it.ownerCid) == null }

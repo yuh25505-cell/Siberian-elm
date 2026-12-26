@@ -39,6 +39,7 @@ import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.AppleInputDialog
+import com.baiyu.phone.ui.components.GroupedActionRow
 import com.baiyu.phone.ui.components.GroupedList
 import com.baiyu.phone.ui.components.RowDivider
 import com.baiyu.phone.ui.components.ScreenTopBar
@@ -78,6 +79,7 @@ fun IconSettingsScreen() {
     var pickFor by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var resetting by remember { mutableStateOf(false) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         val key = pickFor
@@ -105,7 +107,25 @@ fun IconSettingsScreen() {
                     }
                 }
             }
+            GroupedList {
+                GroupedActionRow("恢复默认名称", destructive = true) { resetting = true }
+            }
         }
+    }
+
+    if (resetting) {
+        AppleDialog(
+            title = "恢复默认名称",
+            message = "确定要将所有应用的名称恢复为默认吗？",
+            actions = listOf(
+                AppleAction("取消") { resetting = false },
+                AppleAction("恢复", AppleAction.Style.Destructive) {
+                    ICONS.forEach { app.desktop.setText("name-${it.id}", "") }
+                    resetting = false
+                }
+            ),
+            onDismiss = { resetting = false }
+        )
     }
 
     target?.let { def ->

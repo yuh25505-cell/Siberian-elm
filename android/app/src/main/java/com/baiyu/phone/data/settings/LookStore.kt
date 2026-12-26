@@ -138,6 +138,9 @@ class LookStore private constructor(ctx: Context) {
             instance ?: LookStore(ctx.applicationContext).also { instance = it }
         }
 
+        /** 心声弹窗背景图，按角色分开。 */
+        fun voiceBg(cid: String) = "voicebg:$cid"
+
         const val DESKTOP_FRAME = "desktop:profile"
         const val NAI = "nai"
         const val IMAGE_QUALITY = "imageQuality"

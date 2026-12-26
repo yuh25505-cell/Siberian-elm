@@ -419,15 +419,19 @@ fun StickerLibraryScreen(kind: String, cid: String) {
     deletingCat?.let { id ->
         AppleDialog(
             title = "删除这个分类？",
-            message = "里面的表情会变成未分类",
             onDismiss = { deletingCat = null },
             actions = listOf(
-                AppleAction("取消") { deletingCat = null },
-                AppleAction("删除", AppleAction.Style.Destructive) {
+                AppleAction("仅删除分类") {
                     vm.deleteCategory(id)
                     if (sel == id) sel = null
                     deletingCat = null
-                }
+                },
+                AppleAction("删除分类和里面的表情", AppleAction.Style.Destructive) {
+                    vm.deleteCategoryWithStickers(id)
+                    if (sel == id) sel = null
+                    deletingCat = null
+                },
+                AppleAction("取消", AppleAction.Style.Bold) { deletingCat = null }
             )
         )
     }

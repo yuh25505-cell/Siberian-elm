@@ -1,5 +1,7 @@
 package com.baiyu.phone.ui.chat
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -29,12 +31,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import coil.compose.AsyncImage
 import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.common.AppState
 import com.baiyu.phone.data.entity.MessageEntity
@@ -46,6 +50,7 @@ import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.Avatar
 import kotlinx.coroutines.launch
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -71,8 +76,16 @@ fun InnerVoiceDialog(
     val looks by ChatLookStore.get(context).value.collectAsState()
     val style = remember(looks) { VoiceStyle.decode(looks.of(cid).voice) }
 
+    val lookStore = remember { LookStore.get(context) }
+    val allLooks by lookStore.value.collectAsState()
+    val backdrop = allLooks.picks[LookStore.voiceBg(cid)].orEmpty()
+    var choosingBg by remember { mutableStateOf(false) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) app.avatars.saveFromUri(uri)?.let { lookStore.pick(LookStore.voiceBg(cid), it) }
+    }
+
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(
+        Box(
             Modifier
                 .padding(24.dp)
                 .widthIn(max = 340.dp)
@@ -80,8 +93,16 @@ fun InnerVoiceDialog(
                 .heightIn(max = 560.dp)
                 .clip(RoundedCornerShape(20.dp))
                 .background(MaterialTheme.colorScheme.surface)
-                .padding(16.dp)
         ) {
+        if (backdrop.isNotBlank()) {
+            AsyncImage(
+                model = File(backdrop),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize()
+            )
+        }
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
             Row(
                 Modifier.fillMaxWidth().padding(bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -92,6 +113,8 @@ fun InnerVoiceDialog(
                         modifier = Modifier.clickable(onClick = onDismiss))
                     Text("样式", fontSize = 17.sp, color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.clickable { editing = true })
+                    Text("背景", fontSize = 17.sp, color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.clickable { choosingBg = true })
                     Text("历史", fontSize = 17.sp, color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.clickable { history = true })
                 } else {
@@ -145,6 +168,19 @@ fun InnerVoiceDialog(
                 }
             }
         }
+        }
+    }
+
+    if (choosingBg) {
+        AppleDialog(
+            title = "更换心声背景",
+            onDismiss = { choosingBg = false },
+            actions = listOf(
+                AppleAction("上传新背景") { choosingBg = false; picker.launch("image/*") },
+                AppleAction("恢复默认") { choosingBg = false; lookStore.pick(LookStore.voiceBg(cid), "") },
+                AppleAction("取消", AppleAction.Style.Bold) { choosingBg = false }
+            )
+        )
     }
 
     if (editing) VoiceStyleEditor(cid) { editing = false }

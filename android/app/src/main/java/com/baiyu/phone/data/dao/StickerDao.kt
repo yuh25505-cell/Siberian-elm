@@ -43,6 +43,9 @@ interface StickerDao {
     @Query("UPDATE stickers SET categoryId = '' WHERE categoryId = :categoryId")
     suspend fun clearCategory(categoryId: String)
 
+    @Query("SELECT id FROM stickers WHERE categoryId = :categoryId")
+    suspend fun idsInCategory(categoryId: String): List<String>
+
     /** 备份用：整张表读出来。 */
     @Query("SELECT * FROM stickers")
     suspend fun list(): List<StickerEntity>
