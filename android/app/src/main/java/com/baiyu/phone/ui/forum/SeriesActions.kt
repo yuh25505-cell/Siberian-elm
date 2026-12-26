@@ -30,24 +30,27 @@ private val seriesScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 /** 正在写下一章的连载编号，没有就是 null。书架和帖子页共用。 */
 internal var seriesBusyId by mutableStateOf<String?>(null)
 
-/** 续写下一章（追更）。出错通过 onError 交给界面弹窗。 */
-internal fun writeNextChapter(app: BaiyuApp, seriesId: String, onError: (String) -> Unit) {
+/** 续写下一章（追更）。结果通过 onNotice 交给界面弹窗。 */
+internal fun writeNextChapter(app: BaiyuApp, seriesId: String, onNotice: (ForumNotice) -> Unit) {
     if (!app.apiSettings.config.value.ready) {
-        onError("请先配置接口")
+        onNotice(ForumNotice("请先配置API！"))
         return
     }
     if (seriesBusyId != null) {
-        onError("上一章还在生成中，请稍等")
+        onNotice(ForumNotice("正在追更", "上一章还在生成中，请稍等~"))
         return
     }
     seriesBusyId = seriesId
     seriesScope.launch {
         try {
-            FanficRunner(ForumStore.get(app), ChatClient()).nextChapter(seriesId, app.apiSettings.config.value)
+            val store = ForumStore.get(app)
+            FanficRunner(store, ChatClient()).nextChapter(seriesId, app.apiSettings.config.value)
+            val index = store.value.value.series.firstOrNull { it.id == seriesId }?.lastChapterIndex ?: 0
+            onNotice(ForumNotice("追更完成", "第${index}章已经写好，去看看吧！"))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            onError(e.message ?: "追更失败")
+            onNotice(forumFailure("追更失败", e))
         } finally {
             seriesBusyId = null
         }

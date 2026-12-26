@@ -78,7 +78,6 @@ internal fun ForumPostScreen(post: ForumPost, onBack: () -> Unit) {
     val myName = space.nickname.ifBlank { "我" }
     var input by rememberSaveable { mutableStateOf("") }
     var replyTo by rememberSaveable { mutableStateOf<String?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<ForumNotice?>(null) }
     var sharing by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<String?>(null) }
@@ -87,7 +86,7 @@ internal fun ForumPostScreen(post: ForumPost, onBack: () -> Unit) {
 
     fun generate() {
         if (!app.apiSettings.config.value.ready) {
-            error = "请先配置接口"
+            notice = ForumNotice("请先在API设置中配置好才能生成内容哦！")
         } else if (!commenting) {
             commenting = true
             commentScope.launch {
@@ -146,17 +145,18 @@ internal fun ForumPostScreen(post: ForumPost, onBack: () -> Unit) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 MiniButton(if (series.isFollowed) "已追更" else "追更", enabled = !series.isFollowed) {
                                     if (!app.apiSettings.config.value.ready) {
-                                        error = "请先配置接口"
+                                        notice = ForumNotice("请先配置API！")
                                     } else {
                                         store.follow(series.id)
-                                        if (!series.isFinished) writeNextChapter(app, series.id) { error = it }
+                                        notice = ForumNotice("追更成功", "《${series.title}》已加入圈子书架，并会自动为你追更。")
+                                        if (!series.isFinished) writeNextChapter(app, series.id) { notice = it }
                                     }
                                 }
                                 MiniButton(
                                     if (series.isFinished) "已完结" else if (seriesBusyId == series.id) "生成中…" else "追更第${series.lastChapterIndex + 1}章",
                                     primary = true,
                                     enabled = !series.isFinished && seriesBusyId == null,
-                                ) { writeNextChapter(app, series.id) { error = it } }
+                                ) { writeNextChapter(app, series.id) { notice = it } }
                             }
                         }
                     }
@@ -224,13 +224,6 @@ internal fun ForumPostScreen(post: ForumPost, onBack: () -> Unit) {
                 },
             ),
             onDismiss = { deleting = null },
-        )
-    }
-    error?.let {
-        AppleDialog(
-            title = it,
-            actions = listOf(AppleAction("好", AppleAction.Style.Bold) { error = null }),
-            onDismiss = { error = null },
         )
     }
     notice?.let { ForumNoticeDialog(it) { notice = null } }

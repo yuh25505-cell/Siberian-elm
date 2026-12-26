@@ -22,8 +22,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.data.forum.ForumSeries
 import com.baiyu.phone.data.forum.ForumStore
-import com.baiyu.phone.ui.components.AppleAction
-import com.baiyu.phone.ui.components.AppleDialog
 
 /** 书架：追更过的连载，点“目录”看全部章节，点“阅读”打开对应帖子。 */
 @Composable
@@ -32,7 +30,7 @@ internal fun ForumBookshelfScreen(onBack: () -> Unit, onOpenPost: (String) -> Un
     val store = remember { ForumStore.get(app) }
     val state by store.value.collectAsStateWithLifecycle()
     var detailId by rememberSaveable { mutableStateOf<String?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var notice by remember { mutableStateOf<ForumNotice?>(null) }
     var sharing by remember { mutableStateOf<ForumSeries?>(null) }
     BackHandler { if (detailId != null) detailId = null else onBack() }
 
@@ -42,7 +40,7 @@ internal fun ForumBookshelfScreen(onBack: () -> Unit, onOpenPost: (String) -> Un
     val detail = state.series.firstOrNull { it.id == detailId }
 
     fun read(postId: String) {
-        if (state.posts.any { it.id == postId }) onOpenPost(postId) else error = "这一章的帖子已经被删除了"
+        if (state.posts.any { it.id == postId }) onOpenPost(postId) else notice = ForumNotice("这一章的帖子已经被删除了")
     }
 
     fun last(s: ForumSeries) = state.chapters.filter { it.seriesId == s.id }.maxByOrNull { it.index }
@@ -82,7 +80,7 @@ internal fun ForumBookshelfScreen(onBack: () -> Unit, onOpenPost: (String) -> Un
                                 MiniButton(
                                     if (s.isFinished) "已完结" else if (seriesBusyId == s.id) "生成中…" else "追更",
                                     enabled = !s.isFinished && seriesBusyId == null,
-                                ) { writeNextChapter(app, s.id) { error = it } }
+                                ) { writeNextChapter(app, s.id) { notice = it } }
                                 MiniButton("分享", enabled = l != null) { sharing = s }
                             }
                         }
@@ -107,7 +105,7 @@ internal fun ForumBookshelfScreen(onBack: () -> Unit, onOpenPost: (String) -> Un
                                 if (detail.isFinished) "已完结" else if (seriesBusyId == detail.id) "生成中…" else "追更第${next}章",
                                 primary = true,
                                 enabled = !detail.isFinished && seriesBusyId == null,
-                            ) { writeNextChapter(app, detail.id) { error = it } }
+                            ) { writeNextChapter(app, detail.id) { notice = it } }
                             MiniButton("分享", enabled = chapters.isNotEmpty()) { sharing = detail }
                         }
                     }
@@ -127,11 +125,5 @@ internal fun ForumBookshelfScreen(onBack: () -> Unit, onOpenPost: (String) -> Un
         SeriesShareDialog(s, state.chapters.filter { it.seriesId == s.id }) { sharing = null }
     }
 
-    error?.let {
-        AppleDialog(
-            title = it,
-            actions = listOf(AppleAction("好", AppleAction.Style.Bold) { error = null }),
-            onDismiss = { error = null },
-        )
-    }
+    notice?.let { ForumNoticeDialog(it) { notice = null } }
 }

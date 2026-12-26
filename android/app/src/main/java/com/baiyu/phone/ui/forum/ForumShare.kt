@@ -25,7 +25,6 @@ import com.baiyu.phone.data.forum.ForumPost
 import com.baiyu.phone.data.forum.ForumSeries
 import com.baiyu.phone.service.ReplyService
 import com.baiyu.phone.ui.components.AppleAction
-import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.AppleDialogFrame
 import com.baiyu.phone.ui.components.Avatar
 import kotlinx.coroutines.flow.first
@@ -73,7 +72,12 @@ private suspend fun shareSeries(app: BaiyuApp, chat: CharacterEntity, series: Fo
 
 /** 居中弹窗：选分享给谁，分享完点“好”就跳进聊天让对方回复。 */
 @Composable
-private fun ChatPicker(title: String, onSend: suspend (BaiyuApp, CharacterEntity) -> Unit, onClose: () -> Unit) {
+private fun ChatPicker(
+    title: String,
+    result: (CharacterEntity) -> ForumNotice,
+    onSend: suspend (BaiyuApp, CharacterEntity) -> Unit,
+    onClose: () -> Unit,
+) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val scope = rememberCoroutineScope()
     var chats by remember { mutableStateOf<List<CharacterEntity>>(emptyList()) }
@@ -83,16 +87,11 @@ private fun ChatPicker(title: String, onSend: suspend (BaiyuApp, CharacterEntity
 
     val done = sentTo
     if (done != null) {
-        val go = {
+        ForumNoticeDialog(result(done)) {
             onClose()
             if (app.apiSettings.config.value.ready) ReplyService.start(app, done.id)
             PendingChat.id = done.id
         }
-        AppleDialog(
-            title = "已分享给“${done.name}”",
-            actions = listOf(AppleAction("好", AppleAction.Style.Bold, go)),
-            onDismiss = go,
-        )
         return
     }
     AppleDialogFrame(onDismiss = onClose, actions = listOf(AppleAction("取消", onClick = onClose))) {
@@ -119,10 +118,20 @@ private fun ChatPicker(title: String, onSend: suspend (BaiyuApp, CharacterEntity
 
 @Composable
 internal fun ForumShareDialog(post: ForumPost, onClose: () -> Unit) {
-    ChatPicker("转载帖子到", { app, c -> sharePost(app, c, post) }, onClose)
+    ChatPicker(
+        "转载帖子到",
+        { ForumNotice("转载成功", "已成功将帖子转载给“${it.name}”！") },
+        { app, c -> sharePost(app, c, post) },
+        onClose,
+    )
 }
 
 @Composable
 internal fun SeriesShareDialog(series: ForumSeries, chapters: List<ForumChapter>, onClose: () -> Unit) {
-    ChatPicker("分享书籍到", { app, c -> shareSeries(app, c, series, chapters) }, onClose)
+    ChatPicker(
+        "分享书籍到",
+        { ForumNotice("分享成功", "已将《${series.title}》分享给“${it.name}”。") },
+        { app, c -> shareSeries(app, c, series, chapters) },
+        onClose,
+    )
 }

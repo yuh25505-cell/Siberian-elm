@@ -62,6 +62,17 @@ private const val FANFIC_GROUP = "同人文小组"
 private const val DREAM_GROUP = "梦角小组"
 private const val ENTERTAINMENT_GROUP = "娱乐小组"
 
+private const val NEED_API = "请先在API设置中配置好才能生成内容哦！"
+
+/** 删除确认弹窗的内容。 */
+private data class ForumConfirm(val title: String, val message: String, val action: () -> Unit)
+
+/** 小组里现在有几条帖子、几条评论，用来算这次生成了多少。 */
+private fun tally(store: ForumStore, groupId: String): Pair<Int, Int> {
+    val posts = store.value.value.posts.filter { it.groupId == groupId }
+    return posts.size to posts.sumOf { it.comments.size }
+}
+
 /** 圈子：两列小组卡片，点进去是帖子流，再点进帖子详情；首页右上“书架”看追更的连载。 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -75,8 +86,8 @@ fun ForumScreen() {
     var shelf by rememberSaveable { mutableStateOf(false) }
     var creating by remember { mutableStateOf(false) }
     var writing by remember { mutableStateOf(false) }
-    var confirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var confirm by remember { mutableStateOf<ForumConfirm?>(null) }
+    var notice by remember { mutableStateOf<ForumNotice?>(null) }
     var menuGroup by remember { mutableStateOf<ForumGroup?>(null) }
     var editGroup by remember { mutableStateOf<ForumGroup?>(null) }
     var filtering by remember { mutableStateOf(false) }
@@ -97,18 +108,28 @@ fun ForumScreen() {
         return
     }
 
-    fun generate(id: String) {
+    fun generated(name: String, groupId: String, before: Pair<Int, Int>) {
+        val after = tally(store, groupId)
+        notice = ForumNotice(
+            "生成成功！",
+            "已为$name生成了 ${after.first - before.first} 条新帖子和 ${after.second - before.second} 条评论。",
+        )
+    }
+
+    fun generate(g: ForumGroup) {
         if (!app.apiSettings.config.value.ready) {
-            error = "请先配置接口"
+            notice = ForumNotice(NEED_API)
         } else if (!busy) {
             busy = true
             forumScope.launch {
                 try {
-                    runner.generate(id, app.apiSettings.config.value)
+                    val before = tally(store, g.id)
+                    runner.generate(g.id, app.apiSettings.config.value)
+                    generated("“${g.name}”小组", g.id, before)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    error = e.message ?: "生成失败"
+                    notice = forumFailure("生成失败", e)
                 } finally {
                     busy = false
                 }
@@ -122,12 +143,21 @@ fun ForumScreen() {
         forumScope.launch {
             try {
                 val fanfic = FanficRunner(store, ChatClient())
-                if (req.long) fanfic.startLong(groupId, req, app.apiSettings.config.value)
-                else fanfic.generateShort(groupId, req, app.apiSettings.config.value)
+                val oldSeries = store.value.value.series.map { it.id }.toSet()
+                val before = tally(store, groupId)
+                if (req.long) {
+                    fanfic.startLong(groupId, req, app.apiSettings.config.value)
+                    val title = store.value.value.series.firstOrNull { it.id !in oldSeries }?.title ?: "新连载"
+                    notice = ForumNotice("创作完成！", "已生成连载《$title》的第一章，打开帖子即可追更。")
+                } else {
+                    fanfic.generateShort(groupId, req, app.apiSettings.config.value)
+                    val count = tally(store, groupId).first - before.first
+                    notice = ForumNotice("创作完成！", "已成功为你创作了 $count 篇新的同人故事。")
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                error = e.message ?: "创作失败"
+                notice = forumFailure("创作失败", e)
             } finally {
                 busy = false
             }
@@ -136,7 +166,7 @@ fun ForumScreen() {
 
     fun special(g: ForumGroup) {
         if (!app.apiSettings.config.value.ready) {
-            error = "请先配置接口"
+            notice = ForumNotice(NEED_API)
             return
         }
         if (busy) return
@@ -149,7 +179,7 @@ fun ForumScreen() {
                 val wb = app.weibo.value.value
                 if (g.name == DREAM_GROUP) {
                     if (chars.isEmpty()) {
-                        error = "还没有任何角色，无法发布梦境哦。"
+                        notice = ForumNotice("还没有任何角色，无法发布梦境哦。")
                     } else {
                         val c = chars.random()
                         sp.generateDream(
@@ -157,6 +187,7 @@ fun ForumScreen() {
                             SpaceStore.get(app).value.value.nickname.ifBlank { "我" },
                             "一个普通的、温柔的人。", cfg,
                         )
+                        notice = ForumNotice("发布成功！", "“${c.name}”发布了一条新的梦境。")
                     }
                 } else {
                     val figures = chars.map {
@@ -166,12 +197,14 @@ fun ForumScreen() {
                             (r?.instruction?.ifBlank { null } ?: it.aiPersona).take(150),
                         )
                     }
+                    val before = tally(store, g.id)
                     sp.generateEntertainment(g.id, figures, wb.discover.hot.map { it.topic }, cfg)
+                    generated("娱乐小组", g.id, before)
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                error = e.message ?: "生成失败"
+                notice = forumFailure("生成失败", e)
             } finally {
                 busy = false
             }
@@ -182,13 +215,13 @@ fun ForumScreen() {
         if (g.name == DREAM_GROUP || g.name == ENTERTAINMENT_GROUP) {
             special(g)
         } else if (g.name != FANFIC_GROUP) {
-            generate(g.id)
+            generate(g)
         } else if (!app.apiSettings.config.value.ready) {
-            error = "请先配置接口"
+            notice = ForumNotice("请先配置API！")
         } else if (!busy) {
             forumScope.launch {
                 val chars = app.db.characterDao().list().filter { !it.isGroup }.map { it.name to it.aiPersona }
-                if (chars.isEmpty()) error = "同人创作至少需要两个角色" else fanficChars = chars
+                if (chars.isEmpty()) notice = ForumNotice("同人创作至少需要两个角色") else fanficChars = chars
             }
         }
     }
@@ -296,7 +329,15 @@ fun ForumScreen() {
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(card)
                                 .combinedClickable(
                                     onClick = { postId = p.id },
-                                    onLongClick = { confirm = "删除这条帖子？" to { store.deletePost(p.id) } },
+                                    onLongClick = {
+                                        confirm = ForumConfirm(
+                                            "删除帖子",
+                                            "确定要删除帖子《${p.title}》吗？此操作将同时删除帖子下的所有评论，且无法恢复。",
+                                        ) {
+                                            store.deletePost(p.id)
+                                            notice = ForumNotice("删除成功", "帖子及其所有评论已被删除。")
+                                        }
+                                    },
                                 )
                                 .padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -316,15 +357,24 @@ fun ForumScreen() {
     }
 
     if (creating) {
-        CreateGroupDialog(onDismiss = { creating = false }) {
+        CreateGroupDialog(
+            onDismiss = { creating = false },
+            onBlank = { notice = ForumNotice("小组名称不能为空！") },
+        ) {
             store.saveGroup(it)
             creating = false
+            notice = ForumNotice("小组“${it.name}”创建成功！")
         }
     }
     if (writing && group != null) {
-        CreatePostDialog(group.id, onDismiss = { writing = false }) {
+        CreatePostDialog(
+            group.id,
+            onDismiss = { writing = false },
+            onBlank = { notice = ForumNotice("帖子标题和内容都不能为空哦！") },
+        ) {
             store.addPosts(listOf(it))
             writing = false
+            notice = ForumNotice("帖子发布成功！")
         }
     }
     fanficChars?.let { chars ->
@@ -344,7 +394,13 @@ fun ForumScreen() {
                     menuGroup = null
                 },
                 AppleAction("删除小组", AppleAction.Style.Destructive) {
-                    confirm = "删除“${g.name}”和里面的帖子？" to { store.deleteGroup(g.id) }
+                    confirm = ForumConfirm(
+                        "确认删除",
+                        "确定要删除小组“${g.name}”吗？此操作将同时删除该小组内的【所有帖子和评论】，且无法恢复！",
+                    ) {
+                        store.deleteGroup(g.id)
+                        notice = ForumNotice("小组“${g.name}”及其所有内容已删除。")
+                    }
                     menuGroup = null
                 },
                 AppleAction("取消") { menuGroup = null },
@@ -353,9 +409,14 @@ fun ForumScreen() {
         )
     }
     editGroup?.let { g ->
-        EditGroupDialog(g, onDismiss = { editGroup = null }) {
+        EditGroupDialog(
+            g,
+            onDismiss = { editGroup = null },
+            onBlank = { notice = ForumNotice("小组名称不能为空！") },
+        ) {
             store.saveGroup(it)
             editGroup = null
+            notice = ForumNotice("小组信息已更新！")
         }
     }
     if (filtering) {
@@ -368,26 +429,21 @@ fun ForumScreen() {
             filtering = false
         }
     }
-    confirm?.let { (title, ok) ->
+    confirm?.let { c ->
         AppleDialog(
-            title = title,
+            title = c.title,
+            message = c.message,
             actions = listOf(
                 AppleAction("取消") { confirm = null },
                 AppleAction("删除", AppleAction.Style.Destructive) {
-                    ok()
                     confirm = null
+                    c.action()
                 },
             ),
             onDismiss = { confirm = null },
         )
     }
-    error?.let {
-        AppleDialog(
-            title = it,
-            actions = listOf(AppleAction("好", AppleAction.Style.Bold) { error = null }),
-            onDismiss = { error = null },
-        )
-    }
+    notice?.let { ForumNoticeDialog(it) { notice = null } }
 }
 
 @Composable
@@ -404,7 +460,7 @@ private fun GroupIcon(g: ForumGroup) {
 
 /** 居中弹窗：建小组。 */
 @Composable
-private fun CreateGroupDialog(onDismiss: () -> Unit, onCreate: (ForumGroup) -> Unit) {
+private fun CreateGroupDialog(onDismiss: () -> Unit, onBlank: () -> Unit, onCreate: (ForumGroup) -> Unit) {
     var name by remember { mutableStateOf("") }
     var desc by remember { mutableStateOf("") }
     var icon by remember { mutableStateOf("") }
@@ -415,6 +471,8 @@ private fun CreateGroupDialog(onDismiss: () -> Unit, onCreate: (ForumGroup) -> U
             AppleAction("创建", AppleAction.Style.Bold) {
                 if (name.isNotBlank()) {
                     onCreate(ForumGroup(UUID.randomUUID().toString(), name.trim(), desc.trim(), icon.trim()))
+                } else {
+                    onBlank()
                 }
             },
         ),
@@ -428,7 +486,7 @@ private fun CreateGroupDialog(onDismiss: () -> Unit, onCreate: (ForumGroup) -> U
 
 /** 居中弹窗：改小组的名称、简介、封面、世界观、分类标签（#标签 用空格隔开）。 */
 @Composable
-private fun EditGroupDialog(g: ForumGroup, onDismiss: () -> Unit, onSave: (ForumGroup) -> Unit) {
+private fun EditGroupDialog(g: ForumGroup, onDismiss: () -> Unit, onBlank: () -> Unit, onSave: (ForumGroup) -> Unit) {
     var name by remember { mutableStateOf(g.name) }
     var desc by remember { mutableStateOf(g.description) }
     var icon by remember { mutableStateOf(g.icon) }
@@ -442,6 +500,8 @@ private fun EditGroupDialog(g: ForumGroup, onDismiss: () -> Unit, onSave: (Forum
                 if (name.isNotBlank()) {
                     val tags = Regex("#(\\S+)").findAll(cats).map { it.groupValues[1] }.distinct().toList()
                     onSave(g.copy(name = name.trim(), description = desc.trim(), icon = icon.trim(), worldview = world.trim(), categories = tags))
+                } else {
+                    onBlank()
                 }
             },
         ),
