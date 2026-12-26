@@ -53,16 +53,16 @@ internal fun LinkAddDialog(onClose: () -> Unit) {
             AppleAction("添加", AppleAction.Style.Bold) {
                 val v = price.trim().toDoubleOrNull()
                 if (name.isBlank()) {
-                    message = "无法识别商品名称"
+                    message = "无法识别商品名称！请确保粘贴了包含「商品名」的完整分享文案。"
                 } else if (v == null || !v.isFinite() || v <= 0) {
-                    message = "请输入有效的价格"
+                    message = "请输入有效的价格！"
                 } else {
                     val picture = image.trim().ifBlank {
                         "https://image.pollinations.ai/prompt/${Uri.encode("$name, product photo, white background")}?width=1024&height=1024&nologo=true&model=flux"
                     }
                     store.saveProduct(Product(UUID.randomUUID().toString(), name, v, picture, category.trim()))
                     added = true
-                    message = "商品已添加"
+                    message = "商品已通过链接添加成功！"
                 }
             },
         ),

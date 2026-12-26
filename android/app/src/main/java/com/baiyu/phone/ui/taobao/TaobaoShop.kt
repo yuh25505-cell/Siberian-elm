@@ -45,6 +45,7 @@ internal fun ShopPage(products: List<Product>, onOpen: (Product) -> Unit, onLong
     var eleme by rememberSaveable { mutableStateOf(false) }
     var linking by remember { mutableStateOf(false) }
     var clearing by remember { mutableStateOf(false) }
+    var cleared by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val store = remember { TaobaoStore.get(context) }
     if (ai) {
@@ -68,9 +69,18 @@ internal fun ShopPage(products: List<Product>, onOpen: (Product) -> Unit, onLong
                         store.deleteProduct(it.id)
                     }
                     clearing = false
+                    cleared = true
                 },
             ),
             onDismiss = { clearing = false },
+        )
+    }
+    if (cleared) {
+        AppleDialog(
+            title = "操作成功",
+            message = "所有商品及购物车已被清空！",
+            actions = listOf(AppleAction("好", AppleAction.Style.Bold) { cleared = false }),
+            onDismiss = { cleared = false },
         )
     }
     val categories = products.map { it.category }.filter { it.isNotBlank() }.distinct()

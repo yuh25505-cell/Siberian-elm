@@ -33,16 +33,17 @@ import org.json.JSONObject
 internal fun BuyForDialog(onClose: () -> Unit) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val scope = rememberCoroutineScope()
-    var chats by remember { mutableStateOf<List<CharacterEntity>>(emptyList()) }
+    var chats by remember { mutableStateOf<List<CharacterEntity>?>(null) }
     var target by remember { mutableStateOf<CharacterEntity?>(null) }
-    var result by remember { mutableStateOf<String?>(null) }
+    var result by remember { mutableStateOf<Pair<String, String?>?>(null) }
     var busy by remember { mutableStateOf(false) }
+    val emptyCart = remember { TaobaoStore.get(app).value.value.cart.isEmpty() }
     LaunchedEffect(Unit) { chats = app.db.characterDao().all().first().filter { !it.isGroup } }
 
-    val done = result
+    val done = if (emptyCart) "购物车是空的，先去加点宝贝吧！" to null else result
     val chosen = target
     if (done != null) {
-        AppleDialog(title = done, actions = listOf(AppleAction("好", AppleAction.Style.Bold, onClose)), onDismiss = onClose)
+        AppleDialog(title = done.first, message = done.second, actions = listOf(AppleAction("好", AppleAction.Style.Bold, onClose)), onDismiss = onClose)
     } else if (chosen != null) {
         val total = TaobaoStore.get(app).cartTotal()
         AppleDialog(
@@ -54,7 +55,12 @@ internal fun BuyForDialog(onClose: () -> Unit) {
                     if (!busy) {
                         busy = true
                         scope.launch {
-                            result = if (buy(app, chosen)) "赠送成功！" else "余额不足！"
+                            val balance = app.wallet.balance.value
+                            result = if (buy(app, chosen)) {
+                                "赠送成功！" to "你为“${chosen.name}”购买的礼物已下单，并已通过私信通知对方啦！"
+                            } else {
+                                "余额不足！" to "本次需要 ${yuan(total)}，但你的余额只有 ${yuan(balance)}。"
+                            }
                         }
                     }
                 },
@@ -65,7 +71,10 @@ internal fun BuyForDialog(onClose: () -> Unit) {
         AppleDialogFrame(onDismiss = onClose, actions = listOf(AppleAction("取消", onClick = onClose))) {
             Text("买给谁？", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
             Column(Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
-                chats.forEach { c ->
+                if (chats?.isEmpty() == true) {
+                    Text("你还没有任何可以分享的好友哦。", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp, modifier = Modifier.padding(vertical = 8.dp))
+                }
+                chats.orEmpty().forEach { c ->
                     Row(
                         Modifier.fillMaxWidth().clickable { target = c }.padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,

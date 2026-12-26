@@ -38,11 +38,11 @@ import org.json.JSONObject
 internal fun FoodOrderPage(food: Food, onClose: () -> Unit) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val store = remember { TaobaoStore.get(app) }
-    val characters by remember { app.db.characterDao().all() }.collectAsState(emptyList())
+    val characters by remember { app.db.characterDao().all() }.collectAsState(null as List<CharacterEntity>?)
     val scope = rememberCoroutineScope()
-    var remark by remember { mutableStateOf("") }
+    var remark by remember { mutableStateOf("无接触配送，谢谢！") }
     var target by remember { mutableStateOf<CharacterEntity?>(null) }
-    var result by remember { mutableStateOf<String?>(null) }
+    var result by remember { mutableStateOf<Pair<String, String?>?>(null) }
     var orderedId by remember { mutableStateOf<String?>(null) }
     BackHandler(onBack = onClose)
 
@@ -62,8 +62,11 @@ internal fun FoodOrderPage(food: Food, onClose: () -> Unit) {
                 )
             }
         }
+        if (characters?.none { !it.isGroup } == true) {
+            Text("你还没有任何可以点单的好友哦。", fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(characters.filter { !it.isGroup }, key = { it.id }) { c ->
+            items(characters.orEmpty().filter { !it.isGroup }, key = { it.id }) { c ->
                 Card(Modifier.fillMaxWidth().clickable { target = c }) {
                     Text(c.name, fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(16.dp))
                 }
@@ -73,14 +76,14 @@ internal fun FoodOrderPage(food: Food, onClose: () -> Unit) {
 
     target?.let { c ->
         AppleDialog(
-            title = "给“${c.name}”点这份外卖？",
-            message = "本次将花费 ${yuan(food.price)}",
+            title = "确认点单",
+            message = "确定要花费 ${yuan(food.price)} 为“${c.name}”点一份“${food.name}”吗？",
             actions = listOf(
                 AppleAction("取消") { target = null },
-                AppleAction("立即支付", AppleAction.Style.Bold) {
+                AppleAction("立即下单", AppleAction.Style.Bold) {
                     target = null
                     if (!app.wallet.spend(food.price)) {
-                        result = "余额不足！"
+                        result = "你的余额不足，无法为Ta点单！" to null
                     } else {
                         store.orderFood(food, c.id)
                         val note = remark.trim()
@@ -100,7 +103,7 @@ internal fun FoodOrderPage(food: Food, onClose: () -> Unit) {
                                 app.db.characterDao().touch(c.id, shown.take(60), now)
                             }
                             orderedId = c.id
-                            result = "已为“${c.name}”点好外卖"
+                            result = "下单成功！" to "已为“${c.name}”点好外卖，并已通过私信通知对方啦！"
                         }
                     }
                 },
@@ -117,6 +120,6 @@ internal fun FoodOrderPage(food: Food, onClose: () -> Unit) {
             }
             Unit
         }
-        AppleDialog(title = it, actions = listOf(AppleAction("好", AppleAction.Style.Bold, ok)), onDismiss = ok)
+        AppleDialog(title = it.first, message = it.second, actions = listOf(AppleAction("好", AppleAction.Style.Bold, ok)), onDismiss = ok)
     }
 }

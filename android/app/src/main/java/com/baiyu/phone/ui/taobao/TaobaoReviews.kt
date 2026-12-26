@@ -29,14 +29,14 @@ internal fun ReviewSection(p: Product) {
     val reviews = state.reviews[p.id].orEmpty()
     val scope = rememberCoroutineScope()
     var loading by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var notice by remember { mutableStateOf<Pair<String, String?>?>(null) }
 
     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         OrangeButton(if (loading) "生成中…" else "AI 生成评价", Modifier.fillMaxWidth()) {
             if (loading) return@OrangeButton
             val cfg = app.apiSettings.config.value
             if (!cfg.ready) {
-                error = "请先配置API！"
+                notice = "请先配置API！" to null
                 return@OrangeButton
             }
             loading = true
@@ -59,11 +59,16 @@ internal fun ReviewSection(p: Product) {
                     val list = List(a.length()) { a.getJSONObject(it) }
                         .map { Review(it.optString("author").ifBlank { "匿名用户" }, it.optString("text")) }
                         .filter { it.text.isNotBlank() }
-                    if (list.isEmpty()) error = "生成失败，请重试" else store.setReviews(p.id, list)
+                    if (list.isEmpty()) {
+                        notice = "生成失败" to "AI没有返回可用的评价"
+                    } else {
+                        store.setReviews(p.id, list)
+                        notice = "生成成功！" to "已成功生成 ${list.size} 条评价。"
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    error = "生成失败，请重试"
+                    notice = "生成失败" to "发生错误: ${e.message}"
                 } finally {
                     loading = false
                 }
@@ -78,7 +83,7 @@ internal fun ReviewSection(p: Product) {
             }
         }
     }
-    error?.let {
-        AppleDialog(title = it, actions = listOf(AppleAction("好", AppleAction.Style.Bold) { error = null }), onDismiss = { error = null })
+    notice?.let {
+        AppleDialog(title = it.first, message = it.second, actions = listOf(AppleAction("好", AppleAction.Style.Bold) { notice = null }), onDismiss = { notice = null })
     }
 }

@@ -36,16 +36,37 @@ import org.json.JSONObject
 internal fun PayRequestDialog(onClose: () -> Unit) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val scope = rememberCoroutineScope()
-    var chats by remember { mutableStateOf<List<CharacterEntity>>(emptyList()) }
+    var chats by remember { mutableStateOf<List<CharacterEntity>?>(null) }
     var target by remember { mutableStateOf<CharacterEntity?>(null) }
     var sending by remember { mutableStateOf(false) }
+    var sent by remember { mutableStateOf<CharacterEntity?>(null) }
+    val emptyCart = remember { TaobaoStore.get(app).value.value.cart.isEmpty() }
     LaunchedEffect(Unit) { chats = app.db.characterDao().all().first().filter { !it.isGroup } }
 
+    if (emptyCart) {
+        AppleDialog(title = "购物车是空的，先去加点宝贝吧！", actions = listOf(AppleAction("好", AppleAction.Style.Bold, onClose)), onDismiss = onClose)
+        return
+    }
+    val finished = sent
+    if (finished != null) {
+        val open = {
+            onClose()
+            if (app.apiSettings.config.value.ready) ReplyService.start(app, finished.id)
+            PendingChat.id = finished.id
+        }
+        AppleDialog(
+            title = "请求已发送",
+            message = "已将代付请求发送给“${finished.name}”，请在聊天中查看TA的回应。",
+            actions = listOf(AppleAction("好", AppleAction.Style.Bold, open)),
+            onDismiss = open,
+        )
+        return
+    }
     val chosen = target
     if (chosen != null) {
         AppleDialog(
             title = "确认代付请求",
-            message = "将向“${chosen.name}”发起购物车代付请求，共计 ${yuan(TaobaoStore.get(app).cartTotal())}",
+            message = "将向“${chosen.name}”发起购物车代付请求，共计 ${yuan(TaobaoStore.get(app).cartTotal())}。",
             actions = listOf(
                 AppleAction("取消") { target = null },
                 AppleAction("发送请求", AppleAction.Style.Bold) {
@@ -53,9 +74,7 @@ internal fun PayRequestDialog(onClose: () -> Unit) {
                         sending = true
                         scope.launch {
                             send(app, chosen)
-                            onClose()
-                            if (app.apiSettings.config.value.ready) ReplyService.start(app, chosen.id)
-                            PendingChat.id = chosen.id
+                            sent = chosen
                         }
                     }
                 },
@@ -67,7 +86,10 @@ internal fun PayRequestDialog(onClose: () -> Unit) {
     AppleDialogFrame(onDismiss = onClose, actions = listOf(AppleAction("取消", onClick = onClose))) {
         Text("分享给谁代付？", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
         Column(Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
-            chats.forEach { c ->
+            if (chats?.isEmpty() == true) {
+                Text("你还没有任何可以分享的好友哦。", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp, modifier = Modifier.padding(vertical = 8.dp))
+            }
+            chats.orEmpty().forEach { c ->
                 Row(
                     Modifier.fillMaxWidth().clickable { target = c }.padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
