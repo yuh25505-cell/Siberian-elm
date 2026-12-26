@@ -9,6 +9,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.data.entity.CharacterEntity
+import com.baiyu.phone.data.space.SpaceStore
 import com.baiyu.phone.data.studio.StudioScript
 import com.baiyu.phone.data.studio.StudioScriptFile
 import com.baiyu.phone.data.studio.StudioStore
@@ -24,7 +25,8 @@ fun StudioScreen() {
     val ctx = LocalContext.current
     val store = remember { StudioStore.get(app) }
     val state by store.value.collectAsStateWithLifecycle()
-    val weibo by app.weibo.value.collectAsStateWithLifecycle()
+    val spaceStore = remember { SpaceStore.get(app) }
+    val space by spaceStore.value.collectAsStateWithLifecycle()
     var page by rememberSaveable { mutableStateOf("list") }
     var editId by rememberSaveable { mutableStateOf<String?>(null) }
     var picking by remember { mutableStateOf<StudioScript?>(null) }
@@ -75,8 +77,8 @@ fun StudioScreen() {
         StudioRoleDialog(
             script = s,
             chars = chars,
-            userName = weibo.profile.nickname.ifBlank { "我" },
-            userAvatar = weibo.profile.avatar,
+            userName = space.nickname.ifBlank { "我" },
+            userAvatar = space.avatar,
             onStart = {
                 picking = null
                 setup = it

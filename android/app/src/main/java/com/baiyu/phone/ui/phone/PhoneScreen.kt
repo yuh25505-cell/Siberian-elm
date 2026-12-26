@@ -18,6 +18,7 @@ import androidx.lifecycle.viewModelScope
 import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.data.entity.CharacterEntity
 import com.baiyu.phone.data.entity.MessageType
+import com.baiyu.phone.data.space.SpaceStore
 import com.baiyu.phone.domain.NpcCodec
 import com.baiyu.phone.domain.phone.PhoneData
 import com.baiyu.phone.domain.phone.PhoneSection
@@ -67,7 +68,8 @@ fun PhoneScreen(vm: KkViewModel) {
         busy = true
         vm.viewModelScope.launch {
             try {
-                val myName = c.myName.ifBlank { "我" }
+                // 聊天里单独设过称呼就用它，没设过用动态昵称
+                val myName = c.myName.ifBlank { SpaceStore.get(app).value.value.nickname.ifBlank { "我" } }
                 val recent = app.db.messageDao().recentDone(c.id, c.maxMemory.coerceAtLeast(1)).reversed()
                     .filter { it.type != MessageType.INNER_VOICE && it.type != MessageType.SUMMARY }
                     .joinToString("\n") { "${if (it.role == "user") myName else c.name}: ${it.content}" }

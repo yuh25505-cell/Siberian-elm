@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -30,6 +31,7 @@ import com.baiyu.phone.net.ChatClient
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.AppleDialogFrame
+import com.baiyu.phone.ui.components.Avatar
 import com.baiyu.phone.ui.components.NameAvatar
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -58,6 +60,12 @@ private fun deleteComment(store: ForumStore, postId: String, commentId: String) 
     store.restore(data)
 }
 
+/** 帖子和评论的头像：自己用动态头像（和网页版一致），其他人按名字认。 */
+@Composable
+private fun AuthorAvatar(author: String, myName: String, myAvatar: String, size: Dp) {
+    if (author == myName) Avatar(path = myAvatar, name = author, size = size) else NameAvatar(author, size)
+}
+
 /** 帖子详情：正文、评论楼层、底部写评论。点某条评论就是回复它。连载章节帖子顶部多一条追更栏。 */
 @Composable
 internal fun ForumPostScreen(post: ForumPost, onBack: () -> Unit) {
@@ -65,7 +73,9 @@ internal fun ForumPostScreen(post: ForumPost, onBack: () -> Unit) {
     val store = remember { ForumStore.get(app) }
     val runner = remember { ForumCommentRunner(store, ChatClient()) }
     val state by store.value.collectAsStateWithLifecycle()
-    val myName = SpaceStore.get(app).value.value.nickname.ifBlank { "我" }
+    val spaceStore = remember { SpaceStore.get(app) }
+    val space by spaceStore.value.collectAsStateWithLifecycle()
+    val myName = space.nickname.ifBlank { "我" }
     var input by rememberSaveable { mutableStateOf("") }
     var replyTo by rememberSaveable { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -109,7 +119,7 @@ internal fun ForumPostScreen(post: ForumPost, onBack: () -> Unit) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(post.title, color = main, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        NameAvatar(post.author, 32.dp)
+                        AuthorAvatar(post.author, myName, space.avatar, 32.dp)
                         Column {
                             Text(post.author, color = sub)
                             Text(
@@ -154,7 +164,7 @@ internal fun ForumPostScreen(post: ForumPost, onBack: () -> Unit) {
             itemsIndexed(post.comments, key = { _, c -> c.id }) { index, c ->
                 Column(Modifier.fillMaxWidth().clickable { if (c.author != myName) replyTo = c.author }.padding(vertical = 10.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        NameAvatar(c.author, 34.dp)
+                        AuthorAvatar(c.author, myName, space.avatar, 34.dp)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(c.author, color = sub, fontWeight = FontWeight.SemiBold)

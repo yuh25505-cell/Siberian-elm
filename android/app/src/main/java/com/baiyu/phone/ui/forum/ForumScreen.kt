@@ -36,6 +36,7 @@ import coil.compose.AsyncImage
 import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.data.forum.ForumGroup
 import com.baiyu.phone.data.forum.ForumStore
+import com.baiyu.phone.data.space.SpaceStore
 import com.baiyu.phone.domain.forum.FanficRequest
 import com.baiyu.phone.domain.forum.FanficRunner
 import com.baiyu.phone.domain.forum.ForumRunner
@@ -153,8 +154,8 @@ fun ForumScreen() {
                         val c = chars.random()
                         sp.generateDream(
                             g.id, c.name, c.aiPersona,
-                            wb.profile.nickname.ifBlank { "我" },
-                            wb.profile.userPersona.ifBlank { "一个普通的、温柔的人。" }, cfg,
+                            SpaceStore.get(app).value.value.nickname.ifBlank { "我" },
+                            "一个普通的、温柔的人。", cfg,
                         )
                     }
                 } else {
