@@ -90,6 +90,7 @@ private fun LudoSetup(vm: LudoViewModel) {
 private fun LudoPlay(vm: LudoViewModel) {
     val who = vm.who ?: return
     var leaving by remember { mutableStateOf(false) }
+    var restarting by remember { mutableStateOf(false) }
     var text by remember { mutableStateOf("") }
     val list = rememberLazyListState()
 
@@ -102,6 +103,17 @@ private fun LudoPlay(vm: LudoViewModel) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        if (vm.winner == null) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Text(
+                    "重新开始",
+                    color = Pink,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clickable { restarting = true }.padding(horizontal = 4.dp, vertical = 4.dp),
+                )
+            }
+        }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             // 蛇形棋盘：横排走到头，下一行掉头
             (0..LUDO_END).chunked(7).forEachIndexed { row, cells ->
@@ -174,9 +186,25 @@ private fun LudoPlay(vm: LudoViewModel) {
         }
     }
 
+    if (restarting) {
+        AppleDialog(
+            title = "重新开始",
+            message = "确定要重新开始这一局吗？",
+            actions = listOf(
+                AppleAction("取消") { restarting = false },
+                AppleAction("确定", AppleAction.Style.Destructive) {
+                    restarting = false
+                    text = ""
+                    vm.start(who)
+                },
+            ),
+            onDismiss = { restarting = false },
+        )
+    }
     if (leaving) {
         AppleDialog(
-            title = "退出这局游戏？",
+            title = "退出游戏",
+            message = "确定要中途退出游戏吗？",
             actions = listOf(
                 AppleAction("取消") { leaving = false },
                 AppleAction("退出", AppleAction.Style.Destructive) {

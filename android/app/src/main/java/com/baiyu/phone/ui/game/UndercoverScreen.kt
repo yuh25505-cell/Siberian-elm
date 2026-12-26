@@ -108,6 +108,7 @@ private fun SpyPlay(vm: UndercoverViewModel) {
     val realIds = real.filter { !it.isGroup }.map { it.id }.toSet()
     var leaving by remember { mutableStateOf(false) }
     var sharing by remember { mutableStateOf(false) }
+    var showWord by remember { mutableStateOf(false) }
     var input by rememberSaveable { mutableStateOf("") }
     var voting by remember { mutableStateOf<SpyPlayer?>(null) }
     var passing by remember { mutableStateOf(false) }
@@ -118,6 +119,17 @@ private fun SpyPlay(vm: UndercoverViewModel) {
     LaunchedEffect(vm.lines.size) { if (vm.lines.isNotEmpty()) list.animateScrollToItem(vm.lines.lastIndex) }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().navigationBarsPadding().imePadding()) {
+        if (vm.winner == null) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.End) {
+                Text(
+                    "我的词语",
+                    color = Ink,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clickable { showWord = true }.padding(vertical = 8.dp),
+                )
+            }
+        }
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -212,6 +224,16 @@ private fun SpyPlay(vm: UndercoverViewModel) {
             onDismiss = {},
         )
     }
+    if (showWord) {
+        vm.players.firstOrNull { it.isUser }?.let { me ->
+            AppleDialog(
+                title = "你的身份是：【${spyRoleName(me.role)}】",
+                message = if (me.word.isNotEmpty()) "你的词语是：【${me.word}】" else "你是一个白板，需要根据他人描述猜测平民词语。",
+                actions = listOf(AppleAction("好", AppleAction.Style.Bold) { showWord = false }),
+                onDismiss = { showWord = false },
+            )
+        }
+    }
     if (wait is SpyWait.Vote) {
         voting?.let { t ->
             AppleInputDialog(
@@ -240,7 +262,8 @@ private fun SpyPlay(vm: UndercoverViewModel) {
     }
     if (leaving) {
         AppleDialog(
-            title = "退出这局游戏？",
+            title = "退出游戏",
+            message = "确定要中途退出游戏吗？当前进度不会保存。",
             actions = listOf(
                 AppleAction("取消") { leaving = false },
                 AppleAction("退出", AppleAction.Style.Destructive) {
