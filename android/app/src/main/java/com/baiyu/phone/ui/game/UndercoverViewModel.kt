@@ -16,6 +16,8 @@ import com.baiyu.phone.data.entity.MessageStatus
 import com.baiyu.phone.data.entity.MessageType
 import com.baiyu.phone.domain.game.UndercoverRunner
 import com.baiyu.phone.net.ChatClient
+import com.baiyu.phone.ui.chat.ShareLink
+import com.baiyu.phone.ui.chat.ShareLinkCodec
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
@@ -293,17 +295,19 @@ class UndercoverViewModel(application: Application) : AndroidViewModel(applicati
         screen = "hall"
     }
 
+    /** 聊天里显示成卡片，给角色的指令只放在 AI 看的内容里，和网页版一致。 */
     fun share(ids: List<String>) {
         val result = winner ?: return
         val roles = players.joinToString("\n") { "- ${it.name}: ${spyRoleName(it.role)}" }
         val record = lines.joinToString("\n") { if (it.speech) "${it.speaker?.name}: ${it.text}" else it.text }
-        val content = "[系统指令：刚刚结束了一局“谁是卧底”，这是游戏复盘。请根据这个复盘内容，以你的角色人设，和用户聊聊刚才的游戏。]\n\n" +
-            "谁是卧底 - 游戏复盘\n\n胜利方：$result\n\n词语揭晓：\n- 平民词：$civilianWord\n- 卧底词：$undercoverWord\n\n玩家身份：\n$roles\n\n游戏过程回顾：\n$record"
+        val body = "谁是卧底 - 游戏复盘\n\n胜利方：$result\n\n词语揭晓：\n- 平民词：$civilianWord\n- 卧底词：$undercoverWord\n\n玩家身份：\n$roles\n\n游戏过程回顾：\n$record"
+        val content = "[系统指令：刚刚结束了一局“谁是卧底”，这是游戏复盘。请根据这个复盘内容，以你的角色人设，和用户聊聊刚才的游戏。]\n\n$body"
+        val card = ShareLinkCodec.encode(ShareLink("谁是卧底 - 游戏复盘", "点击查看详细复盘记录", "游戏中心", body))
         viewModelScope.launch {
             val now = System.currentTimeMillis()
             app.db.withTransaction {
                 ids.forEach { id ->
-                    app.db.messageDao().save(MessageEntity(newId(), id, "user", content, MessageStatus.DONE, now, MessageType.TEXT, ""))
+                    app.db.messageDao().save(MessageEntity(newId(), id, "user", content, MessageStatus.DONE, now, MessageType.TEXT, card))
                     app.db.characterDao().touch(id, "谁是卧底 - 游戏复盘", now)
                 }
             }
