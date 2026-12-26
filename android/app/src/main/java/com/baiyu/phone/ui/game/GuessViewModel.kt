@@ -9,6 +9,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.room.withTransaction
 import com.baiyu.phone.BaiyuApp
+import com.baiyu.phone.common.PendingChat
 import com.baiyu.phone.common.newId
 import com.baiyu.phone.data.entity.CharacterEntity
 import com.baiyu.phone.data.entity.MessageEntity
@@ -16,6 +17,7 @@ import com.baiyu.phone.data.entity.MessageStatus
 import com.baiyu.phone.data.entity.MessageType
 import com.baiyu.phone.domain.game.GuessRunner
 import com.baiyu.phone.net.ChatClient
+import com.baiyu.phone.service.ReplyService
 import com.baiyu.phone.ui.chat.ShareLink
 import com.baiyu.phone.ui.chat.ShareLinkCodec
 import kotlinx.coroutines.CancellationException
@@ -163,10 +165,14 @@ class GuessViewModel(application: Application) : AndroidViewModel(application) {
         screen = "hall"
     }
 
-    /** 聊天里显示成卡片，给角色的指令只放在 AI 看的内容里，和网页版一致。 */
+    private var sharing = false
+
+    /** 聊天里放复盘卡片，然后跳进这个聊天让角色回复，和网页版一致。 */
     fun share() {
         val who = opponent ?: return
         val reason = result ?: return
+        if (sharing) return
+        sharing = true
         val record = lines.joinToString("\n") {
             if (it.speaker == null) "[系统提示: ${it.text}]" else "${it.speaker}: ${it.text}"
         }
@@ -174,13 +180,18 @@ class GuessViewModel(application: Application) : AndroidViewModel(application) {
         val content = "[系统指令：刚刚结束了一局“你说我猜”，这是游戏复盘。请根据这个复盘内容，以你的角色人设，和用户聊聊刚才的游戏。]\n\n$body"
         val card = ShareLinkCodec.encode(ShareLink("你说我猜 - 游戏复盘", "点击查看详细复盘记录", "游戏中心", body))
         viewModelScope.launch {
-            val now = System.currentTimeMillis()
-            app.db.withTransaction {
-                app.db.messageDao().save(MessageEntity(newId(), who.id, "user", content, MessageStatus.DONE, now, MessageType.TEXT, card))
-                app.db.characterDao().touch(who.id, "你说我猜 - 游戏复盘", now)
+            try {
+                val now = System.currentTimeMillis()
+                app.db.withTransaction {
+                    app.db.messageDao().save(MessageEntity(newId(), who.id, "user", content, MessageStatus.DONE, now, MessageType.TEXT, card))
+                    app.db.characterDao().touch(who.id, "你说我猜 - 游戏复盘", now)
+                }
+                screen = "hall"
+                PendingChat.id = who.id
+                if (cfg().ready) ReplyService.start(app, who.id)
+            } finally {
+                sharing = false
             }
-            message = "游戏复盘已发送至与“${who.name}”的聊天中"
-            screen = "hall"
         }
     }
 }
