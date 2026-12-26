@@ -179,7 +179,13 @@ internal fun WeiboMineTab() {
                 )
             },
         ) { v ->
-            if (v[0].isNotBlank()) {
+            val text = v[0].trim()
+            val desc = v[1].trim()
+            if (postImage.isNotBlank() && desc.isEmpty()) {
+                notice = "为了让AI能看懂图片，请务必填写图片描述哦！" to null
+            } else if (text.isEmpty() && postImage.isBlank() && desc.isEmpty()) {
+                notice = "微博内容不能为空哦！" to null
+            } else {
                 val likes = (parseCount(profile.fansCount) * (0.1 + Math.random() * 0.1)).toInt()
                 val now = System.currentTimeMillis()
                 app.weibo.addPost(
@@ -189,9 +195,9 @@ internal fun WeiboMineTab() {
                         authorType = "user",
                         authorNickname = myName,
                         authorAvatar = profile.avatar,
-                        content = v[0].trim(),
+                        content = text,
                         imageUrl = postImage,
-                        imageDescription = v[1].trim(),
+                        imageDescription = desc,
                         timestamp = now,
                         baseLikesCount = likes,
                         baseCommentsCount = (likes * (0.05 + Math.random() * 0.1)).toInt(),
@@ -199,6 +205,7 @@ internal fun WeiboMineTab() {
                 )
                 postImage = ""
                 writing = false
+                notice = "微博发布成功！" to null
             }
         }
     }
@@ -221,7 +228,9 @@ internal fun WeiboMineTab() {
     commentOn?.let { (id, target) ->
         val title = if (target == null) "写评论" else "回复 ${target.authorNickname}"
         WeiboFieldsDialog(title, listOf("评论" to ""), { commentOn = null }) { v ->
-            if (v[0].isNotBlank()) {
+            if (v[0].isBlank()) {
+                notice = "评论内容不能为空！" to null
+            } else {
                 app.weibo.addComment(
                     id,
                     WeiboComment(
@@ -280,6 +289,7 @@ internal fun WeiboMineTab() {
                 AppleAction("删除", AppleAction.Style.Destructive) {
                     app.weibo.deleteComment(postId, comment.id)
                     deletingComment = null
+                    notice = "评论已删除。" to null
                 },
             ),
             onDismiss = { deletingComment = null },

@@ -32,6 +32,7 @@ internal fun WeiboFollowingTab() {
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
     var clearing by remember { mutableStateOf(false) }
     var listing by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
     val followingCount = weiboFollowing().size
     val chars = all.filter { !it.isGroup }
     val main = MaterialTheme.colorScheme.onBackground
@@ -87,11 +88,20 @@ internal fun WeiboFollowingTab() {
             actions = listOf(
                 AppleAction("取消") { clearing = false },
                 AppleAction("清空", AppleAction.Style.Destructive) {
+                    val count = posts.size
                     posts.forEach { app.weibo.deletePost(it.id) }
                     clearing = false
+                    message = "已成功清空 $count 条动态！"
                 },
             ),
             onDismiss = { clearing = false },
+        )
+    }
+    message?.let {
+        AppleDialog(
+            title = it,
+            actions = listOf(AppleAction("好", AppleAction.Style.Bold) { message = null }),
+            onDismiss = { message = null },
         )
     }
 }

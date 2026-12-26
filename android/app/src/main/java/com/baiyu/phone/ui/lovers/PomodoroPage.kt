@@ -162,7 +162,7 @@ fun PomodoroPage(c: CharacterEntity, store: LoversStore) {
     var every by remember { mutableStateOf(10) }
     var seconds by remember { mutableStateOf(0L) }
     var stopping by remember { mutableStateOf(false) }
-    var finished by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf<Pair<String, String?>?>(null) }
     var viewing by remember { mutableStateOf<Focus?>(null) }
     var deleting by remember { mutableStateOf<Focus?>(null) }
     var choosingMusic by remember { mutableStateOf(false) }
@@ -219,7 +219,7 @@ fun PomodoroPage(c: CharacterEntity, store: LoversStore) {
             seconds = r.seconds()
             if (r.countdown && seconds >= r.minutes * 60L) {
                 Pomodoro.finish(store)
-                finished = true
+                notice = "专注完成！" to "恭喜你完成了一次专注时光，休息一下吧！"
                 break
             }
             if (r.every > 0 && !r.paused) {
@@ -322,7 +322,9 @@ fun PomodoroPage(c: CharacterEntity, store: LoversStore) {
                     val gaps = listOf(0, 5, 10, 15)
                     Segments(listOf("不打扰", "5分钟", "10分钟", "15分钟"), gaps.indexOf(every)) { every = gaps[it] }
                     Pill("开始专注", true) {
-                        if (task.isNotBlank()) {
+                        if (task.isBlank()) {
+                            notice = "请输入一个专注任务！" to null
+                        } else {
                             Pomodoro.finish(store)
                             seconds = 0
                             Pomodoro.running = Running(app, c.id, task.trim(), minutes, countdown, every)
@@ -369,14 +371,21 @@ fun PomodoroPage(c: CharacterEntity, store: LoversStore) {
         onDismiss = { stopping = false },
         actions = listOf(
             AppleAction("取消") { stopping = false },
-            AppleAction("结束", AppleAction.Style.Destructive) { stopping = false; Pomodoro.finish(store) }
+            AppleAction("结束", AppleAction.Style.Destructive) {
+                stopping = false
+                Pomodoro.finish(store)
+                notice = "专注结束" to "你中断了本次专注。"
+            }
         )
     )
-    if (finished) AppleDialog(
-        title = "专注完成",
-        onDismiss = { finished = false },
-        actions = listOf(AppleAction("好", AppleAction.Style.Bold) { finished = false })
-    )
+    notice?.let { (title, text) ->
+        AppleDialog(
+            title = title,
+            message = text,
+            onDismiss = { notice = null },
+            actions = listOf(AppleAction("好", AppleAction.Style.Bold) { notice = null })
+        )
+    }
     viewing?.let { f ->
         AppleDialog(
             title = f.task,

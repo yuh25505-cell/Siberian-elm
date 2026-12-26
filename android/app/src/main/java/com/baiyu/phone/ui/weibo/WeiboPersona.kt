@@ -41,17 +41,25 @@ private fun encodePresets(list: List<PersonaPreset>): String =
 @Composable
 internal fun WeiboPersonaEntry() {
     var showing by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
     Text(
         "隐藏人设 ›",
         color = WeiboAccent,
         fontSize = 15.sp,
         modifier = Modifier.clickable { showing = true }.padding(vertical = 4.dp),
     )
-    if (showing) PersonaDialog { showing = false }
+    if (showing) PersonaDialog(onNotice = { message = it }) { showing = false }
+    message?.let {
+        AppleDialog(
+            title = it,
+            actions = listOf(AppleAction("好", AppleAction.Style.Bold) { message = null }),
+            onDismiss = { message = null },
+        )
+    }
 }
 
 @Composable
-private fun PersonaDialog(onClose: () -> Unit) {
+private fun PersonaDialog(onNotice: (String) -> Unit, onClose: () -> Unit) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val state by app.weibo.value.collectAsStateWithLifecycle()
     val profile = state.profile
@@ -85,6 +93,7 @@ private fun PersonaDialog(onClose: () -> Unit) {
                         app.weibo.updateProfile {
                             it.copy(profession = job.trim(), userProfession = "", userPersona = persona.trim())
                         }
+                        onNotice("微博设定已保存！")
                         onClose()
                     }
                 }
@@ -131,7 +140,10 @@ private fun PersonaDialog(onClose: () -> Unit) {
             initial = "",
             confirmText = "保存",
             onConfirm = {
-                if (it.isNotBlank()) store(presets + PersonaPreset(it.trim(), job.trim(), persona.trim()))
+                if (it.isNotBlank()) {
+                    store(presets + PersonaPreset(it.trim(), job.trim(), persona.trim()))
+                    onNotice("预设 “${it.trim()}” 已保存！")
+                }
                 naming = false
             },
             onDismiss = { naming = false },
@@ -157,6 +169,7 @@ private fun PersonaDialog(onClose: () -> Unit) {
                 AppleAction("删除", AppleAction.Style.Destructive) {
                     store(presets.filterIndexed { i, _ -> i != index })
                     deleting = null
+                    onNotice("预设已删除。")
                 },
             ),
             onDismiss = { deleting = null },
