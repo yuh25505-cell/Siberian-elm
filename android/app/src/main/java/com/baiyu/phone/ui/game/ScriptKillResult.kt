@@ -114,7 +114,7 @@ private fun sendCaseReview(app: BaiyuApp, vm: ScriptKillViewModel, ids: List<Str
                 app.db.characterDao().touch(id, "剧本杀 - 游戏复盘", now)
             }
         }
-        vm.message = "游戏复盘已发送至 ${ids.size} 位AI角色的聊天中"
+        vm.message = "游戏复盘已发送至 ${ids.size} 位AI玩家的单聊中！"
         vm.screen = "hall"
     }
 }
