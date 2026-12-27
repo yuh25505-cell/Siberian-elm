@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,11 +38,15 @@ internal object AttachPick {
     fun take(): String? = value.also { value = null }
 }
 
+/** “重新生成回复”按钮要做的事，由聊天页提供；没提供时不显示这个按钮。 */
+internal val LocalReroll = staticCompositionLocalOf<(() -> Unit)?> { null }
+
 /** 图标路径照抄网页版（24×24）。 */
 private class ToolIcon(val label: String, val line: String, val width: Float = 2f, val fill: String = "")
 
 private val ICONS = mapOf(
     "sticker" to ToolIcon("表情面板", "M12 5V19M5 12H19"),
+    "reroll" to ToolIcon("重新生成回复", "M23 4V10H17 M20.49 15a9 9 0 1 1-2.12-9.36L23 10"),
     "photo" to ToolIcon("发送照片", "M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z M16 13a4 4 0 1 1-8 0a4 4 0 1 1 8 0"),
     "transfer" to ToolIcon("转账", "M7 4L12 12L17 4M12 12V20M8 10H16M8 13H16"),
     "voice" to ToolIcon("发送语音", "M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z M19 10v2a7 7 0 0 1-14 0v-2 M12 19v4 M8 23h8"),
@@ -102,12 +107,14 @@ internal fun ChatToolRow(
     onSend: (String) -> Unit
 ) {
     val normal = MaterialTheme.colorScheme.onSurface
+    val reroll = LocalReroll.current
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 5.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         RoundTool("sticker", if (stickerOpen) MaterialTheme.colorScheme.primary else normal, onToggleStickers)
+        if (reroll != null) RoundTool("reroll", normal, reroll)
         QuickReplyButton(onSend)
         val keys = buildList {
             addAll(listOf("photo", "transfer", "voice", "waimai"))
