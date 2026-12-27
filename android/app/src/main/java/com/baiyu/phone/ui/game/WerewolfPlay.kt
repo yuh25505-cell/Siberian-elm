@@ -177,7 +177,8 @@ internal fun WerewolfPlay(vm: WerewolfViewModel) {
     }
     if (leaving) {
         AppleDialog(
-            title = "退出这局游戏？",
+            title = "退出游戏",
+            message = "确定要中途退出游戏吗？当前进度不会保存。",
             actions = listOf(
                 AppleAction("取消") { leaving = false },
                 AppleAction("退出", AppleAction.Style.Destructive) {
