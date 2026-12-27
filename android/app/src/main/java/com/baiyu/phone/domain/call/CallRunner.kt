@@ -1,5 +1,6 @@
 package com.baiyu.phone.domain.call
 
+import com.baiyu.phone.common.ImageMark
 import com.baiyu.phone.common.newId
 import com.baiyu.phone.data.AppDatabase
 import com.baiyu.phone.data.entity.CallRecordEntity
@@ -57,10 +58,16 @@ class CallRunner(private val db: AppDatabase, private val client: ChatClient) {
         return members.filter { it.id in joined }
     }
 
-    /** 单聊通话里对方说的一句话（去掉链接和图片标记）。 */
+    /** 单聊通话里对方说的一句话（去掉链接和图片标记）。开着真实摄像头时把当前画面一起发过去。 */
     suspend fun speakSingle(c: CharacterEntity, cfg: ApiConfig, s: CallState): String {
         val system = CallPrompt.inCallSingle(c, c.myName.ifBlank { "我" }, s.byUser, s.pre, books(c))
-        return clean(client.complete(cfg, system, turns(s)))
+        val shot = if (s.lines.isEmpty()) null else CameraShot.take?.invoke()
+        val seen = if (shot == null) s else {
+            val said = s.lines.lastOrNull()?.takeIf { it.role == "user" }?.content
+                ?: "（用户正在看着你，这是他当前的摄像头画面）"
+            s.copy(lines = s.lines + CallLine("user", said + ImageMark.wrap(shot)))
+        }
+        return clean(client.complete(cfg, system, turns(seen)))
     }
 
     /** 群通话里这一轮各成员说的话：(成员本名, 内容)。 */

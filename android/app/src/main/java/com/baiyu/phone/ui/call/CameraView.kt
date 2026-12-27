@@ -17,12 +17,17 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 
-/** 真实摄像头画面。调用前要先拿到相机权限。 */
+/** 真实摄像头画面。调用前要先拿到相机权限。onView 把画面控件交出去，用来截图。 */
 @Composable
-internal fun CameraView(front: Boolean, modifier: Modifier) {
+internal fun CameraView(front: Boolean, modifier: Modifier, onView: (TextureView) -> Unit = {}) {
     key(front) {
         AndroidView(
-            factory = { ctx -> TextureView(ctx).apply { surfaceTextureListener = CameraListener(this, front) } },
+            factory = { ctx ->
+                TextureView(ctx).also {
+                    it.surfaceTextureListener = CameraListener(it, front)
+                    onView(it)
+                }
+            },
             modifier = modifier,
         )
     }

@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.data.entity.CharacterEntity
+import com.baiyu.phone.data.kk.KkStore
 import com.baiyu.phone.domain.call.CallPhase
 import com.baiyu.phone.service.Sounds
 import com.baiyu.phone.ui.components.AppleAction
@@ -36,6 +37,7 @@ fun CallHost(onOpenChat: (String) -> Unit) {
     val notice by calls.notice.collectAsStateWithLifecycle()
     val all by app.characters.everyone().collectAsStateWithLifecycle(emptyList())
     val byId = remember(all) { all.associateBy { it.id } }
+    val voices by remember { KkStore.get(app) }.monitors.collectAsStateWithLifecycle()
 
     var lastActive by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(state) {
@@ -57,8 +59,10 @@ fun CallHost(onOpenChat: (String) -> Unit) {
                 else -> CallScreen(s, chat, byId, calls)
             }
             if (s.phase != CallPhase.OUTGOING) {
+                // 没开“语音接入”时不给它任何台词，就不会念出来
+                val speak = voices["voice"]?.optJSONObject("access")?.optBoolean(s.cid) == true
                 CallVoice(
-                    s, chat?.visualCall == true, !s.minimized,
+                    if (speak) s else s.copy(lines = emptyList()), chat?.visualCall == true, !s.minimized,
                     Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp)
                 )
             }

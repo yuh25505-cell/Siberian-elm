@@ -27,9 +27,9 @@ import com.baiyu.phone.ui.components.GroupedSwitchRow
 import com.baiyu.phone.ui.components.RowDivider
 import java.io.File
 
-/** 角色设定里的“通话”一组：可视化通话开关，打开后可以给对方画面和我的画面各选一张图。 */
+/** 角色设定里的“通话”一组：可视化通话开关，打开后可以选两张画面图、开真实摄像头和语音接入。 */
 @Composable
-fun CallSettingsSection(vm: CharacterEditViewModel) {
+fun CallSettingsSection(vm: CharacterEditViewModel, cid: String) {
     val charPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) vm.pickCallImage(true, uri)
     }
@@ -46,6 +46,10 @@ fun CallSettingsSection(vm: CharacterEditViewModel) {
             ) {
                 ImageTile("对方画面", vm.charCallImage) { charPicker.launch("image/*") }
                 ImageTile("我的画面", vm.userCallImage) { userPicker.launch("image/*") }
+            }
+            if (!vm.isNew) {
+                RowDivider()
+                CallSwitches(cid)
             }
         }
     }

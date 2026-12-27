@@ -1,6 +1,8 @@
 package com.baiyu.phone.ui.call
 
 import android.Manifest
+import android.graphics.Bitmap
+import android.view.TextureView
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -26,6 +28,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,16 +40,23 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.baiyu.phone.data.entity.CharacterEntity
+import com.baiyu.phone.data.kk.KkStore
 import com.baiyu.phone.domain.call.CallController
 import com.baiyu.phone.domain.call.CallLine
 import com.baiyu.phone.domain.call.CallState
+import com.baiyu.phone.domain.call.CameraShot
+import com.baiyu.phone.ui.components.AppleAction
+import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.Avatar
 import com.baiyu.phone.ui.components.AppleInputDialog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 
 private val Gray = Color(0xFF8E8E93)
@@ -62,11 +72,26 @@ private val Red = Color(0xFFFF3B30)
 @Composable
 fun CallScreen(s: CallState, chat: CharacterEntity?, byId: Map<String, CharacterEntity>, calls: CallController) {
     val visual = !s.group && chat?.visualCall == true
+    val context = LocalContext.current.applicationContext
     var typing by remember { mutableStateOf(false) }
     var swapped by remember { mutableStateOf(false) }
     var camera by remember { mutableStateOf(false) }
+    var cameraFailed by remember { mutableStateOf(false) }
     var front by remember { mutableStateOf(true) }
-    val askCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { camera = it }
+    val preview = remember { arrayOfNulls<TextureView>(1) }
+    val askCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        camera = it
+        if (!it) cameraFailed = true
+    }
+    val wantCamera = visual &&
+        KkStore.get(context).monitors.value["voice"]?.optJSONObject("camera")?.optBoolean(s.cid) == true
+    LaunchedEffect(s.cid, wantCamera) {
+        if (wantCamera) askCamera.launch(Manifest.permission.CAMERA) else camera = false
+    }
+    DisposableEffect(camera) {
+        CameraShot.take = if (camera) shooter(File(context.cacheDir, "call_frame.jpg"), preview) else null
+        onDispose { CameraShot.take = null }
+    }
     val timer = rememberTimer(s.startedAt)
     val textColor = if (visual) Color.White else MaterialTheme.colorScheme.onBackground
     BackHandler { calls.setMinimized(true) }
@@ -79,7 +104,7 @@ fun CallScreen(s: CallState, chat: CharacterEntity?, byId: Map<String, Character
             if (visual) {
                 val main = if (swapped) chat?.userCallImage.orEmpty() else chat?.charCallImage.orEmpty()
                 if (swapped && camera) {
-                    CameraView(front, Modifier.fillMaxSize())
+                    CameraView(front, Modifier.fillMaxSize()) { preview[0] = it }
                 } else {
                     CallImage(main, if (swapped) "我" else s.title, Modifier.fillMaxSize())
                 }
@@ -101,17 +126,14 @@ fun CallScreen(s: CallState, chat: CharacterEntity?, byId: Map<String, Character
                         val pipModifier = Modifier.size(width = 96.dp, height = 128.dp)
                             .clip(RoundedCornerShape(12.dp)).clickable { swapped = !swapped }
                         if (!swapped && camera) {
-                            CameraView(front, pipModifier)
+                            CameraView(front, pipModifier) { preview[0] = it }
                         } else {
                             CallImage(pip, if (swapped) s.title else "我", pipModifier)
                         }
                     }
-                    Row(Modifier.fillMaxWidth().padding(end = 8.dp), horizontalArrangement = Arrangement.End) {
-                        if (camera) {
+                    if (camera) {
+                        Row(Modifier.fillMaxWidth().padding(end = 8.dp), horizontalArrangement = Arrangement.End) {
                             TextButton(onClick = { front = !front }) { Text("翻转", color = Color.White) }
-                        }
-                        TextButton(onClick = { if (camera) camera = false else askCamera.launch(Manifest.permission.CAMERA) }) {
-                            Text(if (camera) "关摄像头" else "开摄像头", color = Color.White)
                         }
                     }
                 } else {
@@ -131,6 +153,26 @@ fun CallScreen(s: CallState, chat: CharacterEntity?, byId: Map<String, Character
             onConfirm = { calls.speak(it); typing = false },
             onDismiss = { typing = false }
         )
+    }
+    if (cameraFailed) {
+        AppleDialog(
+            title = "无法启动摄像头，已切换回图片模式。",
+            onDismiss = { cameraFailed = false },
+            actions = listOf(AppleAction("好", AppleAction.Style.Bold) { cameraFailed = false })
+        )
+    }
+}
+
+/** 截下当前摄像头画面存成图片。 */
+private fun shooter(file: File, preview: Array<TextureView?>): suspend () -> String? = {
+    val bitmap = withContext(Dispatchers.Main) { preview[0]?.takeIf { it.isAvailable }?.getBitmap(480, 640) }
+    if (bitmap == null) {
+        null
+    } else {
+        withContext(Dispatchers.IO) {
+            file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 70, it) }
+            file.path
+        }
     }
 }
 

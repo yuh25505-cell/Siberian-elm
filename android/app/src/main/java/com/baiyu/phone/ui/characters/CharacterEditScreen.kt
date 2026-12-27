@@ -187,6 +187,7 @@ fun CharacterEditScreen(
                     FieldRow("我的名字", vm.myName) { vm.myName = it }
                     FieldBlock("我的人设", vm.myPersona, minLines = 3) { vm.myPersona = it }
                     if (!vm.isNew) MoeButton("😶 表情包") { onOpenStickers(id) }
+                    if (!vm.isNew) WeiboRoleFields(id)
                     GroupedValueRow("关联世界书", if (linkedCount == 0) "-- 点击选择 --" else "已选 ${linkedCount} 本") {
                         pickingBooks = true
                     }
@@ -232,9 +233,12 @@ fun CharacterEditScreen(
                         }
                         FieldRow("触发条数", vm.summaryCount, KeyboardType.Number) { vm.summaryCount = it }
                         FieldBlock("总结提示词", vm.summaryPrompt, minLines = 3) { vm.summaryPrompt = it }
+                        if (!vm.isNew) {
+                            MoeButton("查看/管理总结") { onOpenSummaries(id) }
+                            ManualSummaryButton(id)
+                        }
                     }
                     if (!vm.isNew) {
-                        MoeButton("查看/管理总结") { onOpenSummaries(id) }
                         SparkRow(id)
                         ChatContextSection(id, link = false, nai = false, usage = false)
                     }
@@ -242,7 +246,7 @@ fun CharacterEditScreen(
 
                 MoeCard("📞 语音与视频") {
                     if (!vm.isNew) VoiceCardSection(id)
-                    CallSettingsSection(vm)
+                    CallSettingsSection(vm, id)
                 }
 
                 if (!vm.isNew) {

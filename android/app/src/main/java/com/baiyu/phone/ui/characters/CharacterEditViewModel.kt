@@ -139,7 +139,9 @@ class CharacterEditViewModel(private val app: BaiyuApp, private val id: String) 
                     original = original?.copy(avatarPath = latest.avatarPath)
                 }
             }
-            val base = original ?: CharacterEntity(id = newId(), name = "", updatedAt = now, createdAt = now)
+            // 这页没有的内容（总结到哪了等）以数据库里最新的为准，免得刚手动总结完又被盖回旧的
+            val latest = if (isNew) null else app.characters.get(id)
+            val base = latest ?: original ?: CharacterEntity(id = newId(), name = "", updatedAt = now, createdAt = now)
             val low = replyMin.trim().toIntOrNull()?.coerceIn(1, 50) ?: 1
             val high = replyMax.trim().toIntOrNull()?.coerceIn(1, 50) ?: 5
             val entity = base.copy(
