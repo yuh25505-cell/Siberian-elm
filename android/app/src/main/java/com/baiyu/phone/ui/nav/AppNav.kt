@@ -9,8 +9,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.dialog
 import androidx.navigation.compose.rememberNavController
 import com.baiyu.phone.common.NEW_ID
 import com.baiyu.phone.common.PendingChat
@@ -210,9 +212,9 @@ fun AppNav(openChat: String?, onOpenChatHandled: () -> Unit) {
             val id = entry.arguments?.getString("id") ?: return@composable
             GroupMembersScreen(id = id, onClose = { nav.popBackStack() })
         }
-        composable(Route.SUMMARIES) { entry ->
-            val cid = entry.arguments?.getString("cid") ?: return@composable
-            SummaryScreen(cid = cid)
+        dialog(Route.SUMMARIES, dialogProperties = DialogProperties(usePlatformDefaultWidth = false)) { entry ->
+            val cid = entry.arguments?.getString("cid") ?: return@dialog
+            SummaryScreen(cid = cid, onClose = { nav.popBackStack() })
         }
         composable(Route.STICKERS) { entry ->
             val kind = entry.arguments?.getString("kind") ?: return@composable

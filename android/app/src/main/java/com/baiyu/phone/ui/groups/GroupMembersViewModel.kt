@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.baiyu.phone.BaiyuApp
+import com.baiyu.phone.common.newId
 import com.baiyu.phone.data.entity.CharacterEntity
 import com.baiyu.phone.domain.group.GroupAdminFlow
 import com.baiyu.phone.domain.group.GroupOpKind
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 
 /** 群成员管理：每个操作点完就直接生效并在聊天里留一条提示，权限规则都在 GroupAdminFlow。 */
 class GroupMembersViewModel(private val app: BaiyuApp, private val cid: String) : ViewModel() {
@@ -60,6 +62,31 @@ class GroupMembersViewModel(private val app: BaiyuApp, private val cid: String) 
             } finally {
                 generating = false
             }
+        }
+    }
+
+    /** 手动创建一个只在本群里出现的新成员。 */
+    fun create(name: String, persona: String) = run {
+        val ids = group.value?.members?.split(',')?.toSet().orEmpty()
+        if (all.value.any { it.id in ids && it.name == name }) {
+            notice = "错误：群内已存在名为“$name”的成员！"
+            true
+        } else {
+            val id = newId()
+            val now = System.currentTimeMillis()
+            app.db.characterDao().save(
+                CharacterEntity(
+                    id = id,
+                    name = name,
+                    aiPersona = persona,
+                    groupMeta = JSONObject().put("npcMember", "gen-$id").toString(),
+                    updatedAt = now,
+                    createdAt = now
+                )
+            )
+            val ok = flow.addMembers(cid, listOf(id))
+            if (ok) notice = "新成员“$name”已成功加入群聊！"
+            ok
         }
     }
 

@@ -10,14 +10,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.room.withTransaction
 import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.common.AppState
@@ -28,7 +27,9 @@ import com.baiyu.phone.domain.reply.BubblePreview
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.AppleInputDialog
-import com.baiyu.phone.ui.components.ScreenTopBar
+import com.baiyu.phone.ui.components.WebModal
+import com.baiyu.phone.ui.components.WebModalAction
+import com.baiyu.phone.ui.components.WebModalButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -36,7 +37,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** 时间轴管理：新存档、读取、删除、重开新剧情。 */
+/** 时间轴管理弹窗：新存档、读取、删除、重开新剧情。 */
 @Composable
 internal fun TimelinePage(onClose: () -> Unit) {
     val app = LocalContext.current.applicationContext as BaiyuApp
@@ -73,59 +74,57 @@ internal fun TimelinePage(onClose: () -> Unit) {
 
     LaunchedEffect(Unit) { reload() }
 
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = colors.background) {
-            Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-                ScreenTopBar(
-                    title = "时间轴管理",
-                    leading = { TextButton(onClick = onClose) { Text("关闭", fontSize = 17.sp) } },
-                    trailing = {
-                        TextButton(onClick = {
-                            guard {
-                                naming = "存档于 " + SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
-                            }
-                        }) { Text("新存档", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
-                    }
-                )
-                Box(
-                    Modifier.fillMaxWidth().padding(16.dp)
-                        .clip(RoundedCornerShape(12.dp)).background(colors.surface)
-                        .clickable { guard { restarting = true } }.padding(14.dp),
-                    contentAlignment = Alignment.Center
+    WebModal(
+        title = "时间轴管理",
+        onDismiss = onClose,
+        heightFraction = 0.7f,
+        action = {
+            WebModalAction("+ 新存档") {
+                guard { naming = "存档于 " + SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date()) }
+            }
+        },
+        footer = { WebModalButton("关闭", true, Modifier.weight(1f), onClose) }
+    ) {
+        Box(
+            Modifier.fillMaxWidth().padding(15.dp)
+                .background(Color(0xFFFF9800), RoundedCornerShape(8.dp))
+                .clickable { guard { restarting = true } }.padding(14.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("🔄 重开新剧情 (清空当前)", fontSize = 16.sp, color = Color.White)
+        }
+        HorizontalDivider(color = colors.outlineVariant)
+        if (saves.isEmpty()) {
+            Text(
+                "暂无存档记录", textAlign = TextAlign.Center, color = colors.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth().padding(20.dp)
+            )
+        } else LazyColumn(Modifier.fillMaxSize()) {
+            items(saves, key = { it.id }) { cp ->
+                val shown = cp.messages.filter {
+                    it.type != MessageType.INNER_VOICE && it.type != MessageType.HINT
+                }
+                val preview = shown.lastOrNull()
+                    ?.let { BubblePreview.of(it.type, it.content).take(20) } ?: "无记录"
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("重开新剧情", fontSize = 17.sp, color = colors.error)
-                }
-                if (saves.isEmpty()) {
-                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Text("暂无存档记录", color = colors.onSurfaceVariant)
+                    Column(Modifier.weight(1f)) {
+                        Text(cp.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "${date.format(Date(cp.time))} · ${shown.size}条记录",
+                            fontSize = 12.sp, color = colors.onSurfaceVariant
+                        )
+                        Text(
+                            preview, fontSize = 12.sp, color = colors.onSurfaceVariant,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
                     }
-                } else LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-                    items(saves, key = { it.id }) { cp ->
-                        val shown = cp.messages.filter {
-                            it.type != MessageType.INNER_VOICE && it.type != MessageType.HINT
-                        }
-                        val preview = shown.lastOrNull()
-                            ?.let { BubblePreview.of(it.type, it.content).take(20) } ?: "无记录"
-                        Column(
-                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)
-                                .clip(RoundedCornerShape(12.dp)).background(colors.surface).padding(14.dp)
-                        ) {
-                            Text(cp.name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
-                            Text(
-                                "${date.format(Date(cp.time))} · ${shown.size}条记录",
-                                fontSize = 13.sp, color = colors.onSurfaceVariant
-                            )
-                            Text(
-                                preview, fontSize = 14.sp, color = colors.onSurfaceVariant,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis
-                            )
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                TextButton(onClick = { guard { loading = cp } }) { Text("读取") }
-                                TextButton(onClick = { deleting = cp }) { Text("删除", color = colors.error) }
-                            }
-                        }
-                    }
+                    TextButton(onClick = { guard { loading = cp } }) { Text("读取") }
+                    TextButton(onClick = { deleting = cp }) { Text("删除", color = colors.error) }
                 }
+                HorizontalDivider(color = colors.outlineVariant)
             }
         }
     }

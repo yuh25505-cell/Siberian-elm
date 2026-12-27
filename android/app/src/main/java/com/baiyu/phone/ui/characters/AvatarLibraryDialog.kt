@@ -6,41 +6,26 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
 import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.data.settings.LookStore
 import com.baiyu.phone.domain.ChatExtras
@@ -48,30 +33,24 @@ import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleChoiceDialog
 import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.AppleInputDialog
-import com.baiyu.phone.ui.components.Avatar
-import com.baiyu.phone.ui.components.ScreenTopBar
+import com.baiyu.phone.ui.components.WebModal
+import com.baiyu.phone.ui.components.WebModalAction
+import com.baiyu.phone.ui.components.WebModalButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.URL
 
-/** 角色头像库：三列圆头像墙，最后一格是添加；点某张可以删除。角色聊天时能按名字自己换。 */
+/** 角色头像库：方形头像墙，右上角添加，每张右上角 × 删除。角色聊天时能按名字自己换。 */
 @Composable
 fun AvatarLibraryDialog(cid: String, onClose: () -> Unit) {
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Library(cid, onClose)
-        }
-    }
-}
-
-@Composable
-private fun Library(cid: String, onClose: () -> Unit) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val store = LookStore.get(app)
     val looks by store.value.collectAsStateWithLifecycle()
     val entries = ChatExtras.avatarLibrary(looks.picks, cid).toList()
+    val flow = remember(cid) { app.characters.observe(cid) }
+    val character by flow.collectAsStateWithLifecycle(null)
     val scope = rememberCoroutineScope()
 
     var naming by remember { mutableStateOf(false) }
@@ -91,46 +70,42 @@ private fun Library(cid: String, onClose: () -> Unit) {
         }
     }
 
-    Column(Modifier.fillMaxSize()) {
-        ScreenTopBar(
-            title = "头像库",
-            trailing = {
-                TextButton(onClick = onClose) { Text("完成", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
-            }
-        )
-        Column(
-            Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(16.dp)
-        ) {
-            // null 代表最后那个“添加”格子
-            val cells: List<Pair<String, String>?> = entries + null
-            cells.chunked(3).forEach { line ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    line.forEach { cell ->
-                        Column(
-                            Modifier
-                                .weight(1f)
-                                .clickable {
-                                    if (cell == null) naming = true else removing = cell.first
-                                }
-                                .padding(vertical = 10.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            if (cell == null) {
-                                Box(
-                                    Modifier.size(84.dp).clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text("＋", fontSize = 32.sp, color = MaterialTheme.colorScheme.primary)
-                                }
-                            } else {
-                                Avatar(path = cell.second, name = cell.first, size = 84.dp)
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            Text(cell?.first ?: "添加", fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
+    WebModal(
+        title = "“${character?.name.orEmpty()}”的头像库",
+        onDismiss = onClose,
+        heightFraction = 0.7f,
+        action = { WebModalAction("添加") { naming = true } },
+        footer = { WebModalButton("关闭", true, Modifier.weight(1f), onClose) }
+    ) {
+        if (entries.isEmpty()) {
+            Text(
+                "这个头像库还是空的，点击右上角“添加”吧！",
+                fontSize = 15.sp,
+                textAlign = TextAlign.Center,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth().padding(15.dp)
+            )
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(80.dp),
+                contentPadding = PaddingValues(15.dp),
+                horizontalArrangement = Arrangement.spacedBy(15.dp),
+                verticalArrangement = Arrangement.spacedBy(15.dp)
+            ) {
+                items(entries, key = { it.first }) { (name, path) ->
+                    Box(Modifier.aspectRatio(1f)) {
+                        AsyncImage(
+                            File(path), name,
+                            Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant),
+                            contentScale = ContentScale.Crop
+                        )
+                        Box(
+                            Modifier.align(Alignment.TopEnd).size(22.dp).clip(CircleShape)
+                                .background(Color(0x99000000)).clickable { removing = name },
+                            contentAlignment = Alignment.Center
+                        ) { Text("×", fontSize = 15.sp, lineHeight = 15.sp, color = Color.White) }
                     }
-                    repeat(3 - line.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
