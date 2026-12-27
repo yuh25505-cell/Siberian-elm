@@ -1,6 +1,25 @@
 package com.baiyu.phone.ui.groups
 
-import com.baiyu.phone.ui.chat.ChatLookSection
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import com.baiyu.phone.common.AppState
+import com.baiyu.phone.data.settings.LookStore
+import com.baiyu.phone.ui.characters.ChatContextSection
+import com.baiyu.phone.ui.characters.Fab
+import com.baiyu.phone.ui.characters.ManualSummaryButton
+import com.baiyu.phone.ui.chat.ChatJump
+import com.baiyu.phone.ui.chat.ChatLookInline
+import com.baiyu.phone.ui.chat.ChatSearchDialog
+import com.baiyu.phone.ui.components.MoeButton
+import com.baiyu.phone.ui.components.MoeCard
+import com.baiyu.phone.ui.components.MoeChip
+import com.baiyu.phone.ui.components.MoeInput
+import com.baiyu.phone.ui.components.isDarkLook
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -17,7 +36,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,17 +58,13 @@ import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.Avatar
 import com.baiyu.phone.ui.components.FieldBlock
 import com.baiyu.phone.ui.components.FieldRow
-import com.baiyu.phone.ui.components.GroupedActionRow
-import com.baiyu.phone.ui.components.GroupedList
 import com.baiyu.phone.ui.components.GroupedSwitchRow
 import com.baiyu.phone.ui.components.GroupedValueRow
-import com.baiyu.phone.ui.components.RowDivider
-import com.baiyu.phone.ui.components.ScreenTopBar
 import com.baiyu.phone.ui.look.AvatarLookDialog
 
 /**
- * 群设定页：最上面是群头像和群名，接着是“群成员”入口（进去管成员、群主管理员、禁言、头衔），
- * 再下面是我的设定、条数、世界书、记忆总结。删群会连聊天记录一起删，但成员角色本身不受影响。
+ * 群聊设置页，样子和网页版的“聊天设置”一样：分组卡片，左下取消、右下保存。
+ * 群成员、头像框、表情包、总结这些入口和原来一样；删群会连聊天记录一起删，成员角色本身不受影响。
  */
 @Composable
 fun GroupEditScreen(
@@ -65,88 +79,162 @@ fun GroupEditScreen(
     val vm: GroupEditViewModel = viewModel(key = "group-edit-$id") { GroupEditViewModel(app, id) }
     val memberCount by vm.memberCount.collectAsStateWithLifecycle()
     val books by vm.books.collectAsStateWithLifecycle()
+    val looks by LookStore.get(app).value.collectAsStateWithLifecycle()
 
     var confirmDelete by remember { mutableStateOf(false) }
     var showLook by remember { mutableStateOf(false) }
     var pickingBooks by remember { mutableStateOf(false) }
-    var pickingMode by remember { mutableStateOf(false) }
+    var searching by remember { mutableStateOf(false) }
+    var chatBefore by remember { mutableStateOf<String?>(null) }
     val linkedCount = books.count { it.id in vm.linkedIds }
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) vm.pickAvatar(uri)
     }
+    val dark = isDarkLook()
 
     Column(
         Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .statusBarsPadding()
+            .background(if (dark) Color(0xFF1A1A1A) else Color(0xFFF4F7F9))
             .imePadding()
     ) {
-        ScreenTopBar(
-            title = "群设定",
-            leading = { TextButton(onClick = onClose) { Text("取消", fontSize = 17.sp) } },
-            trailing = {
-                TextButton(onClick = { vm.save(onClose) }) {
-                    Text("保存", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
-        )
-        Column(
+        Box(
             Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
+                .fillMaxWidth()
+                .background(if (dark) Color(0xFF1E1E1E) else Color.White)
+                .statusBarsPadding()
+                .padding(18.dp),
+            contentAlignment = Alignment.Center
         ) {
-            Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
-                Avatar(
-                    path = vm.avatarPath,
-                    name = vm.name,
-                    size = 88.dp,
-                    modifier = Modifier.clickable { avatarPicker.launch("image/*") }
-                )
-            }
-            GroupedList {
-                FieldRow("群名", vm.name) { vm.name = it }
-            }
-            GroupedList {
-                GroupedValueRow("群成员", "${memberCount + 1} 人") { onOpenMembers(id) }
-                RowDivider()
-                GroupedValueRow("头像与头像框", "") { showLook = true }
-            }
-            GroupedList {
-                FieldRow("我的名字", vm.myName) { vm.myName = it }
-                RowDivider()
-                FieldBlock("我的设定", vm.myPersona, minLines = 3) { vm.myPersona = it }
-            }
-            GroupedList {
-                FieldRow("记忆条数", vm.maxMemory, KeyboardType.Number) { vm.maxMemory = it }
-                RowDivider()
-                FieldRow("最少回复条数", vm.replyMin, KeyboardType.Number) { vm.replyMin = it }
-                RowDivider()
-                FieldRow("最多回复条数", vm.replyMax, KeyboardType.Number) { vm.replyMax = it }
-                RowDivider()
-                GroupedValueRow("世界书", if (linkedCount == 0) "无" else "${linkedCount} 本") { pickingBooks = true }
-                RowDivider()
-                GroupedValueRow("专属表情", "") { onOpenStickers(id) }
-            }
-            GroupedList {
-                GroupedSwitchRow("记忆总结", vm.summaryEnabled) { vm.summaryEnabled = it }
-                if (vm.summaryEnabled) {
-                    RowDivider()
-                    GroupedValueRow("总结方式", if (vm.summaryAuto) "自动" else "手动") { pickingMode = true }
-                    RowDivider()
-                    FieldRow("每隔几条", vm.summaryCount, KeyboardType.Number) { vm.summaryCount = it }
-                    RowDivider()
-                    FieldBlock("总结提示词", vm.summaryPrompt, minLines = 3) { vm.summaryPrompt = it }
+            Text(
+                "✨ 聊天设置 ✨",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Box(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding()) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp)
+            ) {
+                MoeCard("📝 基础资料") {
+                    MoeInput("群聊名称", vm.name) { vm.name = it }
+                    MoeInput("我的群昵称", vm.myName) { vm.myName = it }
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(15.dp)
+                    ) {
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("群头像", fontSize = 14.sp, modifier = Modifier.padding(bottom = 8.dp))
+                            Avatar(
+                                path = vm.avatarPath,
+                                name = vm.name,
+                                size = 72.dp,
+                                modifier = Modifier.clickable { avatarPicker.launch("image/*") }
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            MoeButton("上传") { avatarPicker.launch("image/*") }
+                        }
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("我的头像", fontSize = 14.sp, modifier = Modifier.padding(bottom = 8.dp))
+                            Avatar(
+                                path = looks.picks[LookStore.myAvatar(id)].orEmpty(),
+                                name = vm.myName.ifBlank { "我" },
+                                size = 72.dp,
+                                modifier = Modifier.clickable { showLook = true }
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            MoeButton("头像与头像框") { showLook = true }
+                        }
+                    }
                 }
-                RowDivider()
-                GroupedValueRow("对话记忆", "") { onOpenSummaries(id) }
+
+                MoeCard("🧠 AI大脑与设定") {
+                    FieldBlock("我的人设", vm.myPersona, minLines = 3) { vm.myPersona = it }
+                    MoeButton("👥 管理群成员（${memberCount + 1} 人）") { onOpenMembers(id) }
+                    MoeButton("😶 表情包") { onOpenStickers(id) }
+                    GroupedValueRow("关联世界书", if (linkedCount == 0) "-- 点击选择 --" else "已选 ${linkedCount} 本") {
+                        pickingBooks = true
+                    }
+                    ChatContextSection(id, time = false, nai = false, usage = false)
+                    FieldRow("上下文记忆条数", vm.maxMemory, KeyboardType.Number) { vm.maxMemory = it }
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        MoeInput("最少回复条数", vm.replyMin, Modifier.weight(1f), KeyboardType.Number) { vm.replyMin = it }
+                        Text("至", fontSize = 14.sp, modifier = Modifier.padding(bottom = 16.dp))
+                        MoeInput("最多回复条数", vm.replyMax, Modifier.weight(1f), KeyboardType.Number) { vm.replyMax = it }
+                    }
+                    ChatContextSection(id, link = false, time = false, nai = false)
+                }
+
+                MoeCard("🎮 玩法与模式") {
+                    GroupedSwitchRow("长期记忆总结", vm.summaryEnabled) { vm.summaryEnabled = it }
+                    if (vm.summaryEnabled) {
+                        Row(
+                            Modifier.padding(vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            MoeChip("自动总结", vm.summaryAuto) { vm.summaryAuto = true }
+                            MoeChip("手动总结", !vm.summaryAuto) { vm.summaryAuto = false }
+                        }
+                        FieldRow("触发条数", vm.summaryCount, KeyboardType.Number) { vm.summaryCount = it }
+                        FieldBlock("总结提示词", vm.summaryPrompt, minLines = 3) { vm.summaryPrompt = it }
+                    }
+                    MoeButton("查看/管理总结") { onOpenSummaries(id) }
+                    if (vm.summaryEnabled) ManualSummaryButton(id)
+                    ChatContextSection(id, link = false, nai = false, usage = false)
+                }
+
+                MoeCard("🎨 视觉美化") {
+                    ChatLookInline(id)
+                    ChatContextSection(id, link = false, time = false, usage = false)
+                }
+
+                MoeCard("💾 数据与操作") {
+                    ChatHistorySection(id, vm.name)
+                    MoeButton("🔍 查找聊天内容") {
+                        chatBefore = AppState.openChatId
+                        AppState.openChatId = id
+                        searching = true
+                    }
+                    MoeButton("删除群聊", danger = true) { confirmDelete = true }
+                }
+                Spacer(Modifier.height(80.dp))
             }
-            ChatLookSection(id)
-            ChatHistorySection(id, vm.name)
-            GroupedList {
-                GroupedActionRow("删除群聊", destructive = true) { confirmDelete = true }
-            }
+            Fab(
+                icon = "❌",
+                label = "取消",
+                brush = Brush.linearGradient(
+                    if (dark) listOf(Color(0xFF333333), Color(0xFF333333)) else listOf(Color.White, Color.White)
+                ),
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.align(Alignment.BottomStart).padding(25.dp),
+                onClick = onClose
+            )
+            Fab(
+                icon = "💾",
+                label = "保存",
+                brush = Brush.linearGradient(listOf(Color(0xFFA1C4FD), Color(0xFFC2E9FB))),
+                color = Color.White,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(25.dp),
+                onClick = { vm.save(onClose) }
+            )
+        }
+    }
+
+    if (searching) {
+        ChatSearchDialog {
+            searching = false
+            AppState.openChatId = chatBefore
+            if (ChatJump.target.value != null) onClose()
         }
     }
 
@@ -163,21 +251,6 @@ fun GroupEditScreen(
             emptyText = "还没有世界书",
             onConfirm = { vm.linkedIds = it; pickingBooks = false },
             onDismiss = { pickingBooks = false }
-        )
-    }
-
-    if (pickingMode) {
-        AppleChoiceDialog(
-            title = "总结方式",
-            options = listOf("auto" to "自动", "manual" to "手动"),
-            selected = setOf(if (vm.summaryAuto) "auto" else "manual"),
-            multi = false,
-            emptyText = "",
-            onConfirm = { picked ->
-                picked.firstOrNull()?.let { vm.summaryAuto = it == "auto" }
-                pickingMode = false
-            },
-            onDismiss = { pickingMode = false }
         )
     }
 

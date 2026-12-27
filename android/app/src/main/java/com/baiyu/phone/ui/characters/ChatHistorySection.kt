@@ -30,7 +30,7 @@ import org.json.JSONObject
 
 /** 设定页里的“导出 / 导入聊天记录”两行，单聊和群聊共用。导入会覆盖这个聊天现有的记录。 */
 @Composable
-internal fun ChatHistorySection(cid: String, name: String, extras: Boolean = true) {
+internal fun ChatHistorySection(cid: String, name: String) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val scope = rememberCoroutineScope()
     var incoming by remember { mutableStateOf<List<MessageEntity>?>(null) }
@@ -55,11 +55,6 @@ internal fun ChatHistorySection(cid: String, name: String, extras: Boolean = tru
                 notice = "导入失败：${e.message}"
             }
         }
-    }
-
-    if (extras) {
-        ChatContextSection(cid)
-        SparkRow(cid)
     }
 
     GroupedList {

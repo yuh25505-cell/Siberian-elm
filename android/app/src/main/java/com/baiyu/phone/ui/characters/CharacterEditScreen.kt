@@ -255,7 +255,7 @@ fun CharacterEditScreen(
                         ChatContextSection(id, link = false, time = false, usage = false)
                     }
                     MoeCard("💾 数据与操作") {
-                        ChatHistorySection(id, vm.name, extras = false)
+                        ChatHistorySection(id, vm.name)
                         MoeButton("🔍 查找聊天内容") {
                             chatBefore = AppState.openChatId
                             AppState.openChatId = id
@@ -357,9 +357,9 @@ fun CharacterEditScreen(
     }
 }
 
-/** 网页版右下、左下的两个圆形浮动按钮。 */
+/** 网页版右下、左下的两个圆形浮动按钮。群聊设置页也用这个。 */
 @Composable
-private fun Fab(
+internal fun Fab(
     icon: String,
     label: String,
     brush: Brush,
