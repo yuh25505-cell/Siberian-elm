@@ -65,7 +65,8 @@ internal fun StudioHistoryPage(records: List<StudioRecord>, onDelete: (String) -
     reading?.let { StudioNovelDialog(it.novel, onClose = { reading = null }) }
     deleting?.let { r ->
         AppleDialog(
-            title = "确定要删除这条故事记录吗？",
+            title = "删除记录",
+            message = "确定要删除这条故事记录吗？此操作不可撤销。",
             actions = listOf(
                 AppleAction("取消") { deleting = null },
                 AppleAction("删除", AppleAction.Style.Destructive) {
