@@ -22,9 +22,18 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** 设定页里的“记忆互通”“时间感知”和用量统计，单聊和群聊共用，改了马上生效。 */
+/**
+ * 设定页里的“记忆互通”“时间感知”和用量统计，单聊和群聊共用，改了马上生效。
+ * 单聊设置页按网页版分卡片，用后面几个开关只显示其中一部分。
+ */
 @Composable
-internal fun ChatContextSection(cid: String) {
+internal fun ChatContextSection(
+    cid: String,
+    link: Boolean = true,
+    time: Boolean = true,
+    nai: Boolean = true,
+    usage: Boolean = true
+) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val store = remember { LookStore.get(app) }
     val looks by store.value.collectAsStateWithLifecycle()
@@ -34,43 +43,47 @@ internal fun ChatContextSection(cid: String) {
     var editingTime by remember { mutableStateOf(false) }
     var badTime by remember { mutableStateOf(false) }
 
-    val link = ChatContext.decode(looks.picks[ChatContext.linkKey(cid)].orEmpty())
+    val linkage = ChatContext.decode(looks.picks[ChatContext.linkKey(cid)].orEmpty())
     val others = chats.filter { it.id != cid }
-    val linked = others.count { it.id in link.ids }
+    val linked = others.count { it.id in linkage.ids }
     val aware = looks.picks[ChatContext.timeOffKey(cid)] != "1"
     val custom = looks.picks[ChatContext.timeKey(cid)].orEmpty()
 
-    GroupedList {
-        GroupedValueRow("记忆互通", if (linked == 0) "无" else "$linked 个") { picking = true }
-        if (linked > 0) {
-            RowDivider()
-            FieldRow("互通条数", link.depth, androidx.compose.ui.text.input.KeyboardType.Number) {
-                store.pick(ChatContext.linkKey(cid), ChatContext.encode(link.copy(depth = it)))
+    if (link) {
+        GroupedList {
+            GroupedValueRow("记忆互通", if (linked == 0) "无" else "$linked 个") { picking = true }
+            if (linked > 0) {
+                RowDivider()
+                FieldRow("互通条数", linkage.depth, androidx.compose.ui.text.input.KeyboardType.Number) {
+                    store.pick(ChatContext.linkKey(cid), ChatContext.encode(linkage.copy(depth = it)))
+                }
             }
         }
     }
-    GroupedList {
-        GroupedSwitchRow("时间感知", aware) { store.pick(ChatContext.timeOffKey(cid), if (it) "" else "1") }
-        if (!aware) {
-            RowDivider()
-            GroupedValueRow("自定义时间", custom.ifBlank { "未设置" }) { editingTime = true }
+    if (time) {
+        GroupedList {
+            GroupedSwitchRow("时间感知", aware) { store.pick(ChatContext.timeOffKey(cid), if (it) "" else "1") }
+            if (!aware) {
+                RowDivider()
+                GroupedValueRow("自定义时间", custom.ifBlank { "未设置" }) { editingTime = true }
+            }
         }
     }
-    chats.firstOrNull { it.id == cid }?.let { NaiRoleSection(cid, it.name) }
-    if (chats.any { it.id == cid && it.isGroup }) {
+    if (nai) chats.firstOrNull { it.id == cid }?.let { NaiRoleSection(cid, it.name) }
+    if (time && chats.any { it.id == cid && it.isGroup }) {
         GroupActivitySection(cid)
     }
-    UsageRow(cid)
+    if (usage) UsageRow(cid)
 
     if (picking) {
         AppleChoiceDialog(
             title = "记忆互通",
             options = others.map { it.id to it.name },
-            selected = link.ids,
+            selected = linkage.ids,
             multi = true,
             emptyText = "没有可以链接的聊天",
             onConfirm = {
-                store.pick(ChatContext.linkKey(cid), ChatContext.encode(link.copy(ids = it)))
+                store.pick(ChatContext.linkKey(cid), ChatContext.encode(linkage.copy(ids = it)))
                 picking = false
             },
             onDismiss = { picking = false }

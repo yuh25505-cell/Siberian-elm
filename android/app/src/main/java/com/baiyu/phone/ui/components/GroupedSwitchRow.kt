@@ -19,15 +19,16 @@ import androidx.compose.ui.unit.sp
 /** 分组列表里的开关行：左边名字，右边苹果风格的绿色开关。 */
 @Composable
 fun GroupedSwitchRow(text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val moe = inMoe()
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(48.dp)
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = if (moe) 0.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(text, fontSize = 17.sp)
+        Text(text, fontSize = if (moe) 15.sp else 17.sp)
         Switch(
             checked = checked,
             onCheckedChange = onChange,

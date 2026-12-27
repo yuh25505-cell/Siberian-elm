@@ -30,7 +30,7 @@ import org.json.JSONObject
 
 /** 设定页里的“导出 / 导入聊天记录”两行，单聊和群聊共用。导入会覆盖这个聊天现有的记录。 */
 @Composable
-internal fun ChatHistorySection(cid: String, name: String) {
+internal fun ChatHistorySection(cid: String, name: String, extras: Boolean = true) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val scope = rememberCoroutineScope()
     var incoming by remember { mutableStateOf<List<MessageEntity>?>(null) }
@@ -57,17 +57,18 @@ internal fun ChatHistorySection(cid: String, name: String) {
         }
     }
 
-    ChatContextSection(cid)
-
-    SparkRow(cid)
+    if (extras) {
+        ChatContextSection(cid)
+        SparkRow(cid)
+    }
 
     GroupedList {
+        GroupedValueRow("导入聊天记录", "") { importer.launch("*/*") }
+        RowDivider()
         GroupedValueRow("导出聊天记录", "") {
             val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
             exporter.launch("[$name]-聊天记录-$date.json")
         }
-        RowDivider()
-        GroupedValueRow("导入聊天记录", "") { importer.launch("*/*") }
     }
 
     GroupedList {

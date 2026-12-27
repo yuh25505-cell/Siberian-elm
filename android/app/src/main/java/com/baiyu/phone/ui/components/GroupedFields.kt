@@ -31,6 +31,10 @@ fun FieldRow(
     secret: Boolean = false,
     onChange: (String) -> Unit
 ) {
+    if (inMoe()) {
+        MoeInput(label, value, keyboardType = keyboardType, secret = secret, onChange = onChange)
+        return
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -59,6 +63,10 @@ fun FieldRow(
 /** 分组列表里的多行输入：上面名字，下面一大块输入区。 */
 @Composable
 fun FieldBlock(label: String, value: String, minLines: Int = 4, onChange: (String) -> Unit) {
+    if (inMoe()) {
+        MoeInput(label, value, minLines = minLines, onChange = onChange)
+        return
+    }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
         Text(label, fontSize = 17.sp)
         BasicTextField(

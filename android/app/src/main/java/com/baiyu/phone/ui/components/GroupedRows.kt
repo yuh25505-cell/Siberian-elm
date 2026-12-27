@@ -23,6 +23,10 @@ import androidx.compose.ui.unit.sp
 /** 苹果“分组列表”的圆角白底块，里面放若干 GroupedRow。 */
 @Composable
 fun GroupedList(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    if (inMoe()) {
+        Column(modifier.fillMaxWidth()) { content() }
+        return
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -51,6 +55,10 @@ fun GroupedRow(text: String, checked: Boolean = false, onClick: () -> Unit) {
 /** 左边名字、右边当前值和小箭头，点一下进入选择。 */
 @Composable
 fun GroupedValueRow(text: String, value: String, onClick: () -> Unit) {
+    if (inMoe()) {
+        if (value.isEmpty()) MoeButton(text, onClick = onClick) else MoeSelect(text, value, onClick)
+        return
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -72,6 +80,10 @@ fun GroupedValueRow(text: String, value: String, onClick: () -> Unit) {
 /** 居中的整行按钮，删除类用红色。 */
 @Composable
 fun GroupedActionRow(text: String, destructive: Boolean = false, onClick: () -> Unit) {
+    if (inMoe()) {
+        MoeButton(text, danger = destructive, onClick = onClick)
+        return
+    }
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -89,6 +101,7 @@ fun GroupedActionRow(text: String, destructive: Boolean = false, onClick: () -> 
 
 @Composable
 fun RowDivider() {
+    if (inMoe()) return
     HorizontalDivider(
         modifier = Modifier.padding(start = 16.dp),
         color = MaterialTheme.colorScheme.outlineVariant
