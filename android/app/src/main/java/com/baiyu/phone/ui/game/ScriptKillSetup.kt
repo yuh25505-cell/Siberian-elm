@@ -85,10 +85,13 @@ internal fun ScriptKillSetup(vm: ScriptKillViewModel) {
             }
         }
         CaseButton("开始游戏 ${candidates.count { it.first.id in picked }}/${script.roles.size - 1}", Modifier.fillMaxWidth()) {
-            if (script.roles.none { it.isKiller }) {
+            val chosen = candidates.map { it.first }.filter { it.id in picked }
+            if (chosen.size != script.roles.size - 1) {
+                vm.message = "此剧本需要您邀请 ${script.roles.size - 1} 位AI或NPC玩家！"
+            } else if (script.roles.none { it.isKiller }) {
                 vm.message = "这个剧本还没有设置凶手"
             } else {
-                vm.start(script, candidates.map { it.first }.filter { it.id in picked }, free)
+                vm.start(script, chosen, free)
             }
         }
     }
