@@ -46,25 +46,25 @@ import com.baiyu.phone.ui.components.ScreenTopBar
 import kotlinx.coroutines.launch
 import java.io.File
 
-private data class IconDef(val id: String, val label: String, val glyph: String, val tint: Color)
+private data class IconDef(val id: String, val label: String)
 
 private val ICONS = listOf(
-    IconDef("qq", "QQ", "💬", Color(0xFF12B7F5)),
-    IconDef("book", "世界书", "📖", Color(0xFFFF9500)),
-    IconDef("phone", "查手机", "📱", Color(0xFF34C759)),
-    IconDef("weibo", "微博", "🌐", Color(0xFFE6162D)),
-    IconDef("forum", "圈子", "🟢", Color(0xFF2E9E5B)),
-    IconDef("love", "情侣空间", "💞", Color(0xFFFF6482)),
-    IconDef("x", "X社交", "✖️", Color(0xFF111111)),
-    IconDef("game", "游戏大厅", "🎮", Color(0xFF8E5CF6)),
-    IconDef("taobao", "桃宝", "🍑", Color(0xFFFF6A00)),
-    IconDef("date", "约会大作战", "💘", Color(0xFFAF52DE)),
-    IconDef("kk", "kk查岗", "🐱", Color(0xFFFF9FB5)),
-    IconDef("tutu", "兔兔记账", "🐰", Color(0xFF64D2FF)),
-    IconDef("api", "API设置", "🔑", Color(0xFF5E5CE6)),
-    IconDef("studio", "lrq小剧场", "🎬", Color(0xFFFF9F0A)),
-    IconDef("font", "字体", "Aa", Color(0xFF30B0C7)),
-    IconDef("look", "外观设置", "🎨", Color(0xFFFF375F))
+    IconDef("qq", "QQ"),
+    IconDef("book", "世界书"),
+    IconDef("phone", "查手机"),
+    IconDef("weibo", "微博"),
+    IconDef("forum", "圈子"),
+    IconDef("love", "情侣空间"),
+    IconDef("x", "X社交"),
+    IconDef("game", "游戏大厅"),
+    IconDef("taobao", "桃宝"),
+    IconDef("date", "约会大作战"),
+    IconDef("kk", "kk查岗"),
+    IconDef("tutu", "兔兔记账"),
+    IconDef("api", "API设置"),
+    IconDef("studio", "lrq小剧场"),
+    IconDef("font", "字体"),
+    IconDef("look", "外观设置")
 )
 
 /** 自定义图标：每个应用图标可以换成自己的图（相册或网址），也能恢复默认。 */
@@ -220,7 +220,7 @@ private fun IconRow(def: IconDef, path: String, onClick: () -> Unit) {
             modifier = Modifier
                 .size(40.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(def.tint),
+                .background(Color(0xFFF0F2F5)),
             contentAlignment = Alignment.Center
         ) {
             if (path.isNotBlank()) {
@@ -231,7 +231,12 @@ private fun IconRow(def: IconDef, path: String, onClick: () -> Unit) {
                     modifier = Modifier.matchParentSize()
                 )
             } else {
-                Text(def.glyph, fontSize = 20.sp)
+                AsyncImage(
+                    model = DESKTOP_ICON_URLS[def.id],
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.matchParentSize()
+                )
             }
         }
         Text(
