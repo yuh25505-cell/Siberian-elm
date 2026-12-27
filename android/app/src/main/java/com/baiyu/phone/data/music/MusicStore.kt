@@ -10,8 +10,16 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-/** 一首歌。local 为 true 时 url 是应用里保存的文件名，否则是网络链接。 */
-data class Track(val id: String, val name: String, val artist: String, val url: String, val local: Boolean, val lrc: String = "")
+/** 一首歌。local 为 true 时 url 是应用里保存的文件名，否则是网络链接。cover 是图片链接或应用里的文件名。 */
+data class Track(
+    val id: String,
+    val name: String,
+    val artist: String,
+    val url: String,
+    val local: Boolean,
+    val lrc: String = "",
+    val cover: String = "",
+)
 
 /** 悬浮歌词条设置。color 为空表示跟随日间/夜间。 */
 data class LyricsBar(
@@ -40,6 +48,9 @@ class MusicStore private constructor(private val context: Context) {
     /** 播放器要用的地址。 */
     fun source(t: Track): String = if (t.local) File(dir, t.url).absolutePath else t.url
 
+    /** 封面图片给界面用的地址。 */
+    fun coverModel(t: Track): Any = if (t.cover.startsWith("http")) t.cover else File(dir, t.cover)
+
     fun addUrl(name: String, artist: String, url: String): String {
         val id = newId()
         save(state.value.copy(tracks = state.value.tracks + Track(id, name, artist, url, false)))
@@ -48,6 +59,32 @@ class MusicStore private constructor(private val context: Context) {
 
     fun setLyrics(id: String, lrc: String) =
         save(state.value.copy(tracks = state.value.tracks.map { if (it.id == id) it.copy(lrc = lrc) else it }))
+
+    fun setCoverUrl(id: String, url: String) {
+        removeCoverFile(state.value.tracks.firstOrNull { it.id == id })
+        save(state.value.copy(tracks = state.value.tracks.map { if (it.id == id) it.copy(cover = url) else it }))
+    }
+
+    /** 把相册里的图片复制进应用当封面。要在后台线程调用。 */
+    fun setCoverFile(id: String, uri: Uri): Boolean {
+        val name = "cover_" + newId()
+        val file = File(dir, name)
+        val ok = runCatching {
+            dir.mkdirs()
+            context.contentResolver.openInputStream(uri)!!.use { input -> file.outputStream().use { input.copyTo(it) } }
+            file.length() in 1..MAX_BYTES
+        }.getOrDefault(false)
+        if (!ok) {
+            file.delete()
+            return false
+        }
+        setCoverUrl(id, name)
+        return true
+    }
+
+    private fun removeCoverFile(t: Track?) {
+        if (t != null && t.cover.isNotEmpty() && !t.cover.startsWith("http")) File(dir, t.cover).delete()
+    }
 
     fun setMode(mode: String) = save(state.value.copy(mode = mode))
 
@@ -70,6 +107,7 @@ class MusicStore private constructor(private val context: Context) {
 
     fun delete(t: Track) {
         if (t.local) File(dir, t.url).delete()
+        removeCoverFile(t)
         save(state.value.copy(tracks = state.value.tracks.filter { it.id != t.id }))
     }
 
@@ -82,12 +120,17 @@ class MusicStore private constructor(private val context: Context) {
         save(state.value.copy(seconds = map + (chatId to (map[chatId] ?: 0L) + n)))
     }
 
-    /** 备份：本地歌曲连文件内容一起带走。 */
+    /** 备份：本地歌曲和本地封面连文件内容一起带走。 */
     fun export(): JSONObject {
         val o = encode(state.value)
         val arr = o.getJSONArray("tracks")
         for (i in 0 until arr.length()) {
             val t = arr.getJSONObject(i)
+            val cover = t.optString("cover")
+            if (cover.isNotEmpty() && !cover.startsWith("http")) {
+                val image = File(dir, cover)
+                if (image.exists()) t.put("coverData", Base64.encodeToString(image.readBytes(), Base64.NO_WRAP))
+            }
             if (!t.optBoolean("local")) continue
             val file = File(dir, t.optString("url"))
             if (file.exists()) t.put("data", Base64.encodeToString(file.readBytes(), Base64.NO_WRAP))
@@ -110,6 +153,10 @@ class MusicStore private constructor(private val context: Context) {
             if (t.optBoolean("local") && data.isNotEmpty()) {
                 runCatching { File(dir, File(t.optString("url")).name).writeBytes(Base64.decode(data, Base64.NO_WRAP)) }
             }
+            val image = t.optString("coverData")
+            if (image.isNotEmpty()) {
+                runCatching { File(dir, File(t.optString("cover")).name).writeBytes(Base64.decode(image, Base64.NO_WRAP)) }
+            }
         }
         save(decode(o))
     }
@@ -126,7 +173,8 @@ class MusicStore private constructor(private val context: Context) {
 
     private fun encode(s: MusicState): JSONObject {
         val tracks = s.tracks.map {
-            JSONObject().put("id", it.id).put("name", it.name).put("artist", it.artist).put("url", it.url).put("local", it.local).put("lrc", it.lrc)
+            JSONObject().put("id", it.id).put("name", it.name).put("artist", it.artist).put("url", it.url)
+                .put("local", it.local).put("lrc", it.lrc).put("cover", it.cover)
         }
         val seconds = JSONObject()
         s.seconds.forEach { (k, v) -> seconds.put(k, v) }
@@ -139,7 +187,10 @@ class MusicStore private constructor(private val context: Context) {
     private fun decode(o: JSONObject): MusicState {
         val arr = o.optJSONArray("tracks") ?: JSONArray()
         val tracks = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.map {
-            Track(it.optString("id"), it.optString("name"), it.optString("artist"), it.optString("url"), it.optBoolean("local"), it.optString("lrc"))
+            Track(
+                it.optString("id"), it.optString("name"), it.optString("artist"), it.optString("url"),
+                it.optBoolean("local"), it.optString("lrc"), it.optString("cover"),
+            )
         }
         val sec = o.optJSONObject("seconds") ?: JSONObject()
         val seconds = sec.keys().asSequence().associateWith { sec.optLong(it) }

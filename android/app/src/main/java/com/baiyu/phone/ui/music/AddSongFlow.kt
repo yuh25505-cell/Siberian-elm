@@ -14,9 +14,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** 添加歌曲的一串弹窗。要一直挂在页面上，open 为 true 时开始。 */
+/**
+ * 添加歌曲的一串弹窗。要一直挂在页面上，open 为 true 时开始。
+ * start 写 file / url / search 时跳过选择框，直接走对应那一步。
+ */
 @Composable
-internal fun AddSongFlow(open: Boolean, onAdded: (String) -> Unit = {}, onClose: () -> Unit) {
+internal fun AddSongFlow(open: Boolean, onAdded: (String) -> Unit = {}, start: String = "", onClose: () -> Unit) {
     val context = LocalContext.current
     val store = remember { MusicStore.get(context) }
     val scope = rememberCoroutineScope()
@@ -47,7 +50,16 @@ internal fun AddSongFlow(open: Boolean, onAdded: (String) -> Unit = {}, onClose:
         fileName = ""
     }
 
-    if (open) {
+    if (open && start.isNotEmpty()) {
+        LaunchedEffect(start) {
+            onClose()
+            when (start) {
+                "file" -> picker.launch("audio/*")
+                "url" -> askUrl = true
+                else -> askWord = true
+            }
+        }
+    } else if (open) {
         AppleDialog(
             title = "添加歌曲",
             actions = listOf(

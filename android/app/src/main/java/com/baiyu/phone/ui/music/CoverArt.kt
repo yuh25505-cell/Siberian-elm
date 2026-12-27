@@ -4,7 +4,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
+import com.baiyu.phone.data.music.MusicStore
 import com.baiyu.phone.data.music.Track
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -29,9 +31,19 @@ private fun findCover(t: Track): String? {
     return null
 }
 
-/** 唱片上的封面。本地歌曲和找不到封面时不显示，露出原来的彩色唱片。 */
+/** 唱片上的封面。自己设过的优先；否则网络歌曲按歌名现找，找不到就露出彩色唱片。 */
 @Composable
 internal fun CoverArt(track: Track) {
+    val context = LocalContext.current
+    if (track.cover.isNotEmpty()) {
+        AsyncImage(
+            model = MusicStore.get(context).coverModel(track),
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop
+        )
+        return
+    }
     if (track.local) return
     var url by remember(track.id) { mutableStateOf<String?>(null) }
     LaunchedEffect(track.id) { url = withContext(Dispatchers.IO) { findCover(track) } }

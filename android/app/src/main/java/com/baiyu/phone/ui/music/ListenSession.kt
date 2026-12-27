@@ -35,6 +35,15 @@ internal object ListenSession {
     /** 当前播到第几秒。 */
     fun position(): Double = if (ready) (player?.currentPosition ?: 0) / 1000.0 else 0.0
 
+    /** 当前这首一共多少秒。 */
+    fun duration(): Double = if (ready) (player?.duration ?: 0).coerceAtLeast(0) / 1000.0 else 0.0
+
+    /** 点进度条跳到对应位置，fraction 是 0 到 1。 */
+    fun seek(fraction: Float) {
+        val p = player ?: return
+        if (ready && p.duration > 0) p.seekTo((p.duration * fraction.coerceIn(0f, 1f)).toInt())
+    }
+
     fun open(music: MusicStore, id: String) {
         if (chatId != id) end()
         store = music
