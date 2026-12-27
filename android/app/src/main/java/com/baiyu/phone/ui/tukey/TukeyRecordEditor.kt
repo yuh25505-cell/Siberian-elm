@@ -206,6 +206,7 @@ internal fun RecordEditor(ts: TukeyState, onClose: () -> Unit, onSaved: () -> Un
             onDone = { name, icon ->
                 app.tukey.addCategory(type, name, icon)
                 addCategory = false
+                error = "分类 \"$name\" 添加成功！"
             },
             onCancel = { addCategory = false }
         )
