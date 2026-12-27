@@ -47,6 +47,7 @@ import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.common.AppState
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.entity.MessageStatus
+import com.baiyu.phone.data.favorite.FavoriteStore
 import com.baiyu.phone.data.lovers.LoversStore
 import com.baiyu.phone.data.settings.LookStore
 import com.baiyu.phone.data.settings.Relation
@@ -65,8 +66,10 @@ import com.baiyu.phone.domain.template.TplSection
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.AppleInputDialog
-import com.baiyu.phone.ui.components.ScreenTopBar
 import com.baiyu.phone.ui.components.roleTags
+import com.baiyu.phone.ui.music.ListenPage
+
+private const val CHAT_FAVORITE_SOURCE = "来自聊天"
 
 @Composable
 fun ChatScreen(
@@ -109,6 +112,7 @@ fun ChatScreen(
     var showVoice by remember { mutableStateOf(false) }
     var showNotice by remember { mutableStateOf(false) }
     var showStickers by remember { mutableStateOf(false) }
+    var listen by remember { mutableStateOf(false) }
     var attachMenu by remember { mutableStateOf(false) }
     var inviteMsg by remember { mutableStateOf<MessageEntity?>(null) }
     val loveSpaces by LoversStore.get(app).spaces.collectAsStateWithLifecycle()
@@ -213,24 +217,57 @@ fun ChatScreen(
     }
     val onTitle: (() -> Unit)? = if (!isGroup && !busy) ({ editStatus = true }) else null
 
-    /** 顶部栏右边的菜单：重新生成、公告/心声、设定。 */
+    val reroll: () -> Unit = {
+        when {
+            busy || !friend -> Unit
+            !vm.apiReady() -> needApi = true
+            else -> vm.reroll { notice = "提示" to "请在AI回复后使用此功能。" }
+        }
+    }
+    val openSettings: () -> Unit = { if (isGroup) onOpenGroup(cid) else onOpenCharacter(cid) }
+
+    val nameOf: (MessageEntity) -> String = { m ->
+        when {
+            m.role == "user" -> if (isGroup) myName else "我"
+            isGroup -> members[m.sender]?.name ?: "成员"
+            else -> vm.characterName()
+        }
+    }
+
+    val pickedMessages: () -> List<MessageEntity> = {
+        items.itemSnapshotList.items
+            .filter { it.id in picked && it.status != MessageStatus.PENDING }
+            .sortedBy { it.createdAt }
+    }
+
+    val favoritePicked: () -> Unit = {
+        val store = FavoriteStore.get(app)
+        var added = 0
+        pickedMessages().forEach { m ->
+            val author = nameOf(m)
+            val text = if (m.type == "text") m.content else BubblePreview.snippet(m.type, m.content)
+            val had = store.items.value.any {
+                it.source == CHAT_FAVORITE_SOURCE && it.author == author && it.text == text
+            }
+            if (!had) {
+                store.add(CHAT_FAVORITE_SOURCE, author, text)
+                added++
+            }
+        }
+        picked = emptySet()
+        notice = "提示" to if (added > 0) "已成功收藏 $added 条消息！" else "选中的消息均已收藏过。"
+    }
+
+    /** 只给“自己排过顶栏的模板”用的文字菜单。 */
     val menuButtons: @Composable () -> Unit = {
         Row {
-            TextButton(onClick = {
-                when {
-                    busy || !friend -> Unit
-                    !vm.apiReady() -> needApi = true
-                    else -> vm.reroll { notice = "提示" to "请在AI回复后使用此功能。" }
-                }
-            }) { Text("重新生成", fontSize = 16.sp) }
+            TextButton(onClick = reroll) { Text("重新生成", fontSize = 16.sp) }
             if (isGroup) {
                 TextButton(onClick = { showNotice = true }) { Text("公告", fontSize = 16.sp) }
             } else {
                 TextButton(onClick = { showVoice = true }) { Text("心声", fontSize = 16.sp) }
             }
-            TextButton(onClick = {
-                if (isGroup) onOpenGroup(cid) else onOpenCharacter(cid)
-            }) { Text("设定", fontSize = 16.sp) }
+            TextButton(onClick = openSettings) { Text("设定", fontSize = 16.sp) }
         }
     }
 
@@ -246,23 +283,23 @@ fun ChatScreen(
                 when (section) {
                     TplSection.TOP -> {
                         if (selecting) {
-                            SelectionBar(
+                            WebSelectionBar(
                                 count = picked.size,
-                                onShare = {
-                                    sharing = items.itemSnapshotList.items
-                                        .filter { it.id in picked && it.status != MessageStatus.PENDING }
-                                        .sortedBy { it.createdAt }
-                                        .ifEmpty { null }
-                                },
-                                onDelete = { confirmDelete = true },
-                                onCancel = { picked = emptySet() }
+                                onCancel = { picked = emptySet() },
+                                onFavorite = favoritePicked,
+                                onShare = { sharing = pickedMessages().ifEmpty { null } },
+                                onDelete = { confirmDelete = true }
                             )
                         } else if (template.top == DEFAULT_TOP) {
-                            ScreenTopBar(
+                            WebChatTopBar(
                                 title = title,
-                                onTitleClick = onTitle,
-                                subtitle = statusLine,
-                                trailing = menuButtons
+                                isGroup = isGroup,
+                                statusLine = statusLine,
+                                onTitle = onTitle,
+                                onNotice = { showNotice = true },
+                                onVoice = { showVoice = true },
+                                onListen = { listen = true },
+                                onSettings = openSettings
                             )
                         } else {
                             ChatTopBar(
@@ -298,8 +335,8 @@ fun ChatScreen(
                                 state = listState,
                                 reverseLayout = true,
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                contentPadding = PaddingValues(horizontal = 15.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(20.dp)
                             ) {
                                 items(count = items.itemCount, key = items.itemKey { it.id }) { index ->
                                     items[index]?.let { m ->
@@ -367,27 +404,37 @@ fun ChatScreen(
                             onReject = { RelationFlow.reject(app, cid) }
                         )
                     } else {
-                        InputBar(
-                            busy = busy,
-                            replyLabel = replyTo?.let {
-                                "回复 ${vm.senderName(it)}: ${BubblePreview.snippet(it.type, it.content)}"
-                            },
-                            stickerOpen = showStickers,
-                            onCancelReply = vm::cancelQuote,
-                            onPlus = { showStickers = false; attachMenu = true },
-                            onToggleStickers = { showStickers = !showStickers },
-                            onFocus = { showStickers = false },
-                            onSend = { text -> guard { vm.send(text) } },
-                            onWait = { if (vm.apiReady()) vm.requestReply() else needApi = true },
-                            onStop = vm::stop,
-                            panel = stickerPanel,
-                            parts = template.input,
-                            atBottom = template.sections.last() == TplSection.INPUT
-                        )
+                        CompositionLocalProvider(
+                            LocalReroll provides reroll,
+                            LocalDescribePhoto provides { photoInput = true },
+                            LocalUploadImage provides { photoPicker.launch("image/*") }
+                        ) {
+                            InputBar(
+                                busy = busy,
+                                replyLabel = replyTo?.let {
+                                    "回复 ${vm.senderName(it)}: ${BubblePreview.snippet(it.type, it.content)}"
+                                },
+                                stickerOpen = showStickers,
+                                onCancelReply = vm::cancelQuote,
+                                onPlus = { showStickers = false; attachMenu = true },
+                                onToggleStickers = { showStickers = !showStickers },
+                                onFocus = { showStickers = false },
+                                onSend = { text -> guard { vm.send(text) } },
+                                onWait = { if (vm.apiReady()) vm.requestReply() else needApi = true },
+                                onStop = vm::stop,
+                                panel = stickerPanel,
+                                parts = template.input,
+                                atBottom = template.sections.last() == TplSection.INPUT
+                            )
+                        }
                     }
                 }
             }
         }
+    }
+
+    if (listen) {
+        ListenPage(onClose = { listen = false })
     }
 
     if (editStatus) {
@@ -488,11 +535,11 @@ fun ChatScreen(
 
     if (photoInput) {
         AppleInputDialog(
-            title = "描述你要发的照片",
+            title = "发送照片",
             initial = "",
             confirmText = "发送",
             multiline = true,
-            onConfirm = { text -> guard { vm.sendPhoto(text.trim()) }; photoInput = false },
+            onConfirm = { text -> if (text.isNotBlank()) guard { vm.sendPhoto(text.trim()) }; photoInput = false },
             onDismiss = { photoInput = false }
         )
     }
@@ -658,13 +705,7 @@ fun ChatScreen(
         ShareRecordPage(
             sourceId = cid,
             messages = list,
-            nameOf = { m ->
-                when {
-                    m.role == "user" -> if (isGroup) myName else "我"
-                    isGroup -> members[m.sender]?.name ?: "成员"
-                    else -> vm.characterName()
-                }
-            },
+            nameOf = nameOf,
             onClose = { sharing = null },
             onSent = { count ->
                 sharing = null

@@ -98,7 +98,7 @@ internal fun WebChatTopBar(
         Column(
             Modifier
                 .align(Alignment.Center)
-                .fillMaxWidth(0.45f)
+                .fillMaxWidth(0.4f)
                 .then(if (onTitle != null) Modifier.clickable(onClick = onTitle) else Modifier),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -123,5 +123,44 @@ internal fun WebChatTopBar(
                 statusLine()
             }
         }
+    }
+}
+
+@Composable
+private fun BarText(text: String, color: Color, onClick: () -> Unit) {
+    Text(text, fontSize = 16.sp, color = color, modifier = Modifier.clickable(onClick = onClick).padding(8.dp))
+}
+
+/** 多选时的顶栏：取消、已选条数、收藏、分享、删除。 */
+@Composable
+internal fun WebSelectionBar(
+    count: Int,
+    onCancel: () -> Unit,
+    onFavorite: () -> Unit,
+    onShare: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    Box(
+        Modifier.fillMaxWidth().background(webHeaderBg()).padding(horizontal = 12.dp, vertical = 8.dp)
+    ) {
+        Row(
+            Modifier.fillMaxWidth().height(40.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            BarText("取消", accent, onCancel)
+            Row {
+                BarText("收藏", accent, onFavorite)
+                BarText("分享", accent, onShare)
+                BarText("删除", Color(0xFFFF3B30), onDelete)
+            }
+        }
+        Text(
+            "已选 $count 条",
+            fontSize = 16.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.align(Alignment.Center)
+        )
     }
 }
