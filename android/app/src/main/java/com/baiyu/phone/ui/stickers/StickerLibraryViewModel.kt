@@ -45,6 +45,11 @@ class StickerLibraryViewModel(app: BaiyuApp, val kind: String, cid: String) : Vi
         viewModelScope.launch { repo.delete(listOf(id)) }
     }
 
+    /** 新建一个分类，把这些表情直接移进去。 */
+    fun moveToNew(ids: List<String>, name: String) {
+        viewModelScope.launch { repo.move(ids, repo.addCategory(name)) }
+    }
+
     fun addCategory(name: String) {
         viewModelScope.launch { repo.addCategory(name) }
     }

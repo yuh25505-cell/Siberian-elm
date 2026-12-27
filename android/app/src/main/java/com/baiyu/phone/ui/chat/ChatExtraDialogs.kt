@@ -47,7 +47,7 @@ fun PatDialog(name: String, onConfirm: (String) -> Unit, onDismiss: () -> Unit) 
     }
 }
 
-/** 转账：金额必填，备注可不填。金额不对时点“转账”没有反应。 */
+/** 转账：金额必填，备注可不填。金额不对时点“确认转账”没有反应。 */
 @Composable
 fun TransferDialog(name: String, onConfirm: (Double, String) -> Unit, onDismiss: () -> Unit) {
     var amount by remember { mutableStateOf("") }
@@ -56,28 +56,31 @@ fun TransferDialog(name: String, onConfirm: (Double, String) -> Unit, onDismiss:
         onDismiss = onDismiss,
         actions = listOf(
             AppleAction("取消", onClick = onDismiss),
-            AppleAction("转账", AppleAction.Style.Bold) {
+            AppleAction("确认转账", AppleAction.Style.Bold) {
                 val v = amount.toDoubleOrNull()
                 if (v != null && v >= 0.01) onConfirm(Math.round(v * 100) / 100.0, note.trim())
             }
         )
     ) {
         Text(
-            text = "转账给 $name",
+            text = "给Ta一个惊喜！",
             fontSize = 17.sp,
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.Center
         )
+        val label = MaterialTheme.colorScheme.onSurfaceVariant
+        Text("转账金额", fontSize = 13.sp, color = label, modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp))
         DialogField(
             value = amount,
             onChange = { s ->
                 if (s.length <= 10 && s.count { it == '.' } <= 1 && s.all { it.isDigit() || it == '.' }) amount = s
             },
-            hint = "金额",
+            hint = "0.00",
             type = KeyboardType.Decimal,
-            modifier = Modifier.padding(top = 12.dp)
+            modifier = Modifier
         )
-        DialogField(note, { note = it }, "备注（可选）", KeyboardType.Text, Modifier.padding(top = 8.dp))
+        Text("备注 (可选)", fontSize = 13.sp, color = label, modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp))
+        DialogField(note, { note = it.take(20) }, "留下你的小心思~", KeyboardType.Text, Modifier)
     }
 }
 

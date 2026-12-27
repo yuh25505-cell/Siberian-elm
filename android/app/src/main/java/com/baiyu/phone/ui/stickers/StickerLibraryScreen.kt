@@ -45,7 +45,6 @@ import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.data.entity.StickerEntity
 import com.baiyu.phone.data.entity.StickerKind
 import com.baiyu.phone.ui.components.AppleAction
-import com.baiyu.phone.ui.components.AppleChoiceDialog
 import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.AppleInputDialog
 import com.baiyu.phone.ui.components.CategoryChips
@@ -260,18 +259,15 @@ fun StickerLibraryScreen(kind: String, cid: String) {
     }
 
     if (movingPicked) {
-        AppleChoiceDialog(
-            title = "移动到",
-            options = tabs,
-            selected = emptySet(),
-            multi = false,
-            emptyText = "",
-            onConfirm = { choice ->
-                choice.firstOrNull()?.let { target ->
-                    picked.forEach { vm.move(it, target) }
-                    picked = emptySet()
-                    editing = false
-                }
+        MoveStickerDialog(
+            tabs = tabs,
+            current = null,
+            onConfirm = { target, newName ->
+                val ids = picked.toList()
+                if (newName.isNotEmpty()) vm.moveToNew(ids, newName)
+                else if (target != null) ids.forEach { vm.move(it, target) }
+                picked = emptySet()
+                editing = false
                 movingPicked = false
             },
             onDismiss = { movingPicked = false }
@@ -369,14 +365,12 @@ fun StickerLibraryScreen(kind: String, cid: String) {
     }
 
     moving?.let { s ->
-        AppleChoiceDialog(
-            title = "移动到",
-            options = tabs,
-            selected = setOf(s.categoryId),
-            multi = false,
-            emptyText = "",
-            onConfirm = { choice ->
-                vm.move(s.id, choice.firstOrNull() ?: s.categoryId)
+        MoveStickerDialog(
+            tabs = tabs,
+            current = s.categoryId,
+            onConfirm = { target, newName ->
+                if (newName.isNotEmpty()) vm.moveToNew(listOf(s.id), newName)
+                else if (target != null) vm.move(s.id, target)
                 moving = null
             },
             onDismiss = { moving = null }

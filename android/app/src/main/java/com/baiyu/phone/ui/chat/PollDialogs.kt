@@ -87,7 +87,7 @@ fun PollCreateDialog(
                             color = MaterialTheme.colorScheme.error,
                             modifier = Modifier
                                 .clickable {
-                                    if (options.size > 2) options.removeAt(i) else onInvalid("投票至少需要遄2个选项。")
+                                    if (options.size > 2) options.removeAt(i) else onInvalid("投票至少需要2个选项。")
                                 }
                                 .padding(start = 12.dp, end = 4.dp)
                         )

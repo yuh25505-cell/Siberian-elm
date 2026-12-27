@@ -99,8 +99,10 @@ class StickerRepository(
         ids.chunked(500).forEach { dao.deleteMany(it) }
     }
 
-    suspend fun addCategory(name: String) {
-        catDao.save(StickerCategoryEntity(newId(), name, System.currentTimeMillis()))
+    suspend fun addCategory(name: String): String {
+        val id = newId()
+        catDao.save(StickerCategoryEntity(id, name, System.currentTimeMillis()))
+        return id
     }
 
     suspend fun renameCategory(id: String, name: String) = catDao.rename(id, name)
