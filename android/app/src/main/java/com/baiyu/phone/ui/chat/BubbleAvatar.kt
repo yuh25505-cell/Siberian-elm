@@ -1,6 +1,5 @@
 package com.baiyu.phone.ui.chat
 
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -24,8 +23,8 @@ fun BubbleAvatar(m: MessageEntity, speaker: Speaker?, myName: String, modifier: 
     val looks by LookStore.get(app).value.collectAsStateWithLifecycle()
     val cid = m.characterId
     val style = side.avatar
-    val size = (style.size ?: 36).dp
-    val shape = style.radius?.let { RoundedCornerShape(it.dp) } ?: CircleShape
+    val size = (style.size ?: 38).dp
+    val shape = style.radius?.let { RoundedCornerShape(it.dp) } ?: RoundedCornerShape(percent = 20)
     when {
         m.role == "user" -> FramedAvatar(
             looks.picks[LookStore.myAvatar(cid)].orEmpty(), myName, size,

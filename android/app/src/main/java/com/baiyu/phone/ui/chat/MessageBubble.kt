@@ -43,6 +43,9 @@ import com.baiyu.phone.ui.components.RoleTag
 import com.baiyu.phone.ui.components.RoleTagData
 import com.baiyu.phone.ui.components.StickerImage
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /** 群聊里一条消息是谁说的：名字（设过群昵称就是群昵称）、头像图片路径、名字旁的身份标签。单聊不用传。 */
 data class Speaker(
@@ -251,22 +254,31 @@ private fun SideBubble(
     val cardText = cardStyle?.text?.current()
     val borderColor = (cardStyle?.borderColor ?: styled.borderColor)?.current()
     val borderWidth = cardStyle?.borderWidth ?: styled.borderWidth ?: 0
-    val corner = RoundedCornerShape((cardStyle?.radius ?: styled.radius ?: 18).dp)
+    val radius = cardStyle?.radius ?: styled.radius
+    // 没改过圆角时用网页版的形状：靠头像的那个上角小一点。
+    val corner = when {
+        radius != null -> RoundedCornerShape(radius.dp)
+        link != null || location != null -> RoundedCornerShape(12.dp)
+        isUser -> RoundedCornerShape(topStart = 8.dp, topEnd = 2.dp, bottomEnd = 8.dp, bottomStart = 8.dp)
+        else -> RoundedCornerShape(topStart = 2.dp, topEnd = 8.dp, bottomEnd = 8.dp, bottomStart = 8.dp)
+    }
     val background = when {
         pictureOnly -> Color.Transparent
         link != null || location != null -> cardStyle?.fill?.current() ?: colors.surface
-        isUser -> templateFill ?: theme?.mine ?: colors.primary
-        else -> templateFill ?: theme?.other ?: colors.surface
+        isUser -> templateFill ?: theme?.mine ?: Color.White.copy(alpha = 0.75f)
+        else -> templateFill ?: theme?.other ?: Color.White.copy(alpha = 0.7f)
     }
+    val webText = Color(0xFF585858)
     val textColor = when {
         link != null || location != null -> if (isUser) Color.White else colors.onSurface
-        isUser -> templateText ?: theme?.mineText ?: Color.White
+        isUser -> templateText ?: theme?.mineText ?: webText
         m.status == MessageStatus.ERROR -> colors.error
-        else -> templateText ?: theme?.otherText ?: colors.onSurface
+        else -> templateText ?: theme?.otherText ?: webText
     }
     val quote = remember(m.extra, m.type) {
         if (m.type == MessageType.TEXT) QuoteCodec.decode(m.extra) else null
     }
+    val time = remember(m.createdAt) { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(m.createdAt)) }
     val avatar: @Composable () -> Unit = {
         if (isUser) {
             BubbleAvatar(m, speaker, myName)
@@ -277,6 +289,9 @@ private fun SideBubble(
             )
         }
     }
+    val timeLabel: @Composable () -> Unit = {
+        Text(time, fontSize = 11.sp, color = Color(0xFF999999), maxLines = 1, modifier = Modifier.padding(bottom = 5.dp))
+    }
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
@@ -284,7 +299,7 @@ private fun SideBubble(
     ) {
         if (side.showAvatar && avatarFirst) {
             avatar()
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(12.dp))
         }
         Column(horizontalAlignment = if (isUser) Alignment.End else Alignment.Start) {
             if (speaker != null && showSpeaker) {
@@ -304,76 +319,80 @@ private fun SideBubble(
                     speaker.tags.forEach { RoleTag(it) }
                 }
             }
-            Box(
-                modifier = Modifier
-                    .widthIn(max = 250.dp)
-                    .clip(corner)
-                    .background(background)
-                    .then(
-                        if (pictureOnly || borderWidth == 0) {
-                            Modifier
-                        } else {
-                            Modifier.border(borderWidth.dp, borderColor ?: colors.outlineVariant, corner)
-                        }
-                    )
-                    .combinedClickable(
-                        onClick = { if (link != null && !selecting) reading = true else onTap() },
-                        onLongClick = onLongPress
-                    )
-                    .padding(
-                        horizontal = if (pictureOnly) 0.dp else 14.dp,
-                        vertical = if (pictureOnly) 0.dp else 10.dp
-                    )
-            ) {
-                when (m.type) {
-                    MessageType.VOICE -> {
-                        Revealable(
-                            title = "▶  ${(m.content.length / 3).coerceIn(1, 60)}″",
-                            detail = m.content,
-                            open = open,
-                            color = textColor
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (isUser) timeLabel()
+                Box(
+                    modifier = Modifier
+                        .widthIn(max = 230.dp)
+                        .clip(corner)
+                        .background(background)
+                        .then(
+                            if (pictureOnly || borderWidth == 0) {
+                                Modifier
+                            } else {
+                                Modifier.border(borderWidth.dp, borderColor ?: colors.outlineVariant, corner)
+                            }
                         )
-                        VoicePlayback(m)
-                    }
-                    MessageType.IMAGE, MessageType.NAI_IMAGE -> if (realPhoto) {
-                        StickerImage(m.extra, 200.dp, Modifier.clip(RoundedCornerShape(16.dp)))
-                    } else {
-                        Revealable(
-                            title = "🖼  图片",
-                            detail = m.content,
-                            open = open,
-                            color = textColor
+                        .combinedClickable(
+                            onClick = { if (link != null && !selecting) reading = true else onTap() },
+                            onLongClick = onLongPress
                         )
-                    }
-                    MessageType.STICKER -> if (stickerImage) {
-                        StickerImage(m.extra, 120.dp, Modifier.clip(RoundedCornerShape(12.dp)))
-                    } else {
-                        Text(
-                            text = "[表情] ${m.content}",
-                            color = textColor,
-                            fontSize = size.sp
+                        .padding(
+                            horizontal = if (pictureOnly) 0.dp else 12.dp,
+                            vertical = if (pictureOnly) 0.dp else 8.dp
                         )
-                    }
-                    else -> if (link != null) {
-                        CardText(cardText) { ShareLinkBody(link) }
-                    } else if (location != null) {
-                        CardText(cardText) { LocationBody(location, isUser, myName) }
-                    } else {
-                        Column {
-                            if (quote != null) QuoteBlock(quote, textColor)
-                            Text(
-                                text = m.content.ifEmpty { "…" },
-                                color = textColor,
-                                fontSize = size.sp,
-                                lineHeight = (size + 6).sp
+                ) {
+                    when (m.type) {
+                        MessageType.VOICE -> {
+                            Revealable(
+                                title = "▶  ${(m.content.length / 3).coerceIn(1, 60)}″",
+                                detail = m.content,
+                                open = open,
+                                color = textColor
                             )
+                            VoicePlayback(m)
+                        }
+                        MessageType.IMAGE, MessageType.NAI_IMAGE -> if (realPhoto) {
+                            StickerImage(m.extra, 200.dp, Modifier.clip(RoundedCornerShape(10.dp)))
+                        } else {
+                            Revealable(
+                                title = "🖼  图片",
+                                detail = m.content,
+                                open = open,
+                                color = textColor
+                            )
+                        }
+                        MessageType.STICKER -> if (stickerImage) {
+                            StickerImage(m.extra, 120.dp, Modifier.clip(RoundedCornerShape(12.dp)))
+                        } else {
+                            Text(
+                                text = "[表情] ${m.content}",
+                                color = textColor,
+                                fontSize = size.sp
+                            )
+                        }
+                        else -> if (link != null) {
+                            CardText(cardText) { ShareLinkBody(link) }
+                        } else if (location != null) {
+                            CardText(cardText) { LocationBody(location, isUser, myName) }
+                        } else {
+                            Column {
+                                if (quote != null) QuoteBlock(quote, textColor)
+                                Text(
+                                    text = m.content.ifEmpty { "…" },
+                                    color = textColor,
+                                    fontSize = size.sp,
+                                    lineHeight = (size * 1.5f).sp
+                                )
+                            }
                         }
                     }
                 }
+                if (!isUser) timeLabel()
             }
         }
         if (side.showAvatar && !avatarFirst) {
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(12.dp))
             avatar()
         }
     }

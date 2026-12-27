@@ -1,8 +1,14 @@
 package com.baiyu.phone.ui.chat
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -14,11 +20,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.entity.MessageStatus
@@ -68,17 +78,17 @@ fun MessageMenu(
     }
     val normal = m.status == MessageStatus.DONE &&
         m.type in setOf(MessageType.TEXT, MessageType.VOICE, MessageType.IMAGE, MessageType.STICKER)
-    val actions = buildList {
+    val actions = buildList<Pair<String, () -> Unit>> {
         if (normal) {
-            add(AppleAction("编辑消息") { editing = true })
-            add(AppleAction("复制文本", onClick = onCopy))
-            add(AppleAction("撤回", onClick = onRecall))
-            add(AppleAction("引用", onClick = onQuote))
+            add("编辑消息" to { editing = true })
+            add("复制文本" to onCopy)
+            add("撤回" to onRecall)
+            add("引用" to onQuote)
             if (m.type == MessageType.TEXT || m.type == MessageType.VOICE) {
-                add(AppleAction("收藏") { favorite(app, m); onDismiss() })
+                add("收藏" to { favorite(app, m); onDismiss() })
             }
         } else if (m.type == MessageType.NAI_IMAGE && m.status == MessageStatus.DONE) {
-            add(AppleAction("重新生成图片") {
+            add("🎨 重绘图片" to {
                 drawing = true
                 scope.launch {
                     try {
@@ -92,15 +102,53 @@ fun MessageMenu(
                         drawing = false
                     }
                 }
+                Unit
             })
-            add(AppleAction("撤回", onClick = onRecall))
+            add("撤回" to onRecall)
         } else if (m.status == MessageStatus.ERROR) {
-            add(AppleAction("复制文本", onClick = onCopy))
+            add("复制文本" to onCopy)
         }
-        add(AppleAction("进入多选", onClick = onSelect))
-        add(AppleAction("取消", AppleAction.Style.Bold, onDismiss))
+        add("进入多选" to onSelect)
     }
-    AppleDialog(title = "消息", actions = actions, onDismiss = onDismiss)
+    ActionCard(actions, onDismiss)
+}
+
+/** 网页版的消息菜单：居中窄卡片，没有标题，最下面是灰底“取消”。 */
+@Composable
+private fun ActionCard(actions: List<Pair<String, () -> Unit>>, onDismiss: () -> Unit) {
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier
+                .width(250.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(if (dark) Color(0xFF2C2C2E) else Color.White)
+        ) {
+            actions.forEachIndexed { index, (label, click) ->
+                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                ActionRow(label, Modifier.clickable(onClick = click))
+            }
+            ActionRow(
+                "取消",
+                Modifier
+                    .padding(top = 8.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (dark) Color(0xFF3A3A3C) else Color(0xFFF0F0F0))
+                    .clickable(onClick = onDismiss)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ActionRow(label: String, modifier: Modifier) {
+    Text(
+        label,
+        modifier = modifier.fillMaxWidth().padding(12.dp),
+        color = MaterialTheme.colorScheme.primary,
+        fontSize = 17.sp,
+        textAlign = TextAlign.Center
+    )
 }
 
 private fun favorite(app: BaiyuApp, m: MessageEntity) {
