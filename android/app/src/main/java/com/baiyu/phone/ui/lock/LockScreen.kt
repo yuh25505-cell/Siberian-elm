@@ -20,6 +20,20 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -54,8 +68,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.baiyu.phone.BaiyuApp
-import com.baiyu.phone.ui.components.AppleAction
-import com.baiyu.phone.ui.components.AppleDialogFrame
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
@@ -65,7 +77,7 @@ import java.util.Locale
 
 private val TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 private val DATE_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("EEEE, M月d日", Locale.CHINA)
-private val TEXT_SHADOW = Shadow(Color.Black.copy(alpha = 0.35f), blurRadius = 8f)
+private val TEXT_SHADOW = Shadow(Color.Black.copy(alpha = 0.4f), Offset(0f, 8f), 20f)
 
 /**
  * 锁屏：盖在整个应用上面，显示大时间和日期，向上轻扫解锁。
@@ -103,6 +115,10 @@ fun LockOverlay(onUnlocked: () -> Unit) {
     }
 
     val hintAlpha = (1f + offset.value / (height * 0.3f)).coerceIn(0f, 1f)
+    // 提示文字一呼一吸地上下浮动，一轮 2 秒
+    val pulse by rememberInfiniteTransition(label = "hint").animateFloat(
+        0f, 1f, infiniteRepeatable(tween(1000, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "hint"
+    )
 
     Box(Modifier.fillMaxSize().onSizeChanged { height = it.height.toFloat() }) {
         Box(
@@ -151,33 +167,36 @@ fun LockOverlay(onUnlocked: () -> Unit) {
             }
 
             Column(
-                Modifier.fillMaxWidth().statusBarsPadding().padding(top = 90.dp),
+                Modifier.fillMaxWidth().statusBarsPadding().padding(top = 80.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
                     text = now.format(TIME_FORMAT),
                     style = TextStyle(
                         color = Color.White,
-                        fontSize = 78.sp,
-                        fontWeight = FontWeight.Light,
+                        fontSize = 80.sp,
+                        fontWeight = FontWeight.ExtraLight,
                         shadow = TEXT_SHADOW
                     )
                 )
                 Text(
                     text = now.format(DATE_FORMAT),
-                    style = TextStyle(color = Color.White, fontSize = 19.sp, shadow = TEXT_SHADOW),
+                    style = TextStyle(color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Medium, shadow = TEXT_SHADOW),
                     modifier = Modifier.padding(top = 4.dp)
                 )
             }
 
             Box(
-                Modifier.fillMaxSize().navigationBarsPadding().padding(bottom = 36.dp),
+                Modifier.fillMaxSize().navigationBarsPadding().padding(bottom = 50.dp),
                 contentAlignment = Alignment.BottomCenter
             ) {
                 Text(
                     text = "向上轻扫以解锁",
-                    style = TextStyle(color = Color.White, fontSize = 15.sp, shadow = TEXT_SHADOW),
-                    modifier = Modifier.graphicsLayer { alpha = hintAlpha }
+                    style = TextStyle(color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium, shadow = TEXT_SHADOW),
+                    modifier = Modifier.graphicsLayer {
+                        alpha = hintAlpha * (0.7f + 0.3f * pulse)
+                        translationY = -5.dp.toPx() * pulse
+                    }
                 )
             }
         }
@@ -195,12 +214,18 @@ fun LockOverlay(onUnlocked: () -> Unit) {
     }
 }
 
+/** 密码弹窗：和网页版一样的毛玻璃小卡片，下面两个实心按钮。 */
 @Composable
 private fun PasswordDialog(correct: String, onSuccess: () -> Unit, onCancel: () -> Unit) {
     var text by remember { mutableStateOf("") }
     var wrong by remember { mutableIntStateOf(0) }
     val shake = remember { Animatable(0f) }
     val focus = remember { FocusRequester() }
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val card = if (dark) Color(0xFF2C2C2E).copy(alpha = 0.92f) else Color.White.copy(alpha = 0.92f)
+    val main = if (dark) Color(0xFFF5F5F7) else Color(0xFF333333)
+    val field = if (dark) Color(0xFF1C1C1E) else Color.White.copy(alpha = 0.7f)
+    val line = if (dark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.1f)
 
     LaunchedEffect(Unit) {
         delay(120)
@@ -208,7 +233,7 @@ private fun PasswordDialog(correct: String, onSuccess: () -> Unit, onCancel: () 
     }
     LaunchedEffect(wrong) {
         if (wrong > 0) {
-            listOf(-12f, 12f, -9f, 9f, -5f, 5f, 0f).forEach { shake.animateTo(it, tween(45)) }
+            listOf(-5f, 5f, -5f, 5f, -5f, 5f, -5f, 5f, -5f, 0f).forEach { shake.animateTo(it, tween(40)) }
         }
     }
 
@@ -221,35 +246,64 @@ private fun PasswordDialog(correct: String, onSuccess: () -> Unit, onCancel: () 
         }
     }
 
-    AppleDialogFrame(
-        onDismiss = onCancel,
-        actions = listOf(
-            AppleAction("取消", onClick = onCancel),
-            AppleAction("进入", AppleAction.Style.Bold) { submit() }
-        )
-    ) {
-        Text(text = "请输入密码", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-        Box(
-            modifier = Modifier
-                .padding(top = 12.dp)
+    Dialog(onDismissRequest = onCancel) {
+        Column(
+            Modifier
                 .offset { IntOffset(shake.value.dp.roundToPx(), 0) }
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-                .padding(10.dp)
+                .width(280.dp)
+                .clip(RoundedCornerShape(15.dp))
+                .background(card)
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(15.dp)
         ) {
-            BasicTextField(
-                value = text,
-                onValueChange = { if (it.length <= 20) text = it },
-                singleLine = true,
-                maxLines = 1,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { submit() }),
-                textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp),
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                modifier = Modifier.fillMaxWidth().focusRequester(focus)
-            )
+            Text(text = "请输入密码", color = main, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            var focused by remember { mutableStateOf(false) }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(field)
+                    .border(1.dp, if (focused) MaterialTheme.colorScheme.primary else line, RoundedCornerShape(8.dp))
+                    .padding(12.dp)
+            ) {
+                BasicTextField(
+                    value = text,
+                    onValueChange = { if (it.length <= 20) text = it },
+                    singleLine = true,
+                    maxLines = 1,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { submit() }),
+                    textStyle = TextStyle(color = main, fontSize = 16.sp, textAlign = TextAlign.Center),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { focused = it.isFocused }
+                )
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PasswordButton(
+                    "取消",
+                    if (dark) Color(0xFF3A3A3C) else Color(0xFFE9ECEF),
+                    if (dark) Color(0xFFF5F5F7) else Color(0xFF495057),
+                    Modifier.weight(1f),
+                    onCancel
+                )
+                PasswordButton("进入", MaterialTheme.colorScheme.primary, Color.White, Modifier.weight(1f)) { submit() }
+            }
         }
+    }
+}
+
+@Composable
+private fun PasswordButton(text: String, background: Color, color: Color, modifier: Modifier, onClick: () -> Unit) {
+    Box(
+        modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(background)
+            .clickable(onClick = onClick)
+            .padding(12.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text, color = color, fontSize = 16.sp, fontWeight = FontWeight.Medium)
     }
 }
