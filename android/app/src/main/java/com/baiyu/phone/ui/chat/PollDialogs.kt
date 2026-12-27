@@ -1,6 +1,6 @@
 package com.baiyu.phone.ui.chat
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,13 +19,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.baiyu.phone.domain.reply.Poll
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialogFrame
+import com.baiyu.phone.ui.components.WebField
+import com.baiyu.phone.ui.components.WebFormButton
+import com.baiyu.phone.ui.components.WebLabel
+import com.baiyu.phone.ui.components.WebModal
+import com.baiyu.phone.ui.components.WebModalButton
+import com.baiyu.phone.ui.components.WebRemoveButton
 
 /**
  * 发起投票：问题 + 至少 2 个选项，选项可以加、减（至少保留 2 个）。
@@ -39,11 +44,12 @@ fun PollCreateDialog(
 ) {
     var question by remember { mutableStateOf("") }
     val options = remember { mutableStateListOf("", "") }
-    AppleDialogFrame(
+    WebModal(
+        title = "发起投票",
         onDismiss = onDismiss,
-        actions = listOf(
-            AppleAction("取消", onClick = onDismiss),
-            AppleAction("发起投票", AppleAction.Style.Bold) {
+        footer = {
+            WebModalButton("取消", false, Modifier.weight(1f), onDismiss)
+            WebModalButton("发起投票", true, Modifier.weight(1f)) {
                 val q = question.trim()
                 val list = options.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
                 when {
@@ -52,54 +58,28 @@ fun PollCreateDialog(
                     else -> onSend(q, list)
                 }
             }
-        )
+        }
     ) {
-        Column {
-            Text(
-                text = "发起投票",
-                fontSize = 17.sp,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
-            )
-            DialogField(question, { question = it }, "投票问题", KeyboardType.Text, Modifier.padding(top = 12.dp))
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 220.dp)
-                    .verticalScroll(rememberScrollState())
-            ) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(15.dp)) {
+            WebLabel("投票问题")
+            WebField(question, { question = it }, "例如：今晚我们看什么电影？", lines = 2)
+            WebLabel("投票选项 (至少2项)", Modifier.padding(top = 20.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 options.forEachIndexed { i, text ->
                     Row(
-                        modifier = Modifier.padding(top = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        DialogField(
-                            value = text,
-                            onChange = { options[i] = it },
-                            hint = "选项内容...",
-                            type = KeyboardType.Text,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(
-                            text = "−",
-                            fontSize = 24.sp,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier
-                                .clickable {
-                                    if (options.size > 2) options.removeAt(i) else onInvalid("投票至少需要2个选项。")
-                                }
-                                .padding(start = 12.dp, end = 4.dp)
-                        )
+                        WebField(text, { options[i] = it }, "选项内容...", Modifier.weight(1f))
+                        WebRemoveButton {
+                            if (options.size > 2) options.removeAt(i) else onInvalid("投票至少需要2个选项。")
+                        }
                     }
                 }
             }
-            Text(
-                text = "＋ 添加选项",
-                fontSize = 15.sp,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(top = 12.dp).clickable { options.add("") }
-            )
+            WebFormButton("+ 添加选项", secondary = true, modifier = Modifier.padding(top = 12.dp)) {
+                options.add("")
+            }
         }
     }
 }

@@ -2,11 +2,9 @@ package com.baiyu.phone.ui.chat
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -17,24 +15,28 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.common.AppState
 import com.baiyu.phone.common.newId
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.entity.MessageStatus
 import com.baiyu.phone.data.entity.MessageType
+import com.baiyu.phone.ui.components.WebAlert
+import com.baiyu.phone.ui.components.WebField
+import com.baiyu.phone.ui.components.WebFormButton
+import com.baiyu.phone.ui.components.WebLabel
+import com.baiyu.phone.ui.components.WebModal
+import com.baiyu.phone.ui.components.WebModalButton
+import com.baiyu.phone.ui.components.WebRemoveButton
 import kotlinx.coroutines.launch
 
 /** 定位。mine / theirs 是相对发送人说的：“我的位置”就是发送人的位置。 */
@@ -143,17 +145,21 @@ private fun RouteMap(hasUser: Boolean, hasAi: Boolean, points: List<String>) {
 internal fun LocationDialog(onClose: () -> Unit) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val scope = rememberCoroutineScope()
-    val colors = MaterialTheme.colorScheme
     var mine by remember { mutableStateOf("") }
     var theirs by remember { mutableStateOf("") }
     var distance by remember { mutableStateOf("") }
     val points = remember { mutableStateListOf<String>() }
     var sending by remember { mutableStateOf(false) }
-    val enabled = !sending && distance.isNotBlank() && (mine.isNotBlank() || theirs.isNotBlank())
+    var missing by remember { mutableStateOf(false) }
 
     fun clean(s: String) = s.replace("|", " ").trim()
 
     fun send() {
+        if (sending) return
+        if (distance.isBlank() || (mine.isBlank() && theirs.isBlank())) {
+            missing = true
+            return
+        }
         val cid = AppState.openChatId ?: return
         sending = true
         val info = LocationInfo(clean(mine), clean(theirs), clean(distance), points.map(::clean).filter { it.isNotEmpty() })
@@ -167,61 +173,41 @@ internal fun LocationDialog(onClose: () -> Unit) {
         }
     }
 
-    @Composable
-    fun field(value: String, hint: String, onChange: (String) -> Unit) {
-        Box(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(colors.background)
-                .padding(horizontal = 12.dp, vertical = 10.dp)
-        ) {
-            if (value.isEmpty()) Text(hint, color = colors.onSurfaceVariant, fontSize = 16.sp)
-            BasicTextField(
-                value = value,
-                onValueChange = onChange,
-                singleLine = true,
-                textStyle = TextStyle(color = colors.onSurface, fontSize = 16.sp),
-                cursorBrush = SolidColor(colors.primary),
-                modifier = Modifier.fillMaxWidth()
-            )
+    WebModal(
+        title = "发送定位与轨迹",
+        onDismiss = onClose,
+        footer = {
+            WebModalButton("取消", false, Modifier.weight(1f), onClose)
+            WebModalButton("发送", true, Modifier.weight(1f)) { send() }
         }
-    }
-
-    Dialog(onDismissRequest = onClose) {
-        Surface(shape = RoundedCornerShape(14.dp), color = colors.surface) {
-            Column(Modifier.fillMaxWidth()) {
-                Text(
-                    "发送定位",
-                    color = colors.onSurface,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 18.dp, bottom = 10.dp)
-                )
-                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-                    field(mine, "我的位置") { mine = it }
-                    field(theirs, "Ta的位置") { theirs = it }
-                    field(distance, "相距") { distance = it }
-                    points.forEachIndexed { i, p -> field(p, "途经点 ${i + 1}") { points[i] = it } }
-                    TextButton(onClick = { points.add("") }, modifier = Modifier.padding(horizontal = 8.dp)) {
-                        Text("添加途经点", fontSize = 16.sp)
-                    }
-                }
-                HorizontalDivider()
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                    Box(Modifier.weight(1f).clickable(onClick = onClose).padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-                        Text("取消", color = colors.primary, fontSize = 17.sp)
-                    }
-                    VerticalDivider()
-                    Box(Modifier.weight(1f).clickable(enabled = enabled) { send() }.padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-                        Text(
-                            "发送",
-                            color = colors.primary.copy(alpha = if (enabled) 1f else 0.4f),
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
+    ) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 15.dp, end = 15.dp, top = 15.dp, bottom = 5.dp)) {
+            WebLabel("我的位置 (起点)")
+            WebField(mine, { mine = it }, "例如：市中心的咖啡馆")
+            WebLabel("Ta的位置 (终点)", Modifier.padding(top = 20.dp))
+            WebField(theirs, { theirs = it }, "例如：海边的灯塔")
+            WebLabel("相距", Modifier.padding(top = 20.dp))
+            WebField(distance, { distance = it }, "例如：约5公里 (必填)")
+            HorizontalDivider(Modifier.padding(vertical = 20.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            WebLabel("行动轨迹 (可选，按顺序填写)")
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                points.forEachIndexed { i, p ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        WebField(p, { points[i] = it }, "途经点${i + 1}", Modifier.weight(1f))
+                        WebRemoveButton { points.removeAt(i) }
                     }
                 }
             }
+            WebFormButton("+ 添加途经点", secondary = true, modifier = Modifier.padding(top = 12.dp, bottom = 10.dp)) {
+                points.add("")
+            }
         }
+    }
+
+    if (missing) {
+        WebAlert("“我的位置”和“Ta的位置”至少要填写一个，且“相距”为必填项！") { missing = false }
     }
 }

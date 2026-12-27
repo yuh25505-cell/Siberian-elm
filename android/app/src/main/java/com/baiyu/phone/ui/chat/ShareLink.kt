@@ -1,20 +1,12 @@
 package com.baiyu.phone.ui.chat
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -28,6 +20,11 @@ import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.entity.MessageStatus
 import com.baiyu.phone.data.entity.MessageType
 import com.baiyu.phone.ui.components.ScreenTopBar
+import com.baiyu.phone.ui.components.WebAlert
+import com.baiyu.phone.ui.components.WebField
+import com.baiyu.phone.ui.components.WebLabel
+import com.baiyu.phone.ui.components.WebModal
+import com.baiyu.phone.ui.components.WebModalButton
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
@@ -116,15 +113,19 @@ internal fun ShareLinkReader(l: ShareLink, onClose: () -> Unit) {
 internal fun ShareLinkDialog(onClose: () -> Unit) {
     val app = LocalContext.current.applicationContext as BaiyuApp
     val scope = rememberCoroutineScope()
-    val colors = MaterialTheme.colorScheme
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var source by remember { mutableStateOf("") }
     var content by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
-    val enabled = !sending && title.isNotBlank()
+    var missing by remember { mutableStateOf(false) }
 
     fun send() {
+        if (sending) return
+        if (title.isBlank()) {
+            missing = true
+            return
+        }
         val cid = AppState.openChatId ?: return
         sending = true
         val link = ShareLink(title.trim(), description.trim(), source.trim(), content.trim())
@@ -138,60 +139,27 @@ internal fun ShareLinkDialog(onClose: () -> Unit) {
         }
     }
 
-    @Composable
-    fun field(value: String, hint: String, lines: Int, onChange: (String) -> Unit) {
-        Box(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(colors.background)
-                .padding(horizontal = 12.dp, vertical = 10.dp)
-        ) {
-            if (value.isEmpty()) Text(hint, color = colors.onSurfaceVariant, fontSize = 16.sp)
-            BasicTextField(
-                value = value,
-                onValueChange = onChange,
-                singleLine = lines == 1,
-                minLines = lines,
-                maxLines = if (lines == 1) 1 else 6,
-                textStyle = TextStyle(color = colors.onSurface, fontSize = 16.sp),
-                cursorBrush = SolidColor(colors.primary),
-                modifier = Modifier.fillMaxWidth()
-            )
+    WebModal(
+        title = "分享链接",
+        onDismiss = onClose,
+        footer = {
+            WebModalButton("取消", false, Modifier.weight(1f), onClose)
+            WebModalButton("分享", true, Modifier.weight(1f)) { send() }
+        }
+    ) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(15.dp)) {
+            WebLabel("标题")
+            WebField(title, { title = it }, "输入文章或链接的标题")
+            WebLabel("摘要 (可选)", Modifier.padding(top = 20.dp))
+            WebField(description, { description = it }, "简单描述一下链接内容", lines = 2)
+            WebLabel("来源名称 (可选)", Modifier.padding(top = 20.dp))
+            WebField(source, { source = it }, "例如：知乎日报、B站")
+            WebLabel("完整内容 (可选，用于浏览器内显示)", Modifier.padding(top = 20.dp))
+            WebField(content, { content = it }, "粘贴或输入完整的文章内容", lines = 4)
         }
     }
 
-    Dialog(onDismissRequest = onClose) {
-        Surface(shape = RoundedCornerShape(14.dp), color = colors.surface) {
-            Column(Modifier.fillMaxWidth()) {
-                Text(
-                    "分享链接",
-                    color = colors.onSurface,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 18.dp, bottom = 10.dp)
-                )
-                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-                    field(title, "标题", 1) { title = it }
-                    field(description, "摘要", 1) { description = it }
-                    field(source, "来源", 1) { source = it }
-                    field(content, "正文", 4) { content = it }
-                }
-                HorizontalDivider(Modifier.padding(top = 12.dp))
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                    Box(Modifier.weight(1f).clickable(onClick = onClose).padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-                        Text("取消", color = colors.primary, fontSize = 17.sp)
-                    }
-                    VerticalDivider()
-                    Box(Modifier.weight(1f).clickable(enabled = enabled) { send() }.padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-                        Text(
-                            "分享",
-                            color = colors.primary.copy(alpha = if (enabled) 1f else 0.4f),
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-            }
-        }
+    if (missing) {
+        WebAlert("标题是必填项哦！") { missing = false }
     }
 }
