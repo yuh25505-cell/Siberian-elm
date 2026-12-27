@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -194,12 +195,13 @@ fun SpaceComposer(target: Compose, onClose: () -> Unit) {
                 Modifier
                     .fillMaxWidth(0.9f)
                     .fillMaxHeight(0.9f)
-                    .wrapContent()
+                    .wrapContentHeight()
                     .clip(RoundedCornerShape(15.dp))
                     .background(if (night) Color(0xFF2C2C2E) else Color.White)
             ) {
                 Text(
                     if (old == null) "发布动态" else "编辑动态",
+                    color = colors.onSurface,
                     fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(15.dp)
@@ -319,6 +321,3 @@ fun SpaceComposer(target: Compose, onClose: () -> Unit) {
         )
     }
 }
-
-/** 高度跟内容走，最高不超过外面给的范围。 */
-private fun Modifier.wrapContent(): Modifier = this.then(Modifier.wrapContentHeight())
