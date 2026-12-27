@@ -1,5 +1,6 @@
 package com.baiyu.phone.ui.memory
 
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -8,21 +9,28 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.baiyu.phone.data.memory.Memory
 import com.baiyu.phone.data.memory.MemoryStore
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
+import com.baiyu.phone.ui.components.WebPageHeader
+import com.baiyu.phone.ui.components.isNightLook
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -35,11 +43,13 @@ fun MemoriesScreen() {
     val all by store.items.collectAsState()
     val format = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA).apply { isLenient = false } }
     val full = remember { SimpleDateFormat("yyyy年M月d日EEEE HH:mm", Locale.CHINA) }
+    val back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     var adding by remember { mutableStateOf(false) }
     var warning by remember { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf<Memory?>(null) }
     val colors = MaterialTheme.colorScheme
+    val night = isNightLook()
 
     LaunchedEffect(Unit) { while (true) { delay(1000); now = System.currentTimeMillis() } }
 
@@ -47,39 +57,82 @@ fun MemoriesScreen() {
     val (active, past) = all.partition { it.target > now }
     val shown = active.sortedBy { it.target } + past
 
-    Column(Modifier.fillMaxSize().background(colors.background).statusBarsPadding().padding(horizontal = 16.dp)) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("回忆", fontSize = 34.sp, fontWeight = FontWeight.Bold, color = colors.onBackground, modifier = Modifier.weight(1f))
-            Text("+", fontSize = 30.sp, color = Color(0xFF007AFF), modifier = Modifier.clickable { adding = true }.padding(horizontal = 10.dp))
+    Column(Modifier.fillMaxSize().background(colors.background)) {
+        WebPageHeader("我们的回忆", { back?.onBackPressed() }) {
+            Text("+", fontSize = 24.sp, color = colors.primary, modifier = Modifier.clickable { adding = true }.padding(horizontal = 10.dp))
         }
         if (shown.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("这里还没有共同的回忆和约定呢~", color = colors.onSurfaceVariant)
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                Text("这里还没有共同的回忆和约定呢~", color = colors.onSurfaceVariant, modifier = Modifier.padding(vertical = 65.dp))
             }
-        } else LazyColumn(contentPadding = PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        } else LazyColumn(
+            Modifier.fillMaxSize().navigationBarsPadding(),
+            contentPadding = PaddingValues(15.dp),
+            verticalArrangement = Arrangement.spacedBy(15.dp)
+        ) {
             items(shown, key = { it.id }) { m ->
-                Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colors.surface)
-                        .combinedClickable(onClick = {}, onLongClick = { deleting = m }).padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    if (m.target > now) {
-                        val s = (m.target - now) / 1000
-                        Text(m.text, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
-                        Text("${s / 86400}天 ${s / 3600 % 24}时 ${s / 60 % 60}分 ${s % 60}秒", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = colors.onSurface)
-                        Text("目标时间: ${full.format(m.target)}", fontSize = 12.sp, color = colors.onSurfaceVariant)
-                    } else {
-                        val head = when {
-                            m.target > 0 -> "[约定达成] ${m.text}"
-                            m.author.isNotBlank() -> "${m.author} 的日记"
-                            else -> "我们的回忆"
+                val shape = RoundedCornerShape(12.dp)
+                if (m.target > now) {
+                    val s = (m.target - now) / 1000
+                    Box(
+                        Modifier.fillMaxWidth().shadow(6.dp, shape).clip(shape)
+                            .background(Brush.linearGradient(listOf(Color(0xFF667EEA), Color(0xFF764BA2))))
+                            .combinedClickable(onClick = {}, onLongClick = { deleting = m })
+                    ) {
+                        Text("✨", fontSize = 50.sp, color = Color.White.copy(alpha = 0.1f))
+                        Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(m.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White, textAlign = TextAlign.Center)
+                            Text(
+                                "${s / 86400}天 ${s / 3600 % 24}时 ${s / 60 % 60}分 ${s % 60}秒",
+                                fontSize = 28.sp,
+                                lineHeight = 36.sp,
+                                letterSpacing = 2.sp,
+                                fontWeight = FontWeight.Light,
+                                color = Color.White,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(vertical = 15.dp)
+                            )
+                            HorizontalDivider(color = Color.White.copy(alpha = 0.2f))
+                            Text(
+                                "目标时间: ${full.format(m.target)}",
+                                fontSize = 12.sp,
+                                color = Color.White.copy(alpha = 0.8f),
+                                modifier = Modifier.padding(top = 10.dp)
+                            )
                         }
-                        Text(format.format(m.time), fontSize = 12.sp, color = colors.onSurfaceVariant)
-                        Text(head, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
-                        Text(
-                            if (m.target > 0) "在 ${format.format(m.target)}，我们一起见证了这个约定。" else m.text,
-                            color = colors.onSurface
-                        )
+                    }
+                } else {
+                    val head = when {
+                        m.target > 0 -> "[约定达成] ${m.text}"
+                        m.author.isNotBlank() -> "${m.author} 的日记"
+                        else -> "我们的回忆"
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().height(IntrinsicSize.Min).shadow(2.dp, shape).clip(shape)
+                            .background(if (night) Color(0xFF2A2418) else Color(0xFFFFFAF0))
+                            .combinedClickable(onClick = {}, onLongClick = { deleting = m })
+                    ) {
+                        Box(Modifier.width(5.dp).fillMaxHeight().background(Color(0xFFFFB74D)))
+                        Column(Modifier.weight(1f).padding(15.dp)) {
+                            Text(format.format(m.time), fontSize = 11.sp, color = Color(0xFFA1887F))
+                            Text(
+                                head,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFFD98100),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
+                            )
+                            HorizontalDivider(color = Color(0x26D98100))
+                            Text(
+                                if (m.target > 0) "在 ${format.format(m.target)}，我们一起见证了这个约定。" else m.text,
+                                fontSize = 14.sp,
+                                lineHeight = 24.sp,
+                                color = if (night) Color(0xFFD7CCC8) else Color(0xFF5D4037),
+                                modifier = Modifier.padding(top = 8.dp)
+                            )
+                        }
                     }
                 }
             }

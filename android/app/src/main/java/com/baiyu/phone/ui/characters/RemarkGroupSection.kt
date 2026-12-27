@@ -1,19 +1,10 @@
 package com.baiyu.phone.ui.characters
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.common.Remark
-import com.baiyu.phone.data.entity.CharacterEntity
 import com.baiyu.phone.data.settings.LookStore
 import com.baiyu.phone.data.space.SpaceStore
 import com.baiyu.phone.ui.components.AppleChoiceDialog
@@ -21,7 +12,6 @@ import com.baiyu.phone.ui.components.AppleInputDialog
 import com.baiyu.phone.ui.components.GroupedList
 import com.baiyu.phone.ui.components.GroupedValueRow
 import com.baiyu.phone.ui.components.RowDivider
-import com.baiyu.phone.ui.space.FriendGroupScreen
 
 /** 角色设定里的“备注名”和“好友分组”，改了马上生效。 */
 @Composable
@@ -30,7 +20,6 @@ internal fun RemarkGroupSection(cid: String) {
     val looks by LookStore.get(app).value.collectAsStateWithLifecycle()
     val spaceStore = remember { SpaceStore.get(app) }
     val space by spaceStore.value.collectAsStateWithLifecycle()
-    val chats by remember { app.characters.all() }.collectAsStateWithLifecycle(emptyList<CharacterEntity>())
 
     var editing by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
@@ -86,10 +75,6 @@ internal fun RemarkGroupSection(cid: String) {
         )
     }
     if (managing) {
-        Dialog(onDismissRequest = { managing = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
-                FriendGroupScreen(spaceStore, chats) { managing = false }
-            }
-        }
+        GroupManagerDialog(spaceStore) { managing = false }
     }
 }
