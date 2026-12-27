@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.HorizontalDivider
@@ -20,6 +21,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -28,20 +30,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.baiyu.phone.data.settings.RelationStore
-import com.baiyu.phone.common.AppState
 import com.baiyu.phone.BaiyuApp
+import com.baiyu.phone.common.AppState
 import com.baiyu.phone.domain.template.DEFAULT_INPUT
 import com.baiyu.phone.domain.template.InputPart
-import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.delay
 
 private const val WAIT_ICON = "https://i.postimg.cc/q72zq80N/ECE92-BBC-BE57-48-E9-BB2-C-345-B6019-C4-B2.png"
 
@@ -70,28 +70,32 @@ fun InputBar(
     var text by rememberSaveable { mutableStateOf("") }
     val web = parts == DEFAULT_INPUT
     val app = LocalContext.current.applicationContext as BaiyuApp
-    val chatId = remember { AppState.openChatId }
-    val isGroup by produceState(false, chatId) {
-        value = app.db.characterDao().list().any { it.id == chatId && it.isGroup }
+    val isGroup by produceState(false) {
+        // 当前聊天编号要等页面切换完才会记下来。
+        while (AppState.openChatId == null) delay(50)
+        val id = AppState.openChatId
+        value = app.db.characterDao().list().any { it.id == id && it.isGroup }
     }
 
     @Composable
-    fun field(modifier: Modifier) = Box(
-        modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .heightIn(min = 40.dp)
-            .padding(horizontal = 15.dp, vertical = 10.dp)
-    ) {
-        if (text.isEmpty()) Text("输入消息...", fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        BasicTextField(
-            value = text,
-            onValueChange = { text = it },
-            maxLines = 4,
-            textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp),
-            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-            modifier = Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) onFocus() }
-        )
+    fun field(modifier: Modifier) {
+        Box(
+            modifier
+                .clip(RoundedCornerShape(20.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .heightIn(min = 40.dp)
+                .padding(horizontal = 15.dp, vertical = 10.dp)
+        ) {
+            if (text.isEmpty()) Text("输入消息...", fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            BasicTextField(
+                value = text,
+                onValueChange = { text = it },
+                maxLines = 4,
+                textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                modifier = Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) onFocus() }
+            )
+        }
     }
 
     fun send() {
@@ -159,7 +163,7 @@ fun InputBar(
                         if (busy) {
                             Text("停止", fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
                         } else {
-                            AsyncImage(model = WAIT_ICON, contentDescription = "等待回复", modifier = Modifier.height(22.dp).heightIn(max = 22.dp))
+                            AsyncImage(model = WAIT_ICON, contentDescription = "等待回复", modifier = Modifier.size(22.dp))
                         }
                     }
                     if (!busy) {
