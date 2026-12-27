@@ -2,14 +2,18 @@ package com.baiyu.phone.ui.chat
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -22,18 +26,30 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.baiyu.phone.data.settings.RelationStore
+import com.baiyu.phone.common.AppState
+import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.domain.template.DEFAULT_INPUT
 import com.baiyu.phone.domain.template.InputPart
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+
+private const val WAIT_ICON = "https://i.postimg.cc/q72zq80N/ECE92-BBC-BE57-48-E9-BB2-C-345-B6019-C4-B2.png"
 
 /**
  * 和网页版一样：“发送”只把消息放进聊天；要让AI回复，点“等待回复”。
  * replyLabel 不为空时，输入框上方显示引用预览条；panel 不为空时，输入框下面展开表情面板。
- * parts 是模板排好的部件顺序（从左到右）；atBottom 为 false 表示输入栏被模板挪到了别处，不再给底部导航条留空。
+ * parts 是模板排好的部件顺序；没改过模板时用网页版布局（上排圆按钮，下排输入框、等待回复、发送）。
+ * atBottom 为 false 表示输入栏被模板挪到了别处，不再给底部导航条留空。
  */
 @Composable
 fun InputBar(
@@ -52,12 +68,46 @@ fun InputBar(
     atBottom: Boolean = true
 ) {
     var text by rememberSaveable { mutableStateOf("") }
+    val web = parts == DEFAULT_INPUT
+    val app = LocalContext.current.applicationContext as BaiyuApp
+    val chatId = remember { AppState.openChatId }
+    val isGroup by produceState(false, chatId) {
+        value = app.db.characterDao().list().any { it.id == chatId && it.isGroup }
+    }
+
+    @Composable
+    fun field(modifier: Modifier) = Box(
+        modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .heightIn(min = 40.dp)
+            .padding(horizontal = 15.dp, vertical = 10.dp)
+    ) {
+        if (text.isEmpty()) Text("输入消息...", fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        BasicTextField(
+            value = text,
+            onValueChange = { text = it },
+            maxLines = 4,
+            textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            modifier = Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) onFocus() }
+        )
+    }
+
+    fun send() {
+        if (text.isNotBlank()) {
+            onSend(text.trim())
+            text = ""
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.background)
             .then(if (atBottom) Modifier.navigationBarsPadding() else Modifier)
     ) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         if (replyLabel != null) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
@@ -79,56 +129,81 @@ fun InputBar(
                 )
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.Bottom
-        ) {
-            parts.forEach { part ->
-                when (part) {
-                    InputPart.PLUS -> Text(
-                        text = "＋",
-                        fontSize = 24.sp,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.clickable(onClick = onPlus).padding(horizontal = 8.dp, vertical = 6.dp)
-                    )
-                    InputPart.FIELD -> Box(
-                        modifier = Modifier
-                            .weight(1f)
+        if (web) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                ChatToolRow(
+                    isGroup = isGroup,
+                    stickerOpen = stickerOpen,
+                    onToggleStickers = onToggleStickers,
+                    onPick = { AttachPick.set(it); onPlus() },
+                    onSend = onSend
+                )
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    field(Modifier.weight(1f))
+                    Box(
+                        Modifier
+                            .height(40.dp)
                             .clip(RoundedCornerShape(20.dp))
-                            .background(MaterialTheme.colorScheme.surface)
-                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .clickable(onClick = if (busy) onStop else onWait)
+                            .padding(horizontal = 10.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        BasicTextField(
-                            value = text,
-                            onValueChange = { text = it },
-                            maxLines = 6,
-                            textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp),
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .onFocusChanged { if (it.isFocused) onFocus() }
+                        if (busy) {
+                            Text("停止", fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
+                        } else {
+                            AsyncImage(model = WAIT_ICON, contentDescription = "等待回复", modifier = Modifier.height(22.dp).heightIn(max = 22.dp))
+                        }
+                    }
+                    if (!busy) {
+                        Box(
+                            Modifier
+                                .height(40.dp)
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(MaterialTheme.colorScheme.primary)
+                                .clickable { send() }
+                                .padding(horizontal = 15.dp),
+                            contentAlignment = Alignment.Center
+                        ) { Text("发送", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+                    }
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                parts.forEach { part ->
+                    when (part) {
+                        InputPart.PLUS -> Text(
+                            text = "＋",
+                            fontSize = 24.sp,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.clickable { AttachPick.set(null); onPlus() }.padding(horizontal = 8.dp, vertical = 6.dp)
                         )
-                    }
-                    InputPart.QUICK -> QuickReplyButton(onSend)
-                    InputPart.EMOJI -> Text(
-                        text = "☺",
-                        fontSize = 24.sp,
-                        color = if (stickerOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.clickable(onClick = onToggleStickers).padding(horizontal = 8.dp, vertical = 6.dp)
-                    )
-                    InputPart.WAIT -> if (busy) {
-                        TextButton(onClick = onStop) { Text("停止", fontSize = 16.sp) }
-                    } else {
-                        TextButton(onClick = onWait) { Text("等待回复", fontSize = 15.sp) }
-                    }
-                    InputPart.SEND -> if (!busy) {
-                        TextButton(
-                            enabled = text.isNotBlank(),
-                            onClick = {
-                                onSend(text.trim())
-                                text = ""
-                            }
-                        ) { Text("发送", fontSize = 16.sp) }
+                        InputPart.FIELD -> field(Modifier.weight(1f))
+                        InputPart.QUICK -> QuickReplyButton(onSend)
+                        InputPart.EMOJI -> Text(
+                            text = "☺",
+                            fontSize = 24.sp,
+                            color = if (stickerOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.clickable(onClick = onToggleStickers).padding(horizontal = 8.dp, vertical = 6.dp)
+                        )
+                        InputPart.WAIT -> if (busy) {
+                            TextButton(onClick = onStop) { Text("停止", fontSize = 16.sp) }
+                        } else {
+                            TextButton(onClick = onWait) { Text("等待回复", fontSize = 15.sp) }
+                        }
+                        InputPart.SEND -> if (!busy) {
+                            TextButton(enabled = text.isNotBlank(), onClick = { send() }) { Text("发送", fontSize = 16.sp) }
+                        }
                     }
                 }
             }

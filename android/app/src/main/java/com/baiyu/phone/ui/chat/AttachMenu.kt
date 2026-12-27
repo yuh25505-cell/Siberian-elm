@@ -19,16 +19,30 @@ fun AttachMenu(
     onCall: () -> Unit = {},
     onInvite: (() -> Unit)? = null
 ) {
-    var tarot by remember { mutableStateOf(false) }
+    // 从输入框上面那排按钮点进来时，直接打开对应功能，不显示列表。
+    val pick = remember { AttachPick.take() }
+    var tarot by remember { mutableStateOf(pick == "tarot") }
     var search by remember { mutableStateOf(false) }
-    var link by remember { mutableStateOf(false) }
+    var link by remember { mutableStateOf(pick == "link") }
     var npc by remember { mutableStateOf(false) }
     var listen by remember { mutableStateOf(false) }
-    var location by remember { mutableStateOf(false) }
-    var aurora by remember { mutableStateOf(false) }
-    var waimai by remember { mutableStateOf(false) }
-    var pet by remember { mutableStateOf(false) }
-    var timeline by remember { mutableStateOf(false) }
+    var location by remember { mutableStateOf(pick == "location") }
+    var aurora by remember { mutableStateOf(pick == "aurora") }
+    var waimai by remember { mutableStateOf(pick == "waimai") }
+    var pet by remember { mutableStateOf(pick == "pet") }
+    var timeline by remember { mutableStateOf(pick == "timeline") }
+    val direct: (() -> Unit)? = when (pick) {
+        "photo" -> onPhoto
+        "voice" -> onVoice
+        "transfer" -> if (isGroup) onRedPacket else onTransfer
+        "poll" -> onPoll
+        "call", "groupCall" -> onCall
+        else -> null
+    }
+    if (direct != null) {
+        LaunchedEffect(Unit) { direct() }
+        return
+    }
     if (timeline) {
         TimelinePage(onClose = onDismiss)
         return
