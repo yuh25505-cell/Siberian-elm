@@ -126,17 +126,19 @@ internal fun ChatSearchDialog(onClose: () -> Unit) {
                     item {
                         FieldLabel("关键词")
                         FieldBox {
-                            if (keyword.isEmpty()) {
-                                Text("输入要查找的关键词...", color = colors.onSurfaceVariant, fontSize = 16.sp)
+                            Box(Modifier.fillMaxWidth()) {
+                                if (keyword.isEmpty()) {
+                                    Text("输入要查找的关键词...", color = colors.onSurfaceVariant, fontSize = 16.sp)
+                                }
+                                BasicTextField(
+                                    value = keyword,
+                                    onValueChange = { keyword = it },
+                                    singleLine = true,
+                                    textStyle = TextStyle(color = colors.onSurface, fontSize = 16.sp),
+                                    cursorBrush = SolidColor(colors.primary),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
                             }
-                            BasicTextField(
-                                value = keyword,
-                                onValueChange = { keyword = it },
-                                singleLine = true,
-                                textStyle = TextStyle(color = colors.onSurface, fontSize = 16.sp),
-                                cursorBrush = SolidColor(colors.primary),
-                                modifier = Modifier.fillMaxWidth()
-                            )
                         }
                         FieldLabel("人物")
                         FieldBox({ pickingSender = true }) {
