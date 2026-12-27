@@ -3,16 +3,19 @@ package com.baiyu.phone.ui.chat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
@@ -28,12 +31,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -49,13 +57,26 @@ import com.baiyu.phone.domain.reply.InnerVoiceCodec
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.Avatar
+import com.baiyu.phone.ui.components.FramedAvatar
+import com.baiyu.phone.ui.components.WebIcon
 import kotlinx.coroutines.launch
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** 心声弹窗：默认显示最新一条（服装/行为/心声/坏心思），右上角“历史”查看全部，可单条删除或清空，“样式”改标题和颜色。 */
+private const val ICON_EDIT = "M12 20h9 M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"
+private const val ICON_IMAGE =
+    "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M7 8.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0 M21 15L16 10L5 21"
+private const val ICON_CLOCK = "M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0 M12 6L12 12L16 14"
+
+private val Accent = Color(0xFFFF8A80)
+private val Ring = Color(0xFFFF8FAB)
+
+/** 网页版四个小标签的默认颜色：服装、行为、心声、坏心思。 */
+private val labelColors = listOf(Color(0xFFF0A1A8), Color(0xFF81C784), Color(0xFF64B5F6), Color(0xFFBA68C8))
+
+/** 心声弹窗，网页版样子：头像、名字、领养人、四张卡片；右上角改样式、换背景、看历史。 */
 @Composable
 fun InnerVoiceDialog(
     items: List<MessageEntity>,
@@ -64,11 +85,19 @@ fun InnerVoiceDialog(
     onClear: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val emptyAtOpen = remember { items.isEmpty() }
+    if (emptyAtOpen) {
+        AppleDialog(
+            title = "还没有捕捉到Ta的心声哦，试着再聊一句吧！",
+            onDismiss = onDismiss,
+            actions = listOf(AppleAction("好", AppleAction.Style.Bold, onClick = onDismiss))
+        )
+        return
+    }
     var history by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<MessageEntity?>(null) }
     var editing by remember { mutableStateOf(false) }
-    val fmt = remember { SimpleDateFormat("M月d日 HH:mm", Locale.CHINA) }
     val context = LocalContext.current
     val app = context.applicationContext as BaiyuApp
     val scope = rememberCoroutineScope()
@@ -84,90 +113,94 @@ fun InnerVoiceDialog(
         if (uri != null) app.avatars.saveFromUri(uri)?.let { lookStore.pick(LookStore.voiceBg(cid), it) }
     }
 
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val panel = if (history) {
+        if (dark) Color(0xFF1C1C1E) else Color(0xFFF5F5F5)
+    } else {
+        if (dark) Color(0xFF241D1F) else Color(0xFFFFFAFB)
+    }
+    val line = if (dark) Color(0xFF4A353A) else Color(0xFFFFE4E1)
+    val strong = if (dark) Color(0xFFF2F2F2) else Color(0xFF333333)
+    val soft = if (dark) Color(0xFFB0B0B5) else Color(0xFF666666)
+
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(
             Modifier
-                .padding(24.dp)
+                .padding(20.dp)
                 .widthIn(max = 340.dp)
                 .fillMaxWidth()
-                .heightIn(max = 560.dp)
-                .clip(RoundedCornerShape(20.dp))
-                .background(MaterialTheme.colorScheme.surface)
+                .then(if (history) Modifier.fillMaxHeight(0.8f) else Modifier.heightIn(max = 600.dp))
+                .clip(RoundedCornerShape(14.dp))
+                .background(panel)
+                .border(1.dp, line, RoundedCornerShape(14.dp))
         ) {
-        if (backdrop.isNotBlank()) {
-            AsyncImage(
-                model = File(backdrop),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize()
-            )
-        }
-        Column(Modifier.fillMaxWidth().padding(16.dp)) {
-            Row(
-                Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                if (!history) {
-                    Text("关闭", fontSize = 17.sp, color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.clickable(onClick = onDismiss))
-                    Text("样式", fontSize = 17.sp, color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.clickable { editing = true })
-                    Text("背景", fontSize = 17.sp, color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.clickable { choosingBg = true })
-                    Text("历史", fontSize = 17.sp, color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.clickable { history = true })
-                } else {
-                    Text("返回", fontSize = 17.sp, color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.clickable { history = false })
-                    Text("历史心声", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                    Text("全部清空", fontSize = 17.sp, color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.clickable { if (items.isNotEmpty()) confirmClear = true })
-                }
+            if (!history && backdrop.isNotBlank()) {
+                AsyncImage(
+                    model = File(backdrop),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.matchParentSize()
+                )
             }
-            if (!style.hideLine) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Column(
-                Modifier
-                    .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState())
-                    .padding(top = 12.dp)
-            ) {
-                if (items.isEmpty()) {
-                    Text(
-                        "还没有心声",
-                        fontSize = 16.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                    )
-                } else if (!history) {
-                    BubbleAvatar(items.first(), null, "", Modifier.align(Alignment.CenterHorizontally).padding(bottom = 10.dp))
-                    Text(
-                        charName,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.align(Alignment.CenterHorizontally)
-                    )
-                    AdopterRow(
-                        cid, myName, style.adopter.replace("{{user}}", myName.ifBlank { "你" }),
-                        Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp, bottom = 10.dp)
-                    )
-                    VoiceCard(items.first(), style, Color.Transparent)
-                } else {
-                    items.forEach { m ->
-                        Box(Modifier.padding(bottom = 12.dp)) {
-                            VoiceCard(m, style, MaterialTheme.colorScheme.background, fmt.format(Date(m.createdAt)))
+            Column(Modifier.fillMaxWidth()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    if (!history) {
+                        Text(
+                            "×", fontSize = 26.sp, color = Accent,
+                            modifier = Modifier.clickable(onClick = onDismiss).padding(horizontal = 6.dp)
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            WebIcon(ICON_EDIT, "编辑心声面板", Accent) { editing = true }
+                            WebIcon(ICON_IMAGE, "更换背景", Accent) { choosingBg = true }
+                            WebIcon(ICON_CLOCK, "历史心声", Accent) { history = true }
+                        }
+                    } else {
+                        Text(
+                            "返回", fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.clickable { history = false }
+                        )
+                        Text("历史心声", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = strong)
+                        Text(
+                            "全部清空", fontSize = 14.sp, color = Color(0xFFFF3B30),
+                            modifier = Modifier.clickable { if (items.isNotEmpty()) confirmClear = true }
+                        )
+                    }
+                }
+                if (!style.hideLine) HorizontalDivider(color = if (history) MaterialTheme.colorScheme.outlineVariant else line)
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                    if (history) {
+                        History(items, style, dark) { deleting = it }
+                    } else if (items.isNotEmpty()) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(15.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            CharAvatar(cid, charName)
                             Text(
-                                "删除",
-                                fontSize = 14.sp,
-                                color = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.align(Alignment.TopEnd).clickable { deleting = m }.padding(12.dp)
+                                charName, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = strong,
+                                modifier = Modifier.padding(top = 10.dp)
                             )
+                            Row(
+                                Modifier.padding(top = 8.dp, bottom = 18.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Avatar(allLooks.picks[LookStore.myAvatar(cid)].orEmpty(), myName, 24.dp)
+                                Text(
+                                    style.adopter.replace("{{user}}", myName.ifBlank { "你" }),
+                                    fontSize = 13.sp, color = soft
+                                )
+                            }
+                            VoiceCards(items.first(), style, dark)
                         }
                     }
                 }
             }
-        }
         }
     }
 
@@ -209,7 +242,6 @@ fun InnerVoiceDialog(
                 AppleAction("取消") { confirmClear = false },
                 AppleAction("清空", AppleAction.Style.Destructive) {
                     confirmClear = false
-                    history = false
                     onClear()
                 }
             )
@@ -217,63 +249,109 @@ fun InnerVoiceDialog(
     }
 }
 
+/** 角色大头像：有头像框就戴框，没有就加一圈粉色描边。 */
 @Composable
-private fun AdopterRow(cid: String, myName: String, label: String, modifier: Modifier) {
+private fun CharAvatar(cid: String, name: String) {
     val context = LocalContext.current
+    val app = context.applicationContext as BaiyuApp
     val looks by LookStore.get(context).value.collectAsState()
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Avatar(looks.picks[LookStore.myAvatar(cid)].orEmpty(), myName, 22.dp)
-        Text(label, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val flow = remember(cid) { app.db.characterDao().observe(cid) }
+    val c by flow.collectAsState(initial = null)
+    val frame = looks.picks[LookStore.aiFrame(cid)].orEmpty()
+    val ring = if (frame.isBlank()) Modifier.border(1.5.dp, Ring, CircleShape) else Modifier
+    Box(ring.background(Color.White, CircleShape).padding(4.dp)) {
+        FramedAvatar(c?.avatarPath.orEmpty(), c?.name ?: name, 57.dp, frame, Modifier, CircleShape)
     }
 }
 
-/** 一张心声卡片：选了卡片颜色时，文字按底色深浅自动用黑或白。 */
+/** 四张半透明卡片，每张顶上一个彩色小标签。 */
 @Composable
-private fun VoiceCard(m: MessageEntity, style: VoiceStyle, plain: Color, time: String = "") {
-    val surface = MaterialTheme.colorScheme.surface
-    val custom = style.card.isNotBlank()
-    val background = if (custom) hexColor(style.card, plain).copy(alpha = style.alpha) else plain
-    val text = if (!custom) MaterialTheme.colorScheme.onSurface
-    else if (background.compositeOver(surface).luminance() > 0.4f) Color.Black else Color.White
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(background)
-            .padding(12.dp)
-    ) {
-        if (time.isNotEmpty()) {
-            Text(time, fontSize = 14.sp, color = text.copy(alpha = 0.6f), modifier = Modifier.padding(bottom = 8.dp))
-        }
-        InnerVoiceBlock(m, style, text)
-    }
-}
-
-@Composable
-private fun InnerVoiceBlock(m: MessageEntity, style: VoiceStyle, textColor: Color) {
+private fun VoiceCards(m: MessageEntity, style: VoiceStyle, dark: Boolean) {
     val v = remember(m.content) { InnerVoiceCodec.decode(m.content) }
-    if (v == null) {
-        Text(m.content, fontSize = 15.sp, lineHeight = 22.sp, color = textColor)
-        return
+    val plain = if (dark) Color(0xFF2C2C2E) else Color.White
+    val custom = style.card.isNotBlank()
+    val card = if (custom) hexColor(style.card, plain).copy(alpha = style.alpha) else plain.copy(alpha = 0.7f)
+    val text = if (custom) {
+        if (card.compositeOver(plain).luminance() > 0.4f) Color(0xFF555555) else Color.White
+    } else {
+        if (dark) Color(0xFFDDDDDD) else Color(0xFF555555)
     }
-    val values = listOf(v.clothing, v.behavior, v.thoughts, v.naughty)
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        style.items.forEachIndexed { i, item ->
-            VoiceField(item.label, values[i], hexColor(item.color, textColor), textColor)
+    val shape = RoundedCornerShape(16.dp)
+
+    @Composable
+    fun Card(content: @Composable () -> Unit) {
+        Column(
+            Modifier.fillMaxWidth()
+                .shadow(if (card.alpha >= 1f) 3.dp else 0.dp, shape)
+                .clip(shape)
+                .background(card)
+                .border(1.dp, Color.White.copy(alpha = if (dark) 0.1f else 0.9f), shape)
+                .padding(15.dp)
+        ) { content() }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(15.dp)) {
+        if (v == null) {
+            Card { Text(m.content, fontSize = 15.sp, lineHeight = 24.sp, color = text) }
+        } else style.items.forEachIndexed { i, item ->
+            val values = listOf(v.clothing, v.behavior, v.thoughts, v.naughty)
+            Card {
+                Text(
+                    item.label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+                    modifier = Modifier
+                        .background(hexColor(item.color, labelColors[i % 4]), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 10.dp, vertical = 3.dp)
+                )
+                Text(
+                    values[i].ifBlank { "..." }, fontSize = 15.sp, lineHeight = 24.sp, color = text,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+            }
         }
     }
 }
 
+/** 历史心声列表：时间、四行内容，右上角 × 删除。 */
 @Composable
-private fun VoiceField(label: String, text: String, color: Color, textColor: Color) {
-    Column {
-        Text(label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = color)
+private fun History(items: List<MessageEntity>, style: VoiceStyle, dark: Boolean, onDelete: (MessageEntity) -> Unit) {
+    val fmt = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA) }
+    val card = if (dark) Color(0xFF2C2C2E) else Color.White
+    val text = if (dark) Color(0xFFDDDDDD) else Color(0xFF444444)
+    if (items.isEmpty()) {
         Text(
-            text.ifBlank { "—" },
-            fontSize = 15.sp,
-            lineHeight = 22.sp,
-            color = textColor,
-            modifier = Modifier.padding(top = 4.dp)
+            "还没有历史记录", fontSize = 15.sp, color = Color(0xFF888888), textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(20.dp)
         )
+    }
+    items.forEach { m ->
+        val v = remember(m.content) { InnerVoiceCodec.decode(m.content) }
+        Box(
+            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp)
+                .clip(RoundedCornerShape(8.dp)).background(card)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                Text(fmt.format(Date(m.createdAt)), fontSize = 11.sp, color = Color(0xFF999999))
+                HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                if (v == null) {
+                    Text(m.content, fontSize = 13.sp, lineHeight = 20.sp, color = text)
+                } else {
+                    val values = listOf(v.clothing, v.behavior, v.thoughts, v.naughty)
+                    style.items.forEachIndexed { i, item ->
+                        Text(
+                            buildAnnotatedString {
+                                withStyle(SpanStyle(fontWeight = FontWeight.Bold, fontSize = 12.sp)) { append("${item.label}: ") }
+                                append(values[i].ifBlank { "..." })
+                            },
+                            fontSize = 13.sp, lineHeight = 20.sp, color = text,
+                            modifier = Modifier.padding(bottom = 8.dp)
+                        )
+                    }
+                }
+            }
+            Text(
+                "×", fontSize = 20.sp, color = Color(0xFF999999),
+                modifier = Modifier.align(Alignment.TopEnd).clickable { onDelete(m) }.padding(horizontal = 12.dp, vertical = 4.dp)
+            )
+        }
     }
 }

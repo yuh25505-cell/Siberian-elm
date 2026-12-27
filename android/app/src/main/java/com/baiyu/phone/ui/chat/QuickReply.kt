@@ -2,6 +2,7 @@ package com.baiyu.phone.ui.chat
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -14,8 +15,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -28,6 +33,7 @@ import com.baiyu.phone.domain.reply.WaimaiCodec
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.AppleInputDialog
+import com.baiyu.phone.ui.components.WebIcon
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -45,6 +51,19 @@ private val KINDS = listOf(
     "transfer" to "转账（备注，52元）",
     "waimai_request" to "外卖（商品名，20元）"
 )
+
+/** 网页版列表里的彩色小标签。 */
+private val BADGES = mapOf(
+    "voice_message" to ("语音" to Color(0xFF4CAF50)),
+    "ai_image" to ("图片" to Color(0xFFFF9800)),
+    "transfer" to ("转账" to Color(0xFFE91E63)),
+    "waimai_request" to ("外卖" to Color(0xFF2196F3))
+)
+
+private const val ICON_EDIT =
+    "M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7 M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"
+private const val ICON_TRASH =
+    "M3 6L5 6L21 6 M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"
 
 // 借用查岗的存放处，会一起进备份，导入备份时整份覆盖
 private const val KEY = "quickReplies"
@@ -76,6 +95,7 @@ internal fun QuickReplyButton(onSendText: (String) -> Unit) {
     val items = read(monitors[KEY]?.optJSONArray("list"))
     val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
+    val screenHeight = LocalConfiguration.current.screenHeightDp
     var open by remember { mutableStateOf(false) }
     // 选类型和填内容时记着在改哪一条，-1 是新增
     var choosing by remember { mutableStateOf<Int?>(null) }
@@ -138,51 +158,67 @@ internal fun QuickReplyButton(onSendText: (String) -> Unit) {
     if (open) {
         Dialog(onDismissRequest = { open = false }) {
             Surface(shape = RoundedCornerShape(14.dp), color = colors.surface) {
-                Column(Modifier.fillMaxWidth()) {
-                    Text(
-                        "快捷回复", color = colors.onSurface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 16.dp)
-                    )
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                Column(Modifier.fillMaxWidth().height((screenHeight * 0.6f).dp)) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "快捷回复", color = colors.onSurface, fontSize = 17.sp,
+                            fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)
+                        )
                         Link("导入") { importer.launch("*/*") }
                         Link("导出") {
                             val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
                             exporter.launch("快捷回复-$date.json")
                         }
-                        Link("添加") { choosing = -1 }
+                        Text(
+                            "+", color = colors.primary, fontSize = 24.sp,
+                            modifier = Modifier.clickable { choosing = -1 }.padding(horizontal = 10.dp)
+                        )
                     }
-                    HorizontalDivider()
-                    if (items.isEmpty()) {
-                        Box(Modifier.fillMaxWidth().padding(vertical = 40.dp), contentAlignment = Alignment.Center) {
-                            Text("列表为空", color = colors.onSurfaceVariant, fontSize = 15.sp)
-                        }
-                    } else {
-                        LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                            itemsIndexed(items) { i, item ->
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f).clickable { send(item) }.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                                        if (item.type != "text") {
-                                            Text(
-                                                KINDS.firstOrNull { it.first == item.type }?.second?.substringBefore("（").orEmpty(),
-                                                color = colors.primary, fontSize = 12.sp
-                                            )
-                                        }
-                                        Text(item.content, color = colors.onSurface, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    }
-                                    Link("编辑") { choosing = i }
-                                    Text(
-                                        "删除", color = colors.error, fontSize = 15.sp,
-                                        modifier = Modifier.clickable { save(current().filterIndexed { n, _ -> n != i }) }.padding(10.dp)
-                                    )
-                                }
-                                HorizontalDivider()
+                    HorizontalDivider(color = colors.outlineVariant)
+                    LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                        if (items.isEmpty()) {
+                            item {
+                                Text(
+                                    "列表为空，点击右上角 \"+\" 添加。", color = colors.onSurfaceVariant, fontSize = 15.sp,
+                                    textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(20.dp)
+                                )
                             }
+                        }
+                        itemsIndexed(items) { i, item ->
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    Modifier.weight(1f).clickable { send(item) }.padding(vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    BADGES[item.type]?.let { (name, color) ->
+                                        Text(
+                                            name, color = Color.White, fontSize = 12.sp,
+                                            modifier = Modifier.padding(end = 5.dp).clip(RoundedCornerShape(4.dp))
+                                                .background(color).padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                    Text(item.content, color = colors.onSurface, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                WebIcon(ICON_EDIT, "编辑", colors.onSurface.copy(alpha = 0.5f), 18.dp) { choosing = i }
+                                WebIcon(ICON_TRASH, "删除", colors.onSurface.copy(alpha = 0.5f), 18.dp) {
+                                    save(current().filterIndexed { n, _ -> n != i })
+                                }
+                            }
+                            HorizontalDivider(color = colors.outlineVariant)
                         }
                     }
                     Box(
-                        Modifier.fillMaxWidth().clickable { open = false }.padding(vertical = 12.dp),
+                        Modifier.fillMaxWidth().padding(12.dp).clip(RoundedCornerShape(10.dp))
+                            .background(colors.primary).clickable { open = false }.padding(vertical = 11.dp),
                         contentAlignment = Alignment.Center
-                    ) { Text("完成", color = colors.primary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
+                    ) { Text("关闭", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
                 }
             }
         }
@@ -221,5 +257,5 @@ internal fun QuickReplyButton(onSendText: (String) -> Unit) {
 
 @Composable
 private fun Link(text: String, onClick: () -> Unit) {
-    Text(text, color = MaterialTheme.colorScheme.primary, fontSize = 15.sp, modifier = Modifier.clickable(onClick = onClick).padding(10.dp))
+    Text(text, color = MaterialTheme.colorScheme.primary, fontSize = 14.sp, modifier = Modifier.clickable(onClick = onClick).padding(10.dp))
 }
