@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -292,7 +293,10 @@ fun CharacterListScreen(
                             textAlign = TextAlign.End,
                             modifier = Modifier.padding(top = 2.dp)
                         )
-                        Box(Modifier.width(40.dp).padding(top = if (c.unreadCount > 0) 20.dp else 0.dp), contentAlignment = Alignment.TopCenter) {
+                        Box(
+                            Modifier.width(40.dp).padding(top = if (c.unreadCount > 0) 20.dp else 0.dp),
+                            contentAlignment = Alignment.TopCenter
+                        ) {
                             if (c.unreadCount > 0) {
                                 Text(
                                     text = if (c.unreadCount > 99) "99+" else c.unreadCount.toString(),
@@ -301,8 +305,7 @@ fun CharacterListScreen(
                                     color = Color.White,
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier
-                                        .height(20.dp)
-                                        .widthMin20()
+                                        .defaultMinSize(minWidth = 20.dp)
                                         .clip(RoundedCornerShape(10.dp))
                                         .background(Color(0xFFFF3B30))
                                         .padding(horizontal = 6.dp)
@@ -487,6 +490,3 @@ fun CharacterListScreen(
         )
     }
 }
-
-/** 未读数的红色圆角框最少 20 宽。 */
-private fun Modifier.widthMin20(): Modifier = this.then(Modifier.defaultMinSize(minWidth = 20.dp))
