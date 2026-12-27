@@ -256,8 +256,8 @@ class WerewolfViewModel(application: Application) : AndroidViewModel(application
             if (aiWolves.isEmpty()) {
                 notice("你是唯一的狼", "请独自决定今晚的目标。")
             } else {
-                val advice = aiWolves.zip(votes).joinToString("\n") { (w, id) -> "${w.name} 提议击杀: ${nameOf(id.orEmpty())}" }
-                notice("🐺 狼人频道", advice)
+                val advice = aiWolves.zip(votes).joinToString("\n") { (w, id) -> "- ${w.name} 提议击杀: ${nameOf(id.orEmpty())}" }
+                notice("狼人请沟通", "🐺 狼人频道 (秘密):\n$advice\n\n请参考队友意见后进行投票。")
             }
             pick("请选择最终攻击目标", targets)?.let { all.add(it) }
         }
