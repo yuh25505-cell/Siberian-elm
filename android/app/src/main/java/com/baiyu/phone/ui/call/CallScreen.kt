@@ -7,10 +7,12 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,13 +22,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -37,11 +37,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -53,20 +56,18 @@ import com.baiyu.phone.domain.call.CallState
 import com.baiyu.phone.domain.call.CameraShot
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
-import com.baiyu.phone.ui.components.Avatar
 import com.baiyu.phone.ui.components.AppleInputDialog
+import com.baiyu.phone.ui.components.Avatar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
-private val Gray = Color(0xFF8E8E93)
-private val Blue = Color(0xFF007AFF)
-private val Red = Color(0xFFFF3B30)
+private val Glass = Color.White.copy(alpha = 0.2f)
 
 /**
- * 通话中的整屏页面。
- * 文字版：上面是参与的人，中间是通话里每一句话，下面是控制按钮。
- * 可视化版（单聊并且角色设置里打开了）：整屏是对方画面，右上角小窗是我的画面（点小窗互换大小），话显示在画面下方。
+ * 通话中的整屏页面，和网页版一样一直是深色。
+ * 文字版：计时、参与人头像、通话内容框、底部圆按钮。
+ * 可视化版（单聊并且角色设置里打开了）：整屏是对方画面，右上角小窗是我的画面（点小窗互换）。
  * 按返回键只是缩小成浮窗，不会挂断。
  */
 @Composable
@@ -93,54 +94,78 @@ fun CallScreen(s: CallState, chat: CharacterEntity?, byId: Map<String, Character
         onDispose { CameraShot.take = null }
     }
     val timer = rememberTimer(s.startedAt)
-    val textColor = if (visual) Color.White else MaterialTheme.colorScheme.onBackground
     BackHandler { calls.setMinimized(true) }
+    WhiteStatusIcons()
 
-    Surface(
-        modifier = Modifier.fillMaxSize().pointerInput(Unit) {},
-        color = MaterialTheme.colorScheme.background
-    ) {
-        Box(Modifier.fillMaxSize()) {
-            if (visual) {
-                val main = if (swapped) chat?.userCallImage.orEmpty() else chat?.charCallImage.orEmpty()
-                if (swapped && camera) {
-                    CameraView(front, Modifier.fillMaxSize()) { preview[0] = it }
-                } else {
-                    CallImage(main, if (swapped) "我" else s.title, Modifier.fillMaxSize())
-                }
-                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f)))
+    Box(Modifier.fillMaxSize().background(CallBg).pointerInput(Unit) {}) {
+        if (visual) {
+            val main = if (swapped) chat?.userCallImage.orEmpty() else chat?.charCallImage.orEmpty()
+            if (swapped && camera) {
+                CameraView(front, Modifier.fillMaxSize()) { preview[0] = it }
+            } else {
+                CallImage(main, Modifier.fillMaxSize())
             }
-            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-                Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
-                    TextButton(onClick = { calls.setMinimized(true) }, modifier = Modifier.align(Alignment.CenterStart)) {
-                        Text("缩小", fontSize = 16.sp, color = if (visual) Color.White else Blue)
-                    }
-                    Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(s.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = textColor)
-                        Text(timer, fontSize = 13.sp, color = if (visual) Color.White else Gray)
+        }
+        Column(Modifier.fillMaxSize()) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.5f), Color.Transparent)))
+                    .statusBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
+            ) {
+                CallCircle(
+                    CallIcon.SHRINK, "缩小", Color.Black.copy(alpha = 0.4f),
+                    Modifier.align(Alignment.CenterStart).border(1.dp, Glass, CircleShape),
+                    size = 40.dp, iconSize = 24.dp
+                ) { calls.setMinimized(true) }
+                Text(timer, fontSize = 16.sp, color = Color.White, modifier = Modifier.align(Alignment.Center))
+            }
+            if (visual) {
+                Row(Modifier.fillMaxWidth().padding(end = 15.dp), horizontalArrangement = Arrangement.End) {
+                    val pip = if (swapped) chat?.charCallImage.orEmpty() else chat?.userCallImage.orEmpty()
+                    val shape = RoundedCornerShape(10.dp)
+                    val pipModifier = Modifier.size(width = 100.dp, height = 178.dp)
+                        .clip(shape).border(2.dp, Color.White.copy(alpha = 0.3f), shape).clickable { swapped = !swapped }
+                    if (!swapped && camera) {
+                        CameraView(front, pipModifier) { preview[0] = it }
+                    } else {
+                        CallImage(pip, pipModifier)
                     }
                 }
-                if (visual) {
-                    Row(Modifier.fillMaxWidth().padding(end = 16.dp), horizontalArrangement = Arrangement.End) {
-                        val pip = if (swapped) chat?.charCallImage.orEmpty() else chat?.userCallImage.orEmpty()
-                        val pipModifier = Modifier.size(width = 96.dp, height = 128.dp)
-                            .clip(RoundedCornerShape(12.dp)).clickable { swapped = !swapped }
-                        if (!swapped && camera) {
-                            CameraView(front, pipModifier) { preview[0] = it }
-                        } else {
-                            CallImage(pip, if (swapped) s.title else "我", pipModifier)
-                        }
-                    }
-                    if (camera) {
-                        Row(Modifier.fillMaxWidth().padding(end = 8.dp), horizontalArrangement = Arrangement.End) {
-                            TextButton(onClick = { front = !front }) { Text("翻转", color = Color.White) }
-                        }
-                    }
-                } else {
-                    PeopleRow(s, byId)
+                Feed(s, true, Modifier.weight(1f).fillMaxWidth())
+            } else {
+                PeopleRow(s, byId)
+                Feed(
+                    s, false,
+                    Modifier.weight(1f).fillMaxWidth().padding(start = 15.dp, end = 15.dp, bottom = 15.dp)
+                        .clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.08f))
+                )
+            }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.3f), Color.Black.copy(alpha = 0.7f)))
+                    )
+                    .navigationBarsPadding()
+                    .padding(20.dp),
+                horizontalArrangement = Arrangement.SpaceAround
+            ) {
+                CallCircle(
+                    CallIcon.REROLL, "重新生成", Glass,
+                    enabled = !s.waiting && s.lines.isNotEmpty(), onClick = calls::reroll
+                )
+                if (camera) CallCircle(CallIcon.CAMERA, "翻转摄像头", Glass) { front = !front }
+                if (s.userIn) {
+                    CallCircle(
+                        CallIcon.SPEAK, "说话", Glass, iconSize = 38.dp, enabled = !s.waiting, fill = true
+                    ) { typing = true }
                 }
-                Feed(s, visual, Modifier.weight(1f))
-                Controls(s, onSpeak = { typing = true }, calls = calls)
+                CallCircle(CallIcon.HANG_UP, "挂断", CallRed, onClick = calls::hangUp)
+                if (!s.userIn) {
+                    CallCircle(CallIcon.JOIN, "加入", Color(0xFF007BFF), enabled = !s.waiting, onClick = calls::join)
+                }
             }
         }
     }
@@ -176,14 +201,12 @@ private fun shooter(file: File, preview: Array<TextureView?>): suspend () -> Str
     }
 }
 
-/** 一张画面图；没设图就显示头像占位。 */
+/** 一张画面图；没设图就是黑底。 */
 @Composable
-private fun CallImage(path: String, name: String, modifier: Modifier) {
-    Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+private fun CallImage(path: String, modifier: Modifier) {
+    Box(modifier.background(Color.Black)) {
         if (path.isNotBlank()) {
             AsyncImage(File(path), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        } else {
-            Avatar("", name, 72.dp)
         }
     }
 }
@@ -191,8 +214,8 @@ private fun CallImage(path: String, name: String, modifier: Modifier) {
 @Composable
 private fun PeopleRow(s: CallState, byId: Map<String, CharacterEntity>) {
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally)
+        Modifier.fillMaxWidth().padding(vertical = 20.dp),
+        horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally)
     ) {
         if (s.userIn) PersonCell("我", "")
         s.people.forEach { PersonCell(it.name, byId[it.id]?.avatarPath.orEmpty()) }
@@ -202,8 +225,8 @@ private fun PeopleRow(s: CallState, byId: Map<String, CharacterEntity>) {
 @Composable
 private fun PersonCell(name: String, avatar: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Avatar(avatar, name, 56.dp)
-        Text(name, fontSize = 13.sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp).widthIn(max = 64.dp))
+        Box(Modifier.border(3.dp, Glass, CircleShape).padding(3.dp)) { Avatar(avatar, name, 74.dp) }
+        Text(name, fontSize = 13.sp, color = CallSub, maxLines = 1, modifier = Modifier.padding(top = 8.dp).widthIn(max = 80.dp))
     }
 }
 
@@ -216,9 +239,9 @@ private fun Feed(s: CallState, visual: Boolean, modifier: Modifier) {
     }
     LazyColumn(
         state = list,
-        modifier = modifier.fillMaxWidth(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        modifier = modifier,
+        contentPadding = PaddingValues(15.dp),
+        verticalArrangement = Arrangement.spacedBy(15.dp)
     ) {
         items(s.lines) { LineBubble(it, visual) }
         if (s.waiting || s.lines.isEmpty()) {
@@ -230,9 +253,9 @@ private fun Feed(s: CallState, visual: Boolean, modifier: Modifier) {
                         else -> "正在接通..."
                     },
                     fontSize = 14.sp,
-                    color = if (visual) Color.White else Gray,
+                    color = CallSub,
                     modifier = Modifier.fillMaxWidth(),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    textAlign = TextAlign.Center
                 )
             }
         }
@@ -242,41 +265,25 @@ private fun Feed(s: CallState, visual: Boolean, modifier: Modifier) {
 @Composable
 private fun LineBubble(line: CallLine, visual: Boolean) {
     val mine = line.role == "user"
+    val shape = RoundedCornerShape(if (visual) 18.dp else 12.dp)
     val bg = when {
-        mine -> Blue
-        visual -> Color.Black.copy(alpha = 0.5f)
-        else -> MaterialTheme.colorScheme.surface
-    }
-    val fg = when {
-        mine || visual -> Color.White
-        else -> MaterialTheme.colorScheme.onSurface
+        visual && mine -> Color(0xFF28A046).copy(alpha = 0.3f)
+        visual -> Color.Black.copy(alpha = 0.3f)
+        mine -> CallGreen
+        else -> Color.White.copy(alpha = 0.15f)
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
         Text(
             text = line.content,
-            color = fg,
+            color = Color.White,
             fontSize = 16.sp,
+            style = if (visual) TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.9f), blurRadius = 4f)) else TextStyle.Default,
             modifier = Modifier
-                .widthIn(max = 280.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .widthIn(max = 290.dp)
+                .clip(shape)
                 .background(bg)
-                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .then(if (visual) Modifier.border(1.dp, Color.White.copy(alpha = 0.25f), shape) else Modifier)
+                .padding(horizontal = 14.dp, vertical = 9.dp)
         )
-    }
-}
-
-@Composable
-private fun Controls(s: CallState, onSpeak: () -> Unit, calls: CallController) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 40.dp, vertical = 20.dp),
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        RoundButton("重说", Gray, enabled = !s.waiting && s.lines.isNotEmpty(), onClick = calls::reroll)
-        if (s.userIn) {
-            RoundButton("说话", Blue, enabled = !s.waiting, onClick = onSpeak)
-        } else {
-            RoundButton("加入", Blue, enabled = !s.waiting, onClick = calls::join)
-        }
-        RoundButton("挂断", Red, onClick = calls::hangUp)
     }
 }

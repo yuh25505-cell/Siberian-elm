@@ -55,7 +55,7 @@ fun CallHost(onOpenChat: (String) -> Unit) {
             val chat: CharacterEntity? = byId[s.cid]
             when {
                 s.phase == CallPhase.OUTGOING -> OutgoingCall(s, chat, onCancel = calls::cancelOutgoing)
-                s.minimized -> MinimizedCall(s, onRestore = { calls.setMinimized(false) })
+                s.minimized -> MinimizedCall(s, chat?.avatarPath.orEmpty(), onRestore = { calls.setMinimized(false) })
                 else -> CallScreen(s, chat, byId, calls)
             }
             if (s.phase != CallPhase.OUTGOING) {

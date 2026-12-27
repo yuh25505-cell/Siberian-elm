@@ -1,40 +1,44 @@
 package com.baiyu.phone.ui.call
 
-import android.media.RingtoneManager
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -44,39 +48,42 @@ import com.baiyu.phone.domain.call.CallInvite
 import com.baiyu.phone.domain.call.CallState
 import com.baiyu.phone.ui.components.Avatar
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
-private val Green = Color(0xFF34C759)
-private val Red = Color(0xFFFF3B30)
+internal val CallBg = Color(0xFF1C1C1E)
+internal val CallGreen = Color(0xFF4CD964)
+internal val CallRed = Color(0xFFFF3B30)
+internal val CallSoft = Color(0xFFE0E0E0)
+internal val CallSub = Color(0xFFCCCCCC)
 
-/** 一个圆形的大按钮，下面带文字。 */
+/** 头像 + 名字 + 一行说明。 */
 @Composable
-internal fun RoundButton(label: String, color: Color, enabled: Boolean = true, onClick: () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(
-            modifier = Modifier
-                .size(64.dp)
-                .alpha(if (enabled) 1f else 0.4f)
-                .clip(CircleShape)
-                .background(color)
-                .clickable(enabled = enabled, onClick = onClick),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        }
+private fun CallerInfo(avatar: String, name: String, text: String) {
+    Box(Modifier.border(3.dp, Color.White.copy(alpha = 0.5f), CircleShape).padding(3.dp)) {
+        Avatar(avatar, name, 74.dp)
+    }
+    Text(
+        name, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+        textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp, bottom = 5.dp)
+    )
+    Text(text, fontSize = 14.sp, color = CallSub, textAlign = TextAlign.Center)
+}
+
+@Composable
+private fun LabeledButton(label: String, button: @Composable () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        button()
+        Text(label, fontSize = 13.sp, color = CallSoft)
     }
 }
 
-/** 有人打来：整屏显示头像、名字、一句话，下面“拒绝”和“接听”，响铃直到处理。 */
+/** 有人打来：网页版样子的居中深色卡片，下面“拒绝”和“接听”。铃声由 CallHost 负责。 */
 @Composable
 fun IncomingCall(inv: CallInvite, chat: CharacterEntity?, onAccept: () -> Unit, onDecline: () -> Unit) {
-    val ctx = LocalContext.current
-    DisposableEffect(Unit) {
-        val ring = runCatching {
-            RingtoneManager.getRingtone(ctx, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE))
-        }.getOrNull()
-        runCatching { ring?.play() }
-        onDispose { runCatching { ring?.stop() } }
-    }
+    val pulse = rememberInfiniteTransition(label = "ring")
+    val beat by pulse.animateFloat(
+        1f, 1.1f, infiniteRepeatable(tween(750), RepeatMode.Reverse), label = "beat"
+    )
     Dialog(
         onDismissRequest = {},
         properties = DialogProperties(
@@ -85,68 +92,81 @@ fun IncomingCall(inv: CallInvite, chat: CharacterEntity?, onAccept: () -> Unit, 
             dismissOnClickOutside = false
         )
     ) {
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(
-                Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(bottom = 48.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Spacer(Modifier.height(120.dp))
-                Avatar(chat?.avatarPath.orEmpty(), inv.title, 112.dp)
-                Text(inv.title, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 20.dp))
-                Text(
-                    text = if (inv.group) "${inv.requester} 邀请你加入群视频" else "邀请你视频通话",
-                    fontSize = 17.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp)
-                )
-                Spacer(Modifier.weight(1f))
-                Row(Modifier.fillMaxWidth().padding(horizontal = 56.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    RoundButton("拒绝", Red, onClick = onDecline)
-                    RoundButton("接听", Green, onClick = onAccept)
+        Column(
+            Modifier
+                .width(280.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color(0xF0282828))
+                .padding(horizontal = 20.dp, vertical = 30.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            CallerInfo(
+                chat?.avatarPath.orEmpty(), inv.title,
+                if (inv.group) "${inv.requester} 邀请你加入群视频" else "邀请你视频通话"
+            )
+            Row(Modifier.fillMaxWidth().padding(top = 30.dp), horizontalArrangement = Arrangement.SpaceAround) {
+                LabeledButton("拒绝") {
+                    CallCircle(CallIcon.HANG_UP, "拒绝", CallRed, size = 60.dp, iconSize = 30.dp, onClick = onDecline)
+                }
+                LabeledButton("接听") {
+                    CallCircle(
+                        CallIcon.ACCEPT, "接听", CallGreen, Modifier.scale(beat),
+                        size = 60.dp, iconSize = 30.dp, onClick = onAccept
+                    )
                 }
             }
         }
     }
 }
 
-/** 我打出去，等对方决定：显示对方头像、名字和“正在呼叫...”，可以取消。 */
+/** 我打出去，等对方决定。 */
 @Composable
 fun OutgoingCall(s: CallState, chat: CharacterEntity?, onCancel: () -> Unit) {
-    Surface(
-        modifier = Modifier.fillMaxSize().pointerInput(Unit) {},
-        color = MaterialTheme.colorScheme.background
+    WhiteStatusIcons()
+    Column(
+        Modifier.fillMaxSize().background(CallBg).pointerInput(Unit) {},
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
-        Column(
-            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(bottom = 48.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Spacer(Modifier.height(120.dp))
-            Avatar(chat?.avatarPath.orEmpty(), s.title, 112.dp)
-            Text(s.title, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 20.dp))
-            Text(
-                text = if (s.group) "正在呼叫所有成员..." else "正在呼叫...",
-                fontSize = 17.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 8.dp)
-            )
-            Spacer(Modifier.weight(1f))
-            RoundButton("取消", Red, onClick = onCancel)
+        CallerInfo(
+            chat?.avatarPath.orEmpty(), s.title,
+            if (s.group) "正在呼叫所有成员..." else "正在呼叫..."
+        )
+        Box(Modifier.padding(top = 80.dp)) {
+            LabeledButton("取消") {
+                CallCircle(CallIcon.HANG_UP, "取消", CallRed, size = 60.dp, iconSize = 30.dp, onClick = onCancel)
+            }
         }
     }
 }
 
-/** 通话缩小后挂在右上角的小浮窗：显示“通话中 分:秒”，点一下回到通话。 */
+/** 通话缩小后的圆形头像浮窗：可以拖动，点一下回到通话。 */
 @Composable
-fun MinimizedCall(s: CallState, onRestore: () -> Unit) {
-    Box(Modifier.fillMaxSize().statusBarsPadding().padding(top = 8.dp, end = 12.dp), contentAlignment = Alignment.TopEnd) {
+fun MinimizedCall(s: CallState, avatar: String, onRestore: () -> Unit) {
+    var x by remember { mutableFloatStateOf(0f) }
+    var y by remember { mutableFloatStateOf(0f) }
+    val pulse = rememberInfiniteTransition(label = "float")
+    val glow by pulse.animateFloat(
+        1f, 0.3f, infiniteRepeatable(tween(750), RepeatMode.Reverse), label = "glow"
+    )
+    Box(Modifier.fillMaxSize().statusBarsPadding().padding(top = 120.dp, end = 20.dp), contentAlignment = Alignment.TopEnd) {
         Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(20.dp))
-                .background(Green)
-                .clickable(onClick = onRestore)
-                .padding(horizontal = 14.dp, vertical = 8.dp)
+            Modifier
+                .offset { IntOffset(x.roundToInt(), y.roundToInt()) }
+                .size(70.dp)
+                .pointerInput(Unit) {
+                    detectDragGestures { change, drag ->
+                        change.consume()
+                        x += drag.x
+                        y += drag.y
+                    }
+                }
+                .clip(CircleShape)
+                .clickable(onClick = onRestore),
+            contentAlignment = Alignment.Center
         ) {
-            Text("通话中 ${rememberTimer(s.startedAt)}", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Avatar(avatar, s.title, 70.dp)
+            Box(Modifier.fillMaxSize().border(3.dp, Color(0xFF4CAF50).copy(alpha = glow), CircleShape))
         }
     }
 }
