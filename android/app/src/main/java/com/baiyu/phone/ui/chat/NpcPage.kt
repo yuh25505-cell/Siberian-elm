@@ -9,17 +9,15 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -33,7 +31,12 @@ import com.baiyu.phone.domain.NpcCodec
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.Avatar
-import com.baiyu.phone.ui.components.ScreenTopBar
+import com.baiyu.phone.ui.components.WebAlert
+import com.baiyu.phone.ui.components.WebField
+import com.baiyu.phone.ui.components.WebLabel
+import com.baiyu.phone.ui.components.WebModal
+import com.baiyu.phone.ui.components.WebModalButton
+import com.baiyu.phone.ui.components.WebPageHeader
 import kotlinx.coroutines.launch
 
 /** 当前聊天角色的 NPC 库：点一下编辑，长按删除。 */
@@ -59,36 +62,45 @@ internal fun NpcPage(onClose: () -> Unit) {
     }
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = colors.background) {
+        Surface(Modifier.fillMaxSize(), color = colors.surface) {
             Column(Modifier.fillMaxSize()) {
-                ScreenTopBar(
-                    title = "NPC",
-                    leading = { TextButton(onClick = onClose) { Text("完成", fontSize = 17.sp) } },
-                    trailing = { TextButton(onClick = { editing = Npc("", "", "") }) { Text("＋", fontSize = 24.sp) } }
-                )
-                if (character != null && npcs.isEmpty()) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("暂无 NPC", color = colors.onSurfaceVariant, fontSize = 17.sp)
-                    }
+                WebPageHeader("NPC 库管理", onClose) {
+                    Text(
+                        "+",
+                        fontSize = 26.sp,
+                        color = colors.primary,
+                        modifier = Modifier.clickable { editing = Npc("", "", "") }.padding(horizontal = 6.dp)
+                    )
                 }
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
+                    if (character != null && npcs.isEmpty()) {
+                        Text(
+                            "这里空空如也，点击右上角“+”添加第一个NPC吧！",
+                            color = colors.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 50.dp)
+                        )
+                    }
                     npcs.forEach { n ->
                         Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(colors.surface)
+                            Modifier.fillMaxWidth()
                                 .combinedClickable(onClick = { editing = n }, onLongClick = { deleting = n })
-                                .padding(14.dp),
+                                .padding(horizontal = 15.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Avatar(n.avatar, n.name, 46.dp)
+                            Avatar(n.avatar, n.name, 45.dp)
                             Column(Modifier.padding(start = 12.dp)) {
-                                Text(n.name, color = colors.onSurface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                                if (n.persona.isNotBlank()) {
-                                    Text(n.persona, color = colors.onSurfaceVariant, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                }
+                                Text(n.name, color = colors.onSurface, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+                                Text(
+                                    n.persona.take(30) + "...",
+                                    color = colors.onSurfaceVariant,
+                                    fontSize = 14.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
+                        HorizontalDivider(color = colors.outlineVariant)
                     }
                 }
             }
@@ -107,14 +119,15 @@ internal fun NpcPage(onClose: () -> Unit) {
 
     deleting?.let { n ->
         AppleDialog(
-            title = "删除“${n.name}”？",
+            title = "删除NPC",
+            message = "确定要从“${character?.name.orEmpty()}”的NPC库中删除 “${n.name}” 吗？",
             onDismiss = { deleting = null },
             actions = listOf(
-                AppleAction("删除") {
+                AppleAction("取消") { deleting = null },
+                AppleAction("删除", AppleAction.Style.Destructive) {
                     change { list -> list.filterNot { it.id == n.id } }
                     deleting = null
-                },
-                AppleAction("取消", AppleAction.Style.Bold) { deleting = null }
+                }
             )
         )
     }
@@ -127,70 +140,44 @@ private fun NpcEditor(npc: Npc, onCancel: () -> Unit, onSave: (Npc) -> Unit) {
     var name by remember { mutableStateOf(npc.name) }
     var persona by remember { mutableStateOf(npc.persona) }
     var avatar by remember { mutableStateOf(npc.avatar) }
+    var nameless by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         uri?.let { app.avatars.saveFromUri(it) }?.let { avatar = it }
     }
 
-    @Composable
-    fun field(value: String, hint: String, lines: Int, onChange: (String) -> Unit) {
-        Box(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(colors.background)
-                .padding(horizontal = 12.dp, vertical = 10.dp)
-        ) {
-            if (value.isEmpty()) Text(hint, color = colors.onSurfaceVariant, fontSize = 16.sp)
-            BasicTextField(
-                value = value,
-                onValueChange = onChange,
-                singleLine = lines == 1,
-                minLines = lines,
-                maxLines = if (lines == 1) 1 else 8,
-                textStyle = TextStyle(color = colors.onSurface, fontSize = 16.sp),
-                cursorBrush = SolidColor(colors.primary),
-                modifier = Modifier.fillMaxWidth()
-            )
+    WebModal(
+        title = if (npc.id.isEmpty()) "添加新NPC" else "编辑NPC: ${npc.name}",
+        onDismiss = onCancel,
+        dismissOnOutside = false,
+        footer = {
+            WebModalButton("取消", false, Modifier.weight(1f), onCancel)
+            WebModalButton("保存", true, Modifier.weight(1f)) {
+                if (name.isBlank()) nameless = true
+                else onSave(Npc(npc.id, name.trim(), persona.trim(), avatar))
+            }
+        }
+    ) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(15.dp)) {
+            WebLabel("NPC 名字")
+            WebField(name, { name = it }, "")
+            WebLabel("头像", Modifier.padding(top = 20.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Avatar(avatar, name.ifBlank { "?" }, 60.dp)
+                Text(
+                    "上传头像",
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(start = 15.dp).clip(RoundedCornerShape(5.dp))
+                        .background(colors.surfaceVariant)
+                        .clickable { picker.launch("image/*") }
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                )
+            }
+            WebLabel("人设", Modifier.padding(top = 20.dp))
+            WebField(persona, { persona = it }, "在此输入这个人设的详细设定...", lines = 4)
         }
     }
 
-    Dialog(onDismissRequest = onCancel) {
-        Surface(shape = RoundedCornerShape(14.dp), color = colors.surface) {
-            Column(Modifier.fillMaxWidth()) {
-                Text(
-                    if (npc.id.isEmpty()) "新 NPC" else "编辑 NPC",
-                    color = colors.onSurface,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 18.dp, bottom = 10.dp)
-                )
-                Avatar(
-                    avatar, name.ifBlank { "＋" }, 72.dp,
-                    Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp)
-                        .clickable { picker.launch("image/*") }
-                )
-                field(name, "名字", 1) { name = it }
-                field(persona, "设定", 4) { persona = it }
-                HorizontalDivider(Modifier.padding(top = 12.dp))
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                    Box(Modifier.weight(1f).clickable(onClick = onCancel).padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-                        Text("取消", color = colors.primary, fontSize = 17.sp)
-                    }
-                    VerticalDivider()
-                    Box(
-                        Modifier.weight(1f)
-                            .clickable(enabled = name.isNotBlank()) { onSave(Npc(npc.id, name.trim(), persona.trim(), avatar)) }
-                            .padding(vertical = 12.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            "保存",
-                            color = colors.primary.copy(alpha = if (name.isNotBlank()) 1f else 0.4f),
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-            }
-        }
+    if (nameless) {
+        WebAlert("NPC名字不能为空！") { nameless = false }
     }
 }

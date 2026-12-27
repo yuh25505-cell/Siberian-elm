@@ -1,22 +1,22 @@
 package com.baiyu.phone.ui.chat
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -32,10 +32,12 @@ import com.baiyu.phone.data.settings.LookStore
 import com.baiyu.phone.net.ChatClient
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
-import com.baiyu.phone.ui.components.GroupedList
-import com.baiyu.phone.ui.components.GroupedRow
-import com.baiyu.phone.ui.components.RowDivider
-import com.baiyu.phone.ui.components.ScreenTopBar
+import com.baiyu.phone.ui.components.WebAlert
+import com.baiyu.phone.ui.components.WebField
+import com.baiyu.phone.ui.components.WebFormButton
+import com.baiyu.phone.ui.components.WebLabel
+import com.baiyu.phone.ui.components.WebModalAction
+import com.baiyu.phone.ui.components.isDarkLook
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -103,6 +105,7 @@ private fun readHistory(raw: String): List<JSONObject> = runCatching {
 }.getOrDefault(emptyList())
 
 /** 塔罗占卜：写问题、选牌阵、抽牌，请“塔罗师”解读后发到当前聊天，角色再和我讨论。 */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun TarotDialog(onClose: () -> Unit) {
     val app = LocalContext.current.applicationContext as BaiyuApp
@@ -115,10 +118,12 @@ internal fun TarotDialog(onClose: () -> Unit) {
     }
     var question by remember { mutableStateOf("") }
     var spread by remember { mutableStateOf(0) }
-    var allowReversed by remember { mutableStateOf(true) }
+    var picking by remember { mutableStateOf(false) }
+    var allowReversed by remember { mutableStateOf(false) }
     var drawn by remember { mutableStateOf(emptyList<Pair<TarotCard, Boolean>>()) }
     var job by remember { mutableStateOf<Job?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var tip by remember { mutableStateOf<String?>(null) }
     var showHistory by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<JSONObject?>(null) }
     val looks = remember { LookStore.get(app) }
@@ -126,12 +131,19 @@ internal fun TarotDialog(onClose: () -> Unit) {
     val history = readHistory(look.picks[HISTORY].orEmpty())
 
     fun saveHistory(list: List<JSONObject>) = looks.pick(HISTORY, JSONArray(list).toString())
+    fun label(i: Int) = SPREADS[i].first + if (SPREADS[i].second.size == 10) " (10张牌)" else ""
 
-    fun lines() = drawn.mapIndexed { i, (card, rev) ->
-        "牌位 ${i + 1}【${SPREADS[spread].second[i]}】：${card.name} (${if (rev) "逆位" else "正位"})\n含义：${if (rev) card.reversed else card.upright}"
+    fun draw() {
+        val count = SPREADS[spread].second.size
+        when {
+            question.isBlank() -> tip = "请输入您的问题或关注点。"
+            deck.size < count -> tip = "牌组读取失败"
+            else -> drawn = deck.shuffled().take(count).map { it to (allowReversed && Math.random() < 0.5) }
+        }
     }
 
     fun send() {
+        if (job != null) return
         val cid = AppState.openChatId ?: return
         val cfg = app.apiSettings.config.value
         if (!cfg.ready) {
@@ -165,108 +177,177 @@ internal fun TarotDialog(onClose: () -> Unit) {
         }
     }
 
-    @Composable
-    fun card(text: String) = Text(
-        text,
-        color = MaterialTheme.colorScheme.onSurface,
-        fontSize = 16.sp,
-        lineHeight = 24.sp,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surface).padding(16.dp)
-    )
+    val view = when {
+        showHistory -> 2
+        drawn.isNotEmpty() -> 1
+        else -> 0
+    }
+    fun back() {
+        if (view == 2) showHistory = false else drawn = emptyList()
+    }
 
     Dialog(
-        onDismissRequest = { if (showHistory) showHistory = false else if (job == null) onClose() },
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        onDismissRequest = { if (view != 0) back() else if (job == null) onClose() },
+        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)
     ) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.fillMaxSize()) {
-                ScreenTopBar(
-                    title = if (showHistory) "占卜历史" else "塔罗占卜",
-                    leading = {
-                        TextButton(onClick = { if (showHistory) showHistory = false else onClose() }) {
-                            Text(if (showHistory) "返回" else "取消", fontSize = 17.sp)
-                        }
-                    },
-                    trailing = {
-                        if (!showHistory) {
-                            TextButton(onClick = { if (drawn.isEmpty()) showHistory = true else drawn = emptyList() }) {
-                                Text(if (drawn.isEmpty()) "历史" else "重抽", fontSize = 17.sp)
-                            }
-                        }
-                    }
-                )
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                    if (showHistory) {
-                        if (history.isEmpty()) card("还没有占卜历史哦")
-                        history.forEach { item ->
-                            Row(
-                                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(MaterialTheme.colorScheme.surface).padding(start = 16.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(Modifier.weight(1f).padding(vertical = 12.dp)) {
-                                    Text(item.optString("question"), color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp)
-                                    Text(
-                                        SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA).format(Date(item.optLong("time"))),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontSize = 13.sp
-                                    )
-                                }
-                                TextButton(onClick = { deleting = item }) {
-                                    Text("删除", color = MaterialTheme.colorScheme.error, fontSize = 15.sp)
-                                }
-                            }
-                        }
-                    } else if (drawn.isEmpty()) {
-                        Box(
-                            Modifier.fillMaxWidth().padding(16.dp).clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.surface).padding(16.dp)
-                        ) {
-                            if (question.isEmpty()) Text("你的问题", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 17.sp)
-                            BasicTextField(
-                                value = question,
-                                onValueChange = { question = it },
-                                textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp),
-                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                        GroupedList {
-                            SPREADS.forEachIndexed { i, s ->
-                                if (i > 0) RowDivider()
-                                GroupedRow(s.first, spread == i) { spread = i }
-                            }
-                        }
-                        GroupedList {
-                            GroupedRow("包含逆位", allowReversed) { allowReversed = !allowReversed }
+        val colors = MaterialTheme.colorScheme
+        val dark = isDarkLook()
+        val soft = if (dark) Color(0xFF2C2C2E) else Color(0xFFF0F2F5)
+        val height = (LocalConfiguration.current.screenHeightDp * 0.85f).dp
+        Surface(
+            modifier = Modifier.fillMaxWidth(0.95f).height(height),
+            shape = RoundedCornerShape(15.dp),
+            color = if (dark) Color(0xFF1C1C1E) else Color.White,
+            contentColor = colors.onSurface
+        ) {
+            Column {
+                Row(
+                    Modifier.fillMaxWidth().padding(15.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    if (view == 0) {
+                        Text("塔罗牌占卜", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            WebModalAction("历史") { showHistory = true }
+                            WebModalAction("关闭", onClose)
                         }
                     } else {
-                        lines().forEach { card(it) }
+                        WebModalAction("返回") { back() }
+                        Text(
+                            if (view == 2) "占卜历史" else "占卜结果",
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
-                if (!showHistory) {
-                    val enabled = job == null && question.isNotBlank() && deck.size >= SPREADS[spread].second.size
-                    Box(
-                        Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else 0.4f))
-                            .clickable(enabled = enabled) {
-                                if (drawn.isEmpty()) {
-                                    drawn = deck.shuffled().take(SPREADS[spread].second.size)
-                                        .map { it to (allowReversed && Math.random() < 0.5) }
-                                } else send()
+                HorizontalDivider(color = colors.outlineVariant)
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(15.dp)) {
+                    when (view) {
+                        0 -> {
+                            WebLabel("您的问题或关注点")
+                            WebField(question, { question = it }, "例如：我近期的桃花运如何？", lines = 2)
+                            WebLabel("选择牌阵", Modifier.padding(top = 20.dp))
+                            Box {
+                                Text(
+                                    label(spread),
+                                    fontSize = 16.sp,
+                                    modifier = Modifier.fillMaxWidth()
+                                        .border(1.dp, colors.outlineVariant, RoundedCornerShape(8.dp))
+                                        .clickable { picking = true }
+                                        .padding(12.dp)
+                                )
+                                DropdownMenu(expanded = picking, onDismissRequest = { picking = false }) {
+                                    SPREADS.indices.forEach { i ->
+                                        DropdownMenuItem(
+                                            text = { Text(label(i), fontSize = 15.sp) },
+                                            onClick = { spread = i; picking = false }
+                                        )
+                                    }
+                                }
                             }
-                            .padding(vertical = 14.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(if (drawn.isEmpty()) "抽牌" else "发送解读", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                            WebLabel("牌面方向", Modifier.padding(top = 20.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                                listOf(false to "仅正位", true to "包含逆位").forEach { (value, text) ->
+                                    Row(
+                                        Modifier.clickable { allowReversed = value },
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        RadioButton(selected = allowReversed == value, onClick = { allowReversed = value })
+                                        Text(text, fontSize = 16.sp)
+                                    }
+                                }
+                            }
+                            WebFormButton("洗牌并抽牌", modifier = Modifier.padding(top = 20.dp)) { draw() }
+                        }
+                        1 -> {
+                            Text(
+                                "您的问题是：“${question.trim()}”",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = colors.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth()
+                                    .background(soft, RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth().padding(top = 15.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                drawn.forEachIndexed { i, (card, rev) ->
+                                    Column(
+                                        Modifier.widthIn(min = 120.dp)
+                                            .border(1.dp, colors.outlineVariant, RoundedCornerShape(8.dp))
+                                            .padding(8.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text(
+                                            "[${SPREADS[spread].second[i]}]",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = colors.primary,
+                                            modifier = Modifier.padding(bottom = 4.dp)
+                                        )
+                                        Text("${card.name} ${if (rev) "(逆位)" else "(正位)"}", fontSize = 14.sp)
+                                    }
+                                }
+                            }
+                        }
+                        else -> {
+                            if (history.isEmpty()) {
+                                Text(
+                                    "还没有占卜历史哦",
+                                    color = colors.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth().padding(top = 50.dp)
+                                )
+                            }
+                            history.forEach { item ->
+                                Box(
+                                    Modifier.fillMaxWidth().padding(bottom = 12.dp)
+                                        .background(
+                                            if (dark) Color(0xFF2C2C2E) else Color(0xFFF9F9F9),
+                                            RoundedCornerShape(8.dp)
+                                        )
+                                        .border(1.dp, colors.outlineVariant, RoundedCornerShape(8.dp))
+                                ) {
+                                    Column(Modifier.padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 36.dp)) {
+                                        Text(
+                                            item.optString("question"),
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.padding(bottom = 8.dp)
+                                        )
+                                        Text(
+                                            SimpleDateFormat("yyyy/M/d HH:mm:ss", Locale.CHINA)
+                                                .format(Date(item.optLong("time"))),
+                                            color = colors.onSurfaceVariant,
+                                            fontSize = 13.sp
+                                        )
+                                    }
+                                    Box(
+                                        Modifier.align(Alignment.TopEnd).padding(5.dp).size(24.dp)
+                                            .background(if (dark) Color(0xFF3E3E42) else Color(0xFFE0E0E0), CircleShape)
+                                            .clickable { deleting = item },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text("×", color = Color(0xFF888888), fontSize = 16.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (view == 1) {
+                    HorizontalDivider(color = colors.outlineVariant)
+                    Box(Modifier.padding(15.dp)) {
+                        WebFormButton("发给塔罗师解读") { send() }
                     }
                 }
             }
         }
+        tip?.let { WebAlert(it) { tip = null } }
         if (job != null) {
             val cancel = {
                 job?.cancel()

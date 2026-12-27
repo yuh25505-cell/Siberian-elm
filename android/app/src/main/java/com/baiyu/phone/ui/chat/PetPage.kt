@@ -3,22 +3,10 @@ package com.baiyu.phone.ui.chat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -26,11 +14,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,6 +31,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -49,12 +40,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.baiyu.phone.BaiyuApp
@@ -67,13 +57,13 @@ import com.baiyu.phone.domain.PetFlow
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.Avatar
-import com.baiyu.phone.ui.components.FieldBlock
-import com.baiyu.phone.ui.components.FieldRow
-import com.baiyu.phone.ui.components.GroupedActionRow
-import com.baiyu.phone.ui.components.GroupedList
-import com.baiyu.phone.ui.components.GroupedSwitchRow
-import com.baiyu.phone.ui.components.RowDivider
-import com.baiyu.phone.ui.components.ScreenTopBar
+import com.baiyu.phone.ui.components.WebAlert
+import com.baiyu.phone.ui.components.WebField
+import com.baiyu.phone.ui.components.WebLabel
+import com.baiyu.phone.ui.components.WebModal
+import com.baiyu.phone.ui.components.WebModalAction
+import com.baiyu.phone.ui.components.WebModalButton
+import com.baiyu.phone.ui.components.isDarkLook
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -212,6 +202,7 @@ private fun PetEditor(cid: String, pet: Pet, onClose: () -> Unit, onReleased: ()
     var chatting by remember { mutableStateOf(false) }
     var confirming by remember { mutableStateOf(false) }
     var saved by remember { mutableStateOf(false) }
+    var unnamed by remember { mutableStateOf(false) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) scope.launch {
@@ -244,97 +235,117 @@ private fun PetEditor(cid: String, pet: Pet, onClose: () -> Unit, onReleased: ()
         saved = true
     }
 
-    Dialog(onDismissRequest = { cancel() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.fillMaxSize().imePadding()) {
-                ScreenTopBar(
-                    title = "我的宠物",
-                    leading = { TextButton(onClick = { cancel() }) { Text("取消", fontSize = 17.sp) } },
-                    trailing = {
-                        TextButton(onClick = { save() }) {
-                            Text("保存", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
+    fun act(action: String) {
+        PetFlow.userAct(app, cid, action)
+        cancel()
+    }
+
+    val dark = isDarkLook()
+    WebModal(
+        title = "我的宠物",
+        onDismiss = { cancel() },
+        dismissOnOutside = false,
+        footer = {
+            Box(
+                Modifier.weight(1f)
+                    .background(if (dark) Color(0xFF3A2224) else Color(0xFFFFDDE5), RoundedCornerShape(8.dp))
+                    .border(1.dp, if (dark) Color(0xFF6B3238) else Color(0xFFFFC2D1), RoundedCornerShape(8.dp))
+                    .clickable { confirming = true }
+                    .padding(12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("放生宠物", fontSize = 16.sp, color = Color(0xFFFF3B30), maxLines = 1)
+            }
+            WebModalButton("取消", false, Modifier.weight(1f)) { cancel() }
+            WebModalButton("保存", true, Modifier.weight(1f)) { save() }
+        }
+    ) {
+        val secondary = MaterialTheme.colorScheme.onSurfaceVariant
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(15.dp)) {
+            Column(
+                Modifier.fillMaxWidth().padding(bottom = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                PetImage(
+                    image.ifBlank { Pet.EGG }, 76.dp,
+                    Modifier.clickable { picker.launch("image/*") }
                 )
-                Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding()) {
-                    Column(
-                        Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Box(
-                            Modifier
-                                .size(132.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surface)
-                                .clickable { picker.launch("image/*") },
-                            contentAlignment = Alignment.Center
-                        ) { PetImage(image.ifBlank { Pet.EGG }, 88.dp) }
-                        Text(
-                            name.ifBlank { "(未命名)" },
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(top = 8.dp)
-                        )
-                        Text(
-                            type.ifBlank { "物种" },
-                            fontSize = 15.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                Text(
+                    name.ifBlank { "(未命名)" },
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 10.dp)
+                )
+                Text(type.ifBlank { "物种" }, fontSize = 14.sp, color = secondary)
+            }
+            if (pet.hasKind) {
+                Column(
+                    Modifier.fillMaxWidth()
+                        .background(if (dark) Color(0xFF2C2C2E) else Color(0xFFF9F9F9), RoundedCornerShape(8.dp))
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+                        .padding(15.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    StatBar("饱食度", pet.hunger, Color(0xFFFD7E14), Color(0xFFFFC107))
+                    StatBar("心情值", pet.happiness, Color(0xFF28A745), Color(0xFF20C997))
+                    StatBar("对你的亲密度", pet.toUser, Color(0xFFFF8FAB), Color(0xFFFFC3A0))
+                    StatBar("对Ta的亲密度", pet.toChar, Color(0xFFA1C4FD), Color(0xFFC2E9FB))
+                }
+                Column(
+                    Modifier.align(Alignment.CenterHorizontally).padding(vertical = 15.dp).widthIn(max = 220.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ActButton("喂食", Modifier.weight(1f)) { act("feed") }
+                        ActButton("玩耍", Modifier.weight(1f)) { act("play") }
                     }
-                    if (pet.hasKind) {
-                        GroupedList {
-                            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                                StatBar("饱食度", pet.hunger)
-                                StatBar("心情值", pet.happiness)
-                                StatBar("对你的亲密度", pet.toUser)
-                                StatBar("对Ta的亲密度", pet.toChar)
-                            }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ActButton("抚摸", Modifier.weight(1f)) { act("touch") }
+                        ActButton("对话", Modifier.weight(1f)) {
+                            if (name.isBlank() || type.isBlank()) unnamed = true else chatting = true
                         }
-                        Row(
-                            Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceEvenly
-                        ) {
-                            fun act(action: String) {
-                                PetFlow.userAct(app, cid, action)
-                                cancel()
-                            }
-                            ActButton("🍖", "喂食") { act("feed") }
-                            ActButton("🎾", "玩耍") { act("play") }
-                            ActButton("🤚", "抚摸") { act("touch") }
-                            ActButton("💬", "对话") { chatting = true }
-                        }
-                    }
-                    GroupedList {
-                        FieldRow("种类", type) { type = it }
-                        RowDivider()
-                        FieldRow("昵称", name) { name = it }
-                        RowDivider()
-                        FieldRow("样子", if (image.startsWith("/")) "" else image) { image = it }
-                        RowDivider()
-                        GroupedActionRow("从相册选图片") { picker.launch("image/*") }
-                    }
-                    GroupedList {
-                        FieldBlock("宠物人设与背景", persona, minLines = 3) { persona = it }
-                    }
-                    GroupedList {
-                        GroupedSwitchRow("在聊天界面显示", show) { show = it }
-                        if (show) {
-                            RowDivider()
-                            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                                Text("大小 ${size.roundToInt()}", fontSize = 17.sp)
-                                Slider(value = size, onValueChange = { size = it }, valueRange = 30f..200f)
-                            }
-                        }
-                    }
-                    GroupedList {
-                        GroupedActionRow("放生宠物", destructive = true) { confirming = true }
                     }
                 }
+                HorizontalDivider(
+                    Modifier.padding(bottom = 20.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant
+                )
+            }
+            WebLabel("种类 (自由填写)")
+            WebField(type, { type = it }, "例如: 小猫, 仓鼠, 太阳花...")
+            WebLabel("昵称", Modifier.padding(top = 20.dp))
+            WebField(name, { name = it }, "给它起个名字吧")
+            WebLabel("初始样子 (Emoji 或 图片URL)", Modifier.padding(top = 20.dp))
+            WebField(
+                if (image.startsWith("/")) "" else image,
+                { image = it },
+                "输入一个 Emoji 比如 🐈 或图片链接"
+            )
+            WebLabel("宠物人设与背景", Modifier.padding(top = 20.dp))
+            WebField(persona, { persona = it }, "描述一下它的性格和故事，AI会根据这个来扮演它。", lines = 3)
+            Row(
+                Modifier.fillMaxWidth().padding(top = 20.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("在聊天界面显示", fontSize = 16.sp, color = secondary, modifier = Modifier.weight(1f))
+                Switch(
+                    checked = show,
+                    onCheckedChange = { show = it },
+                    colors = SwitchDefaults.colors(checkedTrackColor = Color(0xFF34C759), checkedThumbColor = Color.White)
+                )
+            }
+            if (show) {
+                WebLabel("大小: ${size.roundToInt()}px", Modifier.padding(top = 20.dp))
+                Slider(value = size, onValueChange = { size = it }, valueRange = 30f..200f)
             }
         }
     }
 
     if (chatting) PetChat(cid, pet) { chatting = false }
+
+    if (unnamed) {
+        WebAlert("先给你的宠物起个名字和种类吧！") { unnamed = false }
+    }
 
     if (confirming) {
         AppleDialog(
@@ -363,42 +374,49 @@ private fun PetEditor(cid: String, pet: Pet, onClose: () -> Unit, onReleased: ()
 }
 
 @Composable
-private fun StatBar(label: String, value: Int) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label, fontSize = 15.sp)
-            Text("$value%", fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+private fun StatBar(label: String, value: Int, from: Color, to: Color) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, fontSize = 13.sp, modifier = Modifier.width(88.dp))
         Box(
             Modifier
-                .padding(top = 4.dp)
-                .fillMaxWidth()
-                .height(8.dp)
+                .weight(1f)
+                .height(16.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.CenterStart
         ) {
             Box(
                 Modifier
                     .fillMaxWidth(value.coerceIn(0, 100) / 100f)
-                    .height(8.dp)
-                    .background(MaterialTheme.colorScheme.primary)
+                    .fillMaxHeight()
+                    .background(Brush.linearGradient(listOf(from, to)))
+            )
+            Text(
+                "$value%",
+                fontSize = 10.sp,
+                lineHeight = 12.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
             )
         }
     }
 }
 
 @Composable
-private fun ActButton(icon: String, label: String, onClick: () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable(onClick = onClick)) {
-        Box(
-            Modifier.size(58.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface),
-            contentAlignment = Alignment.Center
-        ) { Text(icon, fontSize = 26.sp) }
-        Text(label, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+private fun ActButton(label: String, modifier: Modifier, onClick: () -> Unit) {
+    Box(
+        modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
-/** 和宠物说话的页面。 */
+/** 和宠物说话的弹窗。 */
 @Composable
 private fun PetChat(cid: String, pet: Pet, onClose: () -> Unit) {
     val app = LocalContext.current.applicationContext as BaiyuApp
@@ -411,52 +429,67 @@ private fun PetChat(cid: String, pet: Pet, onClose: () -> Unit) {
     var needApi by remember { mutableStateOf(false) }
     val myAvatar = looks.picks[LookStore.myAvatar(cid)].orEmpty()
     val busy = cid in waiting
+    val dark = isDarkLook()
 
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.fillMaxSize().imePadding()) {
-                ScreenTopBar(
-                    title = pet.name.ifBlank { pet.type },
-                    trailing = {
-                        TextButton(onClick = onClose) {
-                            Text("完成", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+    WebModal(
+        title = "和${pet.name.ifBlank { pet.type }}的对话",
+        onDismiss = onClose,
+        heightFraction = 0.8f,
+        action = { WebModalAction("关闭", onClose) }
+    ) {
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth()
+                .background(if (dark) Color.Black else Color(0xFFF0F2F5))
+                .padding(vertical = 10.dp),
+            reverseLayout = true
+        ) {
+            items(pet.history.asReversed()) { line ->
+                PetBubble(line, pet, myAvatar, character.first, character.second)
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth()
+                .background(if (dark) Color(0xFF1C1C1E) else Color(0xFFF7F7F7))
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            BasicTextField(
+                value = input,
+                onValueChange = { input = it },
+                textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                maxLines = 4,
+                modifier = Modifier.weight(1f),
+                decorationBox = { inner ->
+                    Box(
+                        Modifier
+                            .background(if (dark) Color(0xFF2C2C2E) else Color.White, RoundedCornerShape(18.dp))
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp))
+                            .padding(horizontal = 15.dp, vertical = 8.dp)
+                    ) {
+                        if (input.isEmpty()) {
+                            Text("和它说点什么...", fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                    }
-                )
-                LazyColumn(Modifier.weight(1f).fillMaxWidth(), reverseLayout = true) {
-                    items(pet.history.asReversed()) { line ->
-                        PetBubble(line, pet, myAvatar, character.first, character.second)
+                        inner()
                     }
                 }
-                Row(
-                    Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    BasicTextField(
-                        value = input,
-                        onValueChange = { input = it },
-                        textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp),
-                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        maxLines = 4,
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(MaterialTheme.colorScheme.surface)
-                            .padding(horizontal = 14.dp, vertical = 10.dp)
-                    )
-                    TextButton(
-                        enabled = !busy && input.isNotBlank(),
-                        onClick = {
-                            val cfg = app.apiSettings.config.value
-                            if (cfg.apiKeys.isBlank() || cfg.model.isBlank()) {
-                                needApi = true
-                            } else {
-                                PetFlow.talk(app, cid, input.trim())
-                                input = ""
-                            }
+            )
+            Box(
+                Modifier.padding(start = 8.dp).height(38.dp).clip(RoundedCornerShape(18.dp))
+                    .background(Color(0xFF007AFF))
+                    .clickable(enabled = !busy && input.isNotBlank()) {
+                        val cfg = app.apiSettings.config.value
+                        if (cfg.apiKeys.isBlank() || cfg.model.isBlank()) {
+                            needApi = true
+                        } else {
+                            PetFlow.talk(app, cid, input.trim())
+                            input = ""
                         }
-                    ) { Text("发送", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
-                }
+                    }
+                    .padding(horizontal = 20.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("发送", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -473,32 +506,39 @@ private fun PetChat(cid: String, pet: Pet, onClose: () -> Unit) {
 @Composable
 private fun PetBubble(line: PetLine, pet: Pet, myAvatar: String, charName: String, charAvatar: String) {
     val mine = line.sender == "user"
+    val dark = isDarkLook()
+    val shape = if (mine) RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp) else RoundedCornerShape(18.dp, 18.dp, 18.dp, 4.dp)
+    val back = when {
+        mine -> Color(0xFF007AFF)
+        dark -> Color(0xFF2C2C2E)
+        else -> Color.White
+    }
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 7.dp),
         horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
         verticalAlignment = Alignment.Top
     ) {
         if (!mine) {
             if (line.sender == "char") {
-                Avatar(path = charAvatar, name = charName, size = 36.dp)
+                Avatar(path = charAvatar, name = charName, size = 34.dp)
             } else {
-                PetImage(pet.image, 36.dp)
+                PetImage(pet.image, 34.dp)
             }
-            Box(Modifier.width(8.dp))
+            Box(Modifier.width(10.dp))
         }
         Text(
             line.content,
             fontSize = 16.sp,
-            color = if (mine) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+            color = if (mine) Color.White else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier
                 .weight(1f, fill = false)
-                .clip(RoundedCornerShape(18.dp))
-                .background(if (mine) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface)
-                .padding(horizontal = 14.dp, vertical = 9.dp)
+                .clip(shape)
+                .background(back)
+                .padding(horizontal = 14.dp, vertical = 10.dp)
         )
         if (mine) {
-            Box(Modifier.width(8.dp))
-            Avatar(path = myAvatar, name = "我", size = 36.dp)
+            Box(Modifier.width(10.dp))
+            Avatar(path = myAvatar, name = "我", size = 34.dp)
         }
     }
 }
