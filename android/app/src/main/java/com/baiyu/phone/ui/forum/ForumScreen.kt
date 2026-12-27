@@ -112,7 +112,7 @@ fun ForumScreen() {
         val after = tally(store, groupId)
         notice = ForumNotice(
             "生成成功！",
-            "已为$name生成了 ${after.first - before.first} 条新帖子和 ${after.second - before.second} 条评论。",
+            "已为${name}生成了 ${after.first - before.first} 条新帖子和 ${after.second - before.second} 条评论。",
         )
     }
 
