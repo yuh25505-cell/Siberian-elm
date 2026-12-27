@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -21,6 +22,8 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -47,30 +50,36 @@ internal fun AppleDialogFrame(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surface,
-            modifier = Modifier.width(270.dp)
-        ) {
-            Column {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    content = body
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                if (actions.size == 2) {
-                    Row(Modifier.height(IntrinsicSize.Min)) {
-                        ActionCell(actions[0], Modifier.weight(1f))
-                        VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        ActionCell(actions[1], Modifier.weight(1f))
-                    }
-                } else {
-                    // 按钮多到一屏放不下时可以上下滑
-                    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-                        actions.forEachIndexed { index, action ->
-                            if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            ActionCell(action, Modifier.fillMaxWidth())
+        val colors = MaterialTheme.colorScheme
+        val dark = colors.background == Color.Black
+        // 深色弹窗底是 #2c2c2e，里面的灰色小块要再亮一级才看得出来
+        MaterialTheme(colorScheme = if (dark) colors.copy(surfaceVariant = Color(0xFF3A3A3C)) else colors) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = if (dark) Color(0xFF2C2C2E) else colors.surface,
+                contentColor = colors.onSurface,
+                modifier = Modifier.width(280.dp)
+            ) {
+                Column {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        content = body
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    if (actions.size == 2) {
+                        Row(Modifier.height(IntrinsicSize.Min)) {
+                            ActionCell(actions[0], Modifier.weight(1f))
+                            VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            ActionCell(actions[1], Modifier.weight(1f))
+                        }
+                    } else {
+                        // 按钮多到一屏放不下时可以上下滑
+                        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                            actions.forEachIndexed { index, action ->
+                                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                ActionCell(action, Modifier.fillMaxWidth())
+                            }
                         }
                     }
                 }
@@ -86,7 +95,7 @@ private fun ActionCell(action: AppleAction, modifier: Modifier) {
         else -> MaterialTheme.colorScheme.primary
     }
     Box(
-        modifier = modifier.height(44.dp).clickable { action.onClick() },
+        modifier = modifier.height(45.dp).clickable { action.onClick() },
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -116,9 +125,14 @@ fun AppleDialog(
         if (message != null) {
             Text(
                 text = message,
-                fontSize = 13.sp,
+                fontSize = 14.sp,
+                lineHeight = 21.sp,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 4.dp)
+                modifier = Modifier
+                    .padding(top = 16.dp)
+                    .heightIn(max = (LocalConfiguration.current.screenHeightDp / 2).dp)
+                    .verticalScroll(rememberScrollState())
             )
         }
     }
