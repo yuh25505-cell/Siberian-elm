@@ -73,6 +73,7 @@ internal fun StudioPlayPage(setup: PlaySetup, onExit: () -> Unit) {
     var writing by remember { mutableStateOf(false) }
     var novel by remember { mutableStateOf<String?>(null) }
     var confirmShare by remember { mutableStateOf(false) }
+    var sharedTo by remember { mutableStateOf<String?>(null) }
     val list = rememberLazyListState()
     BackHandler { confirmExit = true }
 
@@ -158,7 +159,7 @@ internal fun StudioPlayPage(setup: PlaySetup, onExit: () -> Unit) {
         }
     }
 
-    /** 把小说发给扮演对手的角色，然后跳进那个聊天。 */
+    /** 把小说发给扮演对手的角色，提示成功后跳进那个聊天。 */
     fun shareNovel(text: String) {
         scope.launch {
             val who = app.db.characterDao().list().firstOrNull {
@@ -177,9 +178,14 @@ internal fun StudioPlayPage(setup: PlaySetup, onExit: () -> Unit) {
                 )
                 app.db.characterDao().touch(who.id, title, now)
             }
-            PendingChat.id = who.id
-            onExit()
+            sharedTo = who.id
         }
+    }
+
+    fun openShared(id: String) {
+        sharedTo = null
+        PendingChat.id = id
+        onExit()
     }
 
     val userName = if (setup.userRole == 1) setup.role1Name else setup.role2Name
@@ -280,6 +286,13 @@ internal fun StudioPlayPage(setup: PlaySetup, onExit: () -> Unit) {
                 onDismiss = { confirmShare = false },
             )
         }
+    }
+    sharedTo?.let { id ->
+        AppleDialog(
+            title = "分享成功！",
+            actions = listOf(AppleAction("好", AppleAction.Style.Bold) { openShared(id) }),
+            onDismiss = { openShared(id) },
+        )
     }
     error?.let {
         AppleDialog(title = it, actions = listOf(AppleAction("好", AppleAction.Style.Bold) { error = null }), onDismiss = { error = null })
