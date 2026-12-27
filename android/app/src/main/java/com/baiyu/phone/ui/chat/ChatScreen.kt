@@ -47,6 +47,7 @@ import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.common.AppState
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.entity.MessageStatus
+import com.baiyu.phone.data.entity.MessageType
 import com.baiyu.phone.data.favorite.FavoriteStore
 import com.baiyu.phone.data.lovers.LoversStore
 import com.baiyu.phone.data.settings.LookStore
@@ -246,11 +247,22 @@ fun ChatScreen(
         pickedMessages().forEach { m ->
             val author = nameOf(m)
             val text = if (m.type == "text") m.content else BubblePreview.snippet(m.type, m.content)
+            // 表情和真实照片连图一起收藏
+            val picture = when {
+                m.type == MessageType.STICKER -> m.extra
+                (m.type == MessageType.IMAGE || m.type == MessageType.NAI_IMAGE) && m.extra.startsWith("/") -> m.extra
+                else -> ""
+            }
             val had = store.items.value.any {
-                it.source == CHAT_FAVORITE_SOURCE && it.author == author && it.text == text
+                it.source == CHAT_FAVORITE_SOURCE && it.author == author &&
+                    if (picture.isBlank()) it.text == text else it.body == m.id
             }
             if (!had) {
-                store.add(CHAT_FAVORITE_SOURCE, author, text)
+                if (picture.isBlank()) {
+                    store.add(CHAT_FAVORITE_SOURCE, author, text)
+                } else {
+                    store.add(CHAT_FAVORITE_SOURCE, author, text, listOf(picture), m.id)
+                }
                 added++
             }
         }
@@ -650,7 +662,7 @@ fun ChatScreen(
     if (summaryDue) {
         AppleDialog(
             title = "总结提醒",
-            message = "对话已达到设定长度，你可以随时在“设定”里的“对话记忆”中点击“立即手动总结”来生成对话记忆。",
+            message = "对话已达到设定长度，你可以随时在“聊天设置”中点击“立即手动总结”来生成对话记忆。",
             onDismiss = vm::acknowledgeSummaryDue,
             actions = listOf(AppleAction("好", AppleAction.Style.Bold) { vm.acknowledgeSummaryDue() })
         )

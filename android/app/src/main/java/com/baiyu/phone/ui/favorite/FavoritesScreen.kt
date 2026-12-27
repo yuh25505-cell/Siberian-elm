@@ -189,7 +189,13 @@ fun FavoritesScreen() {
                                     color = colors.onSurfaceVariant
                                 )
                             }
-                            val content = if (item.postId.isBlank()) item.text else item.body
+                            // 聊天里收藏的图片、表情：只显示图，完整显示不裁切
+                            val picture = item.postId.isBlank() && item.images.isNotEmpty()
+                            val content = when {
+                                picture -> ""
+                                item.postId.isBlank() -> item.text
+                                else -> item.body
+                            }
                             if (content.isNotBlank()) {
                                 Text(
                                     content,
@@ -200,11 +206,20 @@ fun FavoritesScreen() {
                                 )
                             }
                             item.images.forEach {
-                                AsyncImage(
-                                    imageModel(it), null,
-                                    Modifier.padding(top = 8.dp).fillMaxWidth().heightIn(max = 260.dp).clip(RoundedCornerShape(10.dp)),
-                                    contentScale = ContentScale.Crop
-                                )
+                                if (picture) {
+                                    AsyncImage(
+                                        imageModel(it), null,
+                                        Modifier.padding(top = 12.dp).size(160.dp).clip(RoundedCornerShape(10.dp)),
+                                        alignment = Alignment.TopStart,
+                                        contentScale = ContentScale.Fit
+                                    )
+                                } else {
+                                    AsyncImage(
+                                        imageModel(it), null,
+                                        Modifier.padding(top = 8.dp).fillMaxWidth().heightIn(max = 260.dp).clip(RoundedCornerShape(10.dp)),
+                                        contentScale = ContentScale.Crop
+                                    )
+                                }
                             }
                             if (item.hidden.isNotBlank()) {
                                 AsyncImage(
