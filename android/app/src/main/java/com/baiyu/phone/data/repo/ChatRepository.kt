@@ -234,10 +234,11 @@ class ChatRepository(private val db: AppDatabase, private val wallet: WalletStor
         refreshPreview(cid)
     }
 
-    /** 撤回：发出 2 分钟内可以撤回，超时返回 false。原话留在补充内容里，AI只会知道“用户撤回了一条消息”。 */
+    /** 撤回：发出 2 分钟内可以撤回，超时返回 false。文字的原话留在补充内容里，别的类型只记类型；AI只会知道“用户撤回了一条消息”。 */
     suspend fun recall(cid: String, m: MessageEntity): Boolean {
         if (System.currentTimeMillis() - m.createdAt > RECALL_LIMIT_MS) return false
-        messageDao.finish(m.id, MessageType.RECALLED, "你撤回了一条消息", m.content, MessageStatus.DONE)
+        val original = if (m.type == MessageType.TEXT) m.content else RECALL_TYPE_MARK + m.type
+        messageDao.finish(m.id, MessageType.RECALLED, "你撤回了一条消息", original, MessageStatus.DONE)
         refreshPreview(cid)
         return true
     }
@@ -262,7 +263,9 @@ class ChatRepository(private val db: AppDatabase, private val wallet: WalletStor
         }
     }
 
-    private companion object {
-        const val RECALL_LIMIT_MS = 2 * 60 * 1000L
+    companion object {
+        /** 撤回的不是文字时，补充内容里用这个记号加类型名。 */
+        const val RECALL_TYPE_MARK = "\u0001"
+        private const val RECALL_LIMIT_MS = 2 * 60 * 1000L
     }
 }

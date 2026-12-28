@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,14 +31,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.entity.MessageStatus
 import com.baiyu.phone.data.entity.MessageType
+import com.baiyu.phone.data.repo.ChatRepository
 import com.baiyu.phone.domain.reply.Quote
 import com.baiyu.phone.domain.reply.QuoteCodec
 import com.baiyu.phone.domain.template.CardKind
@@ -61,10 +65,10 @@ data class Speaker(
 
 /**
  * 一条消息。平时点一下：语音展开或收起文字，描述的照片弹出描述，转账卡片触发收款，红包卡片触发领取或看详情，
- * 投票卡片点选项投票、点底部按钮结束或看结果；
+ * 投票卡片点选项投票、点底部按钮结束或看结果，撤回提示弹出原文；
  * 对方的语音条点一下会连着后面同一个人的语音条一起展开并念出来，再点一下全部收起；
  * 长按：弹出消息菜单；多选模式下点一下：选中或取消选中。线下模式的叙事显示成整宽卡片。
- * speaker 不为空时（群聊里成员说的话），气泡上面带名字和身份标签。气泡两边都带头像和头像框。
+ * speaker 不为空时（群聊里成员说的话），气泡上面带名字和身份标签。气泡两边都带头像和头像框，点对方头像拍一拍。
  * myName 是我在群里的名字（红包、投票卡片用它判断“我领了/我投了”）。
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -86,6 +90,8 @@ fun MessageBubble(
 ) {
     if (m.type == MessageType.INNER_VOICE || m.type == MessageType.SUMMARY || m.type == MessageType.HINT) return
     var open by remember { mutableStateOf(false) }
+    var showRecall by remember { mutableStateOf(false) }
+    val view = LocalView.current
     val aiVoice = m.type == MessageType.VOICE && m.role != "user"
     val chain by VoiceChain.state.collectAsState()
     val scope = rememberCoroutineScope()
@@ -115,8 +121,21 @@ fun MessageBubble(
         }
         Box(Modifier.weight(1f)) {
             when (m.type) {
-                MessageType.RECALLED, MessageType.PAT, MessageType.SYSTEM, MessageType.STATUS ->
+                MessageType.RECALLED -> CenterNotice(
+                    m.content,
+                    { if (selecting) onTap() else if (m.extra.isNotBlank()) showRecall = true },
+                    onLongPress
+                )
+                MessageType.PAT -> {
+                    // 对方刚拍过来的那一下，屏幕抖一下；翻旧记录不抖。
+                    if (m.role != "user") {
+                        LaunchedEffect(m.id) {
+                            if (System.currentTimeMillis() - m.createdAt < 3000) shakeScreen(view)
+                        }
+                    }
                     CenterNotice(m.content, tap, onLongPress)
+                }
+                MessageType.SYSTEM, MessageType.STATUS -> CenterNotice(m.content, tap, onLongPress)
                 MessageType.NARRATIVE -> NarrativeNotice(m.content, tap, onLongPress)
                 MessageType.LOVERS_INVITE -> CardRow(m, speaker, myName) {
                     InviteCard(m, { if (selecting) onTap() }, onLongPress)
@@ -158,6 +177,26 @@ fun MessageBubble(
             }
         }
     }
+    if (showRecall) {
+        AppleDialog(
+            title = "已撤回的消息",
+            message = recalledText(m.extra),
+            onDismiss = { showRecall = false },
+            actions = listOf(AppleAction("好", AppleAction.Style.Bold) { showRecall = false })
+        )
+    }
+}
+
+/** 撤回的文字消息看原文；别的类型只说撤回的是什么。 */
+private fun recalledText(extra: String): String {
+    if (!extra.startsWith(ChatRepository.RECALL_TYPE_MARK)) return "原文: \"$extra\""
+    val kind = when (extra.removePrefix(ChatRepository.RECALL_TYPE_MARK)) {
+        MessageType.VOICE -> "语音"
+        MessageType.STICKER -> "表情"
+        MessageType.IMAGE, MessageType.NAI_IMAGE -> "图片"
+        else -> "其他"
+    }
+    return "撤回了一条[$kind]类型的消息"
 }
 
 /** 线下模式的叙事：整宽圆角卡片，左对齐，行距大一点方便读长段文字。 */
@@ -208,6 +247,10 @@ private fun SideBubble(
     val gift = link != null && isGiftCard(link)
     var reading by remember { mutableStateOf(false) }
     var describing by remember { mutableStateOf(false) }
+    var patName by remember { mutableStateOf<String?>(null) }
+    val view = LocalView.current
+    val app = LocalContext.current.applicationContext as BaiyuApp
+    val scope = rememberCoroutineScope()
     val look = LocalChatLook.current
     val theme = chatTheme(look.theme)
     val size = look.fontSize
@@ -258,7 +301,14 @@ private fun SideBubble(
         } else {
             BubbleAvatar(
                 m, speaker, myName,
-                Modifier.clickable(enabled = !selecting && showSpeaker) { onAvatarTap() }
+                Modifier.clickable(enabled = !selecting) {
+                    shakeScreen(view)
+                    if (showSpeaker) {
+                        onAvatarTap()
+                    } else {
+                        scope.launch { patName = app.db.characterDao().get(m.characterId)?.name }
+                    }
+                }
             )
         }
     }
@@ -385,6 +435,16 @@ private fun SideBubble(
             message = m.content,
             onDismiss = { describing = false },
             actions = listOf(AppleAction("好", AppleAction.Style.Bold) { describing = false })
+        )
+    }
+    patName?.let { name ->
+        PatDialog(
+            name = name,
+            onConfirm = { suffix ->
+                patName = null
+                scope.launch { app.repository.addUserPat(m.characterId, name, suffix) }
+            },
+            onDismiss = { patName = null }
         )
     }
 }
