@@ -3,9 +3,10 @@ package com.baiyu.phone.ui.chat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -32,6 +33,7 @@ import java.io.File
 import kotlin.math.roundToInt
 
 /** 聊天设置“视觉美化”卡片里直接改背景、气泡主题、字号，和网页版一样不用再进一层。 */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ChatLookInline(cid: String) {
     val app = LocalContext.current.applicationContext as BaiyuApp
@@ -49,19 +51,50 @@ internal fun ChatLookInline(cid: String) {
     var confirmReset by remember { mutableStateOf(false) }
 
     Text("聊天背景", fontSize = 14.sp, modifier = Modifier.padding(vertical = 6.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        MoeButton("上传", Modifier.weight(1f)) { picker.launch("image/*") }
-        if (look.background.isNotBlank()) {
-            MoeButton("移除背景", Modifier.weight(1f), danger = true) {
-                store.set(cid, look.copy(background = ""))
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(Modifier.size(width = 100.dp, height = 150.dp)) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp))
+            ) {
+                if (look.background.isNotBlank()) {
+                    AsyncImage(
+                        model = File(look.background),
+                        contentDescription = "聊天背景",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+            if (look.background.isNotBlank()) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 5.dp, y = (-5).dp)
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFFF3B30))
+                        .clickable { store.set(cid, look.copy(background = "")) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("×", color = Color.White, fontSize = 14.sp, lineHeight = 14.sp)
+                }
             }
         }
+        MoeButton("上传") { picker.launch("image/*") }
     }
 
     Text("气泡主题", fontSize = 14.sp, modifier = Modifier.padding(vertical = 6.dp))
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    FlowRow(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         MoeChip("默认", theme == null) { store.set(cid, look.copy(theme = "")) }
         CHAT_THEMES.forEach { t ->
@@ -81,6 +114,8 @@ internal fun ChatLookInline(cid: String) {
         valueRange = ChatLook.MIN_SIZE.toFloat()..ChatLook.MAX_SIZE.toFloat(),
         steps = ChatLook.MAX_SIZE - ChatLook.MIN_SIZE - 1
     )
+
+    BubblePresetRow(cid)
 
     MoeButton("页面模板") { editing = true }
     if (look.template.isNotBlank()) {
