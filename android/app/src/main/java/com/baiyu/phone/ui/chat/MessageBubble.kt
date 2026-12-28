@@ -13,9 +13,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -31,12 +34,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -124,88 +129,87 @@ fun MessageBubble(
             open = !open
         }
     }
-    val highlight = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent
-    Row(
-        modifier = Modifier.fillMaxWidth().background(highlight).padding(vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (selecting) {
-            Text(
-                text = if (selected) "●" else "○",
-                color = MaterialTheme.colorScheme.primary,
-                fontSize = 18.sp,
-                modifier = Modifier.padding(start = 4.dp, end = 8.dp)
-            )
-        }
-        Box(Modifier.weight(1f)) {
-            when (m.type) {
-                MessageType.RECALLED -> {
-                    // 对方刚发完就撤回：先让我看一眼原消息，再缩小淡出变成撤回提示。
-                    var peek by remember(m.id, m.type) {
-                        mutableStateOf(m.extra.isNotBlank() && FreshReply.take(m))
-                    }
-                    if (peek) {
-                        RecallFade({ peek = false }) {
-                            SideBubble(
-                                m.copy(type = MessageType.TEXT, content = m.extra, extra = ""),
-                                false, {}, {}, speaker, selecting, myName, onAvatarTap
-                            )
-                        }
-                    } else {
-                        CenterNotice(
-                            m.content,
-                            { if (selecting) onTap() else if (m.extra.isNotBlank()) showRecall = true },
-                            onLongPress
+    Box(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+        when (m.type) {
+            MessageType.RECALLED -> {
+                // 对方刚发完就撤回：先让我看一眼原消息，再缩小淡出变成撤回提示。
+                var peek by remember(m.id, m.type) {
+                    mutableStateOf(m.extra.isNotBlank() && FreshReply.take(m))
+                }
+                if (peek) {
+                    RecallFade({ peek = false }) {
+                        SideBubble(
+                            m.copy(type = MessageType.TEXT, content = m.extra, extra = ""),
+                            false, {}, {}, speaker, selecting, myName, onAvatarTap
                         )
                     }
-                }
-                MessageType.PAT -> {
-                    // 对方刚拍过来的那一下，屏幕抖一下；翻旧记录不抖。
-                    LaunchedEffect(m.id, m.type) {
-                        if (FreshReply.take(m)) shakeScreen(view)
-                    }
-                    CenterNotice(m.content, tap, onLongPress)
-                }
-                MessageType.SYSTEM, MessageType.STATUS -> CenterNotice(m.content, tap, onLongPress)
-                MessageType.NARRATIVE -> NarrativeNotice(m.content, tap, onLongPress)
-                MessageType.LOVERS_INVITE -> CardRow(m, speaker, myName) {
-                    InviteCard(m, { if (selecting) onTap() }, onLongPress)
-                }
-                MessageType.LOVERS_DISCONNECT -> CardRow(m, speaker, myName) {
-                    DisconnectCard(m, { if (selecting) onTap() }, onLongPress)
-                }
-                MessageType.WAIMAI -> WaimaiRow(m, speaker, myName, selecting, onTap, onLongPress)
-                MessageType.OFFLINE -> OfflineCard(m.content, tap, onLongPress)
-                MessageType.ELEME -> CardRow(m, speaker, myName) {
-                    ElemeCard(m, { if (selecting) onTap() }, onLongPress)
-                }
-                MessageType.KK_ITEM -> CardRow(m, speaker, myName) {
-                    KkShareCard(m, tap, onLongPress, openable = !selecting)
-                }
-                MessageType.TRANSFER -> CardRow(m, speaker, myName) {
-                    TransferCard(
-                        m = m,
-                        onTap = { if (selecting) onTap() else onTransferTap() },
-                        onLongPress = onLongPress
+                } else {
+                    CenterNotice(
+                        m.content,
+                        { if (selecting) onTap() else if (m.extra.isNotBlank()) showRecall = true },
+                        onLongPress
                     )
                 }
-                MessageType.RED_PACKET -> RedPacketRow(
-                    m = m,
-                    myName = myName,
-                    speaker = speaker,
-                    onTap = { if (selecting) onTap() else onPacketTap() },
-                    onLongPress = onLongPress
-                )
-                MessageType.POLL -> PollRow(
-                    m = m,
-                    myName = myName,
-                    speaker = speaker,
-                    onVote = { if (selecting) onTap() else onPollVote(it) },
-                    onFooter = { if (selecting) onTap() else onPollFooter() },
-                    onLongPress = onLongPress
-                )
-                else -> SideBubble(m, shown, tap, onLongPress, speaker, selecting, myName, onAvatarTap)
             }
+            MessageType.PAT -> {
+                // 对方刚拍过来的那一下，屏幕抖一下；翻旧记录不抖。
+                LaunchedEffect(m.id, m.type) {
+                    if (FreshReply.take(m)) shakeScreen(view)
+                }
+                CenterNotice(m.content, tap, onLongPress)
+            }
+            MessageType.SYSTEM, MessageType.STATUS -> CenterNotice(m.content, tap, onLongPress)
+            MessageType.NARRATIVE -> NarrativeNotice(m.content, tap, onLongPress)
+            MessageType.LOVERS_INVITE -> CardRow(m, speaker, myName) {
+                InviteCard(m, { if (selecting) onTap() }, onLongPress)
+            }
+            MessageType.LOVERS_DISCONNECT -> CardRow(m, speaker, myName) {
+                DisconnectCard(m, { if (selecting) onTap() }, onLongPress)
+            }
+            MessageType.WAIMAI -> WaimaiRow(m, speaker, myName, selecting, onTap, onLongPress)
+            MessageType.OFFLINE -> OfflineCard(m.content, tap, onLongPress)
+            MessageType.ELEME -> CardRow(m, speaker, myName) {
+                ElemeCard(m, { if (selecting) onTap() }, onLongPress)
+            }
+            MessageType.KK_ITEM -> CardRow(m, speaker, myName) {
+                KkShareCard(m, tap, onLongPress, openable = !selecting)
+            }
+            MessageType.TRANSFER -> CardRow(m, speaker, myName) {
+                TransferCard(
+                    m = m,
+                    onTap = { if (selecting) onTap() else onTransferTap() },
+                    onLongPress = onLongPress
+                )
+            }
+            MessageType.RED_PACKET -> RedPacketRow(
+                m = m,
+                myName = myName,
+                speaker = speaker,
+                onTap = { if (selecting) onTap() else onPacketTap() },
+                onLongPress = onLongPress
+            )
+            MessageType.POLL -> PollRow(
+                m = m,
+                myName = myName,
+                speaker = speaker,
+                onVote = { if (selecting) onTap() else onPollVote(it) },
+                onFooter = { if (selecting) onTap() else onPollFooter() },
+                onLongPress = onLongPress
+            )
+            else -> SideBubble(m, shown, tap, onLongPress, speaker, selecting, myName, onAvatarTap)
+        }
+        // 和网页版一样：选中的消息在头像那一侧盖一个蓝色小勾。
+        if (selected) {
+            val mine = m.role == "user"
+            Box(
+                Modifier
+                    .align(if (mine) Alignment.CenterEnd else Alignment.CenterStart)
+                    .offset(x = if (mine) 10.dp else (-10).dp)
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary),
+                contentAlignment = Alignment.Center
+            ) { Text("✔", color = Color.White, fontSize = 12.sp) }
         }
     }
     if (showRecall) {
@@ -456,7 +460,7 @@ private fun SideBubble(
                             LocationBody(location, isUser, myName, cardText)
                         } else {
                             Column {
-                                if (quote != null) QuoteBlock(quote, textColor)
+                                if (quote != null) QuoteBlock(quote)
                                 Text(
                                     text = m.content.ifEmpty { "…" },
                                     color = textColor,
@@ -496,22 +500,20 @@ private fun SideBubble(
     }
 }
 
+/** 气泡里的引用块：网页版样式，左边一条竖线。 */
 @Composable
-private fun QuoteBlock(q: Quote, color: Color) {
+private fun QuoteBlock(q: Quote) {
+    val dark = webDark()
+    val accent = if (dark) Color(0xFFA0CFF1) else MaterialTheme.colorScheme.primary
     Column(
         modifier = Modifier
             .padding(bottom = 6.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(color.copy(alpha = 0.12f))
-            .padding(8.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.04f))
+            .drawBehind { drawRect(accent, size = Size(2.dp.toPx(), size.height)) }
+            .padding(horizontal = 10.dp, vertical = 6.dp)
     ) {
-        Text(text = "回复 ${q.sender}:", color = color.copy(alpha = 0.7f), fontSize = 12.sp)
-        Text(
-            text = q.content,
-            color = color.copy(alpha = 0.85f),
-            fontSize = 13.sp,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis
-        )
+        Text(text = "回复 ${q.sender}:", color = accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(text = q.content, color = Color(0xFF8A8A8A), fontSize = 14.sp)
     }
 }

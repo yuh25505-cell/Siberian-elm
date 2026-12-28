@@ -30,6 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.baiyu.phone.data.settings.ThemeMode
 import com.baiyu.phone.ui.aurora.AuroraOverlay
 import com.baiyu.phone.ui.call.CallHost
+import com.baiyu.phone.ui.components.BatteryAlert
 import com.baiyu.phone.ui.lock.LockOverlay
 import com.baiyu.phone.ui.music.FloatingLyrics
 import com.baiyu.phone.ui.nav.AppNav
@@ -88,6 +89,7 @@ class MainActivity : ComponentActivity() {
                         AuroraOverlay()
                         CallHost(onOpenChat = { pendingChat.value = it })
                         FloatingLyrics()
+                        BatteryAlert()
                         if (locked.value) {
                             LockOverlay(onUnlocked = { locked.value = false })
                         }

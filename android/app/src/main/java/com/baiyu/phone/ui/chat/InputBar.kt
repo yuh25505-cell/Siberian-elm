@@ -27,7 +27,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
@@ -76,13 +78,14 @@ fun InputBar(
         val id = AppState.openChatId
         value = app.db.characterDao().list().any { it.id == id && it.isGroup }
     }
+    val dark = webDark()
 
     @Composable
     fun field(modifier: Modifier) {
         Box(
             modifier
                 .clip(RoundedCornerShape(20.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .background(MaterialTheme.colorScheme.surface)
                 .heightIn(min = 40.dp)
                 .padding(horizontal = 15.dp, vertical = 10.dp)
         ) {
@@ -108,28 +111,44 @@ fun InputBar(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background)
+            .background(if (dark) Color(0xD91C1C1E) else Color(0xCCF7F7F7))
             .then(if (atBottom) Modifier.navigationBarsPadding() else Modifier)
     ) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         if (replyLabel != null) {
+            val accent = MaterialTheme.colorScheme.primary
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, end = 20.dp, top = 10.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(if (dark) Color.White.copy(alpha = 0.1f) else Color.Black.copy(alpha = 0.05f))
+                    .drawBehind { drawRect(accent, size = Size(3.dp.toPx(), size.height)) }
+                    .padding(start = 15.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = replyLabel.substringBefore(": ") + ":",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = replyLabel.substringAfter(": ", ""),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 Text(
-                    text = replyLabel,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    fontSize = 14.sp,
+                    text = "×",
+                    fontSize = 20.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f)
-                )
-                Text(
-                    text = "✕",
-                    fontSize = 16.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.clickable(onClick = onCancelReply).padding(8.dp)
+                    modifier = Modifier.clickable(onClick = onCancelReply).padding(horizontal = 8.dp, vertical = 4.dp)
                 )
             }
         }
