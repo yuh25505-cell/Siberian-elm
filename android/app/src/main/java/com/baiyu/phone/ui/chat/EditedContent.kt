@@ -5,6 +5,7 @@ import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.common.newId
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.entity.MessageType
+import com.baiyu.phone.domain.reply.TransferCodec
 import kotlinx.coroutines.flow.first
 import org.json.JSONObject
 
@@ -37,6 +38,26 @@ private suspend fun parse(app: BaiyuApp, cid: String, text: String): List<Piece>
     if (text.startsWith("{") && text.endsWith("}")) {
         val json = runCatching { JSONObject(text) }.getOrNull()
         val type = json?.optString("type")
+        if (json != null && type == "transfer") {
+            val amount = Math.round(json.optDouble("amount", 0.0) * 100) / 100.0
+            if (amount >= 0.01) {
+                return listOf(
+                    Piece(MessageType.TRANSFER, json.optString("note").trim(), TransferCodec.encode(amount))
+                )
+            }
+        }
+        if (json != null && type == "share_link") {
+            val title = json.optString("title").trim()
+            if (title.isNotEmpty()) {
+                val link = ShareLink(
+                    title,
+                    json.optString("description").trim(),
+                    json.optString("source_name").trim(),
+                    json.optString("content").trim()
+                )
+                return listOf(Piece(MessageType.TEXT, ShareLinkCodec.forAi(link), ShareLinkCodec.encode(link)))
+            }
+        }
         val body = json?.optString("content")?.ifBlank { json.optString("description") }.orEmpty()
         if (body.isNotBlank()) {
             when (type) {
@@ -62,13 +83,25 @@ internal suspend fun saveEdited(app: BaiyuApp, m: MessageEntity, texts: List<Str
     val first = pieces.firstOrNull() ?: return
     val rest = pieces.drop(1)
     val dao = app.db.messageDao()
+    // 链接卡片、转账卡片改成普通文字时，要把卡片去掉
+    val wasCard = ShareLinkCodec.decode(m.extra) != null || m.type == MessageType.TRANSFER
     app.db.withTransaction {
         if (rest.isNotEmpty()) {
             dao.sinceDone(cid, m.createdAt).forEach {
                 dao.save(it.copy(createdAt = it.createdAt + rest.size))
             }
         }
-        if (first.type != null) dao.finish(m.id, first.type, first.content, first.extra, m.status)
+        val type = first.type
+        if (type == MessageType.TRANSFER && m.type == MessageType.TRANSFER) {
+            // 只改金额和备注，已收款、已拒收的状态保留
+            val amount = TransferCodec.decode(first.extra)?.amount
+            val extra = runCatching { JSONObject(m.extra).put("amount", amount).toString() }.getOrDefault(first.extra)
+            dao.finish(m.id, type, first.content, extra, m.status)
+        } else if (wasCard && first.extra.isEmpty()) {
+            dao.finish(m.id, type ?: MessageType.TEXT, first.content, "", m.status)
+        } else if (type != null && !(type == m.type && first.extra.isEmpty())) {
+            dao.finish(m.id, type, first.content, first.extra, m.status)
+        }
         rest.forEachIndexed { i, p ->
             dao.save(
                 MessageEntity(

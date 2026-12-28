@@ -39,6 +39,7 @@ import com.baiyu.phone.ui.lovers.LoversScreen
 import com.baiyu.phone.ui.phone.PhoneApp
 import com.baiyu.phone.ui.settings.ApiSettingsScreen
 import com.baiyu.phone.ui.settings.SettingsScreen
+import com.baiyu.phone.ui.stickers.CharStickerScreen
 import com.baiyu.phone.ui.stickers.StickerLibraryScreen
 import com.baiyu.phone.ui.studio.StudioScreen
 import com.baiyu.phone.ui.summary.SummaryScreen
@@ -76,6 +77,7 @@ private object Route {
     const val WORLD_BOOKS = "worldbooks"
     const val WORLD_BOOK = "worldbook/{id}"
     const val STICKERS = "stickers/{kind}/{cid}"
+    const val CHAR_STICKERS = "char-stickers/{cid}"
     const val CALL_RECORDS = "call-records"
     const val CALL_RECORD = "call-record/{id}"
     fun callRecord(id: String) = "call-record/$id"
@@ -86,6 +88,7 @@ private object Route {
     fun summaries(cid: String) = "summaries/$cid"
     fun worldBook(id: String) = "worldbook/$id"
     fun stickers(kind: String, cid: String = "-") = "stickers/$kind/$cid"
+    fun charStickers(cid: String) = "char-stickers/$cid"
 }
 
 /** 页面之间怎么跳，只在这里管。点通知进来时会直接跳到对应角色的聊天。 */
@@ -184,7 +187,7 @@ fun AppNav(openChat: String?, onOpenChatHandled: () -> Unit) {
                 onClose = { nav.popBackStack() },
                 onDeleted = { nav.popBackStack(Route.CHATS, false) },
                 onOpenSummaries = { nav.navigate(Route.summaries(it)) },
-                onOpenStickers = { nav.navigate(Route.stickers(StickerKind.EXCLUSIVE, it)) }
+                onOpenStickers = { nav.navigate(Route.charStickers(it)) }
             )
         }
         composable(Route.GROUP_CREATE) {
@@ -203,7 +206,7 @@ fun AppNav(openChat: String?, onOpenChatHandled: () -> Unit) {
                 id = id,
                 onClose = { nav.popBackStack() },
                 onDeleted = { nav.popBackStack(Route.CHATS, false) },
-                onOpenStickers = { nav.navigate(Route.stickers(StickerKind.EXCLUSIVE, it)) },
+                onOpenStickers = { nav.navigate(Route.charStickers(it)) },
                 onOpenMembers = { nav.navigate(Route.groupMembers(it)) },
                 onOpenSummaries = { nav.navigate(Route.summaries(it)) }
             )
@@ -220,6 +223,10 @@ fun AppNav(openChat: String?, onOpenChatHandled: () -> Unit) {
             val kind = entry.arguments?.getString("kind") ?: return@composable
             val cid = entry.arguments?.getString("cid")?.takeIf { it != "-" }.orEmpty()
             StickerLibraryScreen(kind = kind, cid = cid)
+        }
+        composable(Route.CHAR_STICKERS) { entry ->
+            val cid = entry.arguments?.getString("cid") ?: return@composable
+            CharStickerScreen(cid = cid, onClose = { nav.popBackStack() })
         }
         composable(Route.SETTINGS) {
             SettingsScreen(

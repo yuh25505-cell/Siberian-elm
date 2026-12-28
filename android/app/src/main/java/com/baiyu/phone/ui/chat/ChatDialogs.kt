@@ -105,6 +105,8 @@ fun MessageMenu(
                 Unit
             })
             add("撤回" to onRecall)
+        } else if (m.type == MessageType.TRANSFER && m.status == MessageStatus.DONE) {
+            add("编辑消息" to { editing = true })
         } else if (m.status == MessageStatus.ERROR) {
             add("复制文本" to onCopy)
         }
