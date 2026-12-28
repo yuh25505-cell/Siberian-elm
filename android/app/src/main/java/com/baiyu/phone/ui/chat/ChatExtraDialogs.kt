@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,6 +29,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -42,10 +44,12 @@ import androidx.compose.ui.window.DialogProperties
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialogFrame
 
-/** 拍一拍：可以不填后缀，直接拍。 */
+/** 拍一拍：可以不填后缀，直接拍。弹出来的时候屏幕抖一下。 */
 @Composable
 fun PatDialog(name: String, onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
     var suffix by remember { mutableStateOf("") }
+    val view = LocalView.current
+    LaunchedEffect(Unit) { shakeScreen(view) }
     AppleDialogFrame(
         onDismiss = onDismiss,
         actions = listOf(

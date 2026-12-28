@@ -83,14 +83,13 @@ class ChatViewModel(private val app: BaiyuApp, private val cid: String) : ViewMo
 
     /**
      * 标题：平时是备注名或角色名（群聊是“群名(人数)”，人数含我自己）；
-     * 等待回复时显示“对方正在输入...”（群聊“成员正在输入...”），线下模式显示“对方正在赴约中...”。
+     * 单聊等待回复时显示“对方正在输入...”，线下模式显示“对方正在赴约中...”；群聊的输入提示在消息底部。
      */
     val title = combine(character, repo.isBusy(cid), LookStore.get(app).value) { c, b, looks ->
         when {
             c == null -> ""
             b && c.offlineEnabled -> "对方正在赴约中..."
-            b && c.isGroup -> "成员正在输入..."
-            b -> "对方正在输入..."
+            b && !c.isGroup -> "对方正在输入..."
             c.isGroup -> "${c.name}(${c.members.split(',').count { it.isNotBlank() } + 1})"
             else -> Remark.of(looks.picks, c)
         }

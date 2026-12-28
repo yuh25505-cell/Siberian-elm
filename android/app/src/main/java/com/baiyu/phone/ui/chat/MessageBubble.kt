@@ -1,5 +1,7 @@
 package com.baiyu.phone.ui.chat
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -50,6 +54,7 @@ import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.RoleTag
 import com.baiyu.phone.ui.components.RoleTagData
 import com.baiyu.phone.ui.components.StickerImage
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -68,6 +73,7 @@ data class Speaker(
  * 投票卡片点选项投票、点底部按钮结束或看结果，撤回提示弹出原文；
  * 对方的语音条点一下会连着后面同一个人的语音条一起展开并念出来，再点一下全部收起；
  * 长按：弹出消息菜单；多选模式下点一下：选中或取消选中。线下模式的叙事显示成整宽卡片。
+ * 正在等回复时：群聊在底部显示“成员们正在输入...”，单聊不占位（顶栏已经在提示）。
  * speaker 不为空时（群聊里成员说的话），气泡上面带名字和身份标签。气泡两边都带头像和头像框，点对方头像拍一拍。
  * myName 是我在群里的名字（红包、投票卡片用它判断“我领了/我投了”）。
  */
@@ -89,6 +95,18 @@ fun MessageBubble(
     onInviteTap: () -> Unit = {}
 ) {
     if (m.type == MessageType.INNER_VOICE || m.type == MessageType.SUMMARY || m.type == MessageType.HINT) return
+    if (m.status == MessageStatus.PENDING && m.content.isEmpty()) {
+        SideEffect { FreshReply.expect(m) }
+        if (speaker != null) {
+            Text(
+                "成员们正在输入...",
+                fontSize = 16.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 10.dp, end = 10.dp, bottom = 10.dp)
+            )
+        }
+        return
+    }
     var open by remember { mutableStateOf(false) }
     var showRecall by remember { mutableStateOf(false) }
     val view = LocalView.current
@@ -121,17 +139,30 @@ fun MessageBubble(
         }
         Box(Modifier.weight(1f)) {
             when (m.type) {
-                MessageType.RECALLED -> CenterNotice(
-                    m.content,
-                    { if (selecting) onTap() else if (m.extra.isNotBlank()) showRecall = true },
-                    onLongPress
-                )
+                MessageType.RECALLED -> {
+                    // 对方刚发完就撤回：先让我看一眼原消息，再缩小淡出变成撤回提示。
+                    var peek by remember(m.id, m.type) {
+                        mutableStateOf(m.extra.isNotBlank() && FreshReply.take(m))
+                    }
+                    if (peek) {
+                        RecallFade({ peek = false }) {
+                            SideBubble(
+                                m.copy(type = MessageType.TEXT, content = m.extra, extra = ""),
+                                false, {}, {}, speaker, selecting, myName, onAvatarTap
+                            )
+                        }
+                    } else {
+                        CenterNotice(
+                            m.content,
+                            { if (selecting) onTap() else if (m.extra.isNotBlank()) showRecall = true },
+                            onLongPress
+                        )
+                    }
+                }
                 MessageType.PAT -> {
                     // 对方刚拍过来的那一下，屏幕抖一下；翻旧记录不抖。
-                    if (m.role != "user") {
-                        LaunchedEffect(m.id) {
-                            if (System.currentTimeMillis() - m.createdAt < 3000) shakeScreen(view)
-                        }
+                    LaunchedEffect(m.id, m.type) {
+                        if (FreshReply.take(m)) shakeScreen(view)
                     }
                     CenterNotice(m.content, tap, onLongPress)
                 }
@@ -185,6 +216,24 @@ fun MessageBubble(
             actions = listOf(AppleAction("好", AppleAction.Style.Bold) { showRecall = false })
         )
     }
+}
+
+/** 原消息停 1.5～2.5 秒，再用 0.3 秒缩小淡出（和网页版一样）。 */
+@Composable
+private fun RecallFade(onDone: () -> Unit, content: @Composable () -> Unit) {
+    val left = remember { Animatable(1f) }
+    LaunchedEffect(Unit) {
+        delay((1500L..2500L).random())
+        left.animateTo(0f, tween(300))
+        onDone()
+    }
+    Box(
+        Modifier.graphicsLayer {
+            alpha = left.value
+            scaleX = 0.8f + 0.2f * left.value
+            scaleY = 0.8f + 0.2f * left.value
+        }
+    ) { content() }
 }
 
 /** 撤回的文字消息看原文；别的类型只说撤回的是什么。 */
@@ -248,7 +297,6 @@ private fun SideBubble(
     var reading by remember { mutableStateOf(false) }
     var describing by remember { mutableStateOf(false) }
     var patName by remember { mutableStateOf<String?>(null) }
-    val view = LocalView.current
     val app = LocalContext.current.applicationContext as BaiyuApp
     val scope = rememberCoroutineScope()
     val look = LocalChatLook.current
@@ -302,7 +350,6 @@ private fun SideBubble(
             BubbleAvatar(
                 m, speaker, myName,
                 Modifier.clickable(enabled = !selecting) {
-                    shakeScreen(view)
                     if (showSpeaker) {
                         onAvatarTap()
                     } else {
