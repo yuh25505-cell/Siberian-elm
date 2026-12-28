@@ -30,6 +30,10 @@ interface CharacterDao {
     @Query("UPDATE characters SET name = :name, aiPersona = :persona WHERE id = :id")
     suspend fun editMember(id: String, name: String, persona: String)
 
+    /** 只改群的管理信息。 */
+    @Query("UPDATE characters SET groupMeta = :meta WHERE id = :id")
+    suspend fun setGroupMeta(id: String, meta: String)
+
     @Query("UPDATE characters SET lastPreview = CASE WHEN :preview LIKE '[SEND_LOCATION]%' THEN '[位置]' ELSE :preview END, updatedAt = :at WHERE id = :id")
     suspend fun touch(id: String, preview: String, at: Long)
 

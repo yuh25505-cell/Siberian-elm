@@ -87,7 +87,10 @@ fun GroupMembersScreen(id: String, onClose: () -> Unit) {
     val memberChars = memberIds.mapNotNull { mid -> all.firstOrNull { it.id == mid } }
     val items = buildList {
         add(MemberItem(GroupMeta.USER, me, looks.picks[LookStore.myAvatar(id)].orEmpty(), roleTags(meta, GroupMeta.USER)))
-        memberChars.forEach { add(MemberItem(it.id, meta.nick(it.id, it.name), it.avatarPath, roleTags(meta, it.id))) }
+        memberChars.forEach {
+            val face = looks.picks[memberAvatarKey(id, it.id)]?.takeIf { p -> p.isNotBlank() } ?: it.avatarPath
+            add(MemberItem(it.id, meta.nick(it.id, it.name), face, roleTags(meta, it.id)))
+        }
     }.sortedBy { if (meta.isOwner(it.id)) 0 else if (meta.isAdmin(it.id)) 1 else 2 }
     val iOwner = meta.isOwner(GroupMeta.USER)
     val iAdmin = meta.isAdmin(GroupMeta.USER)
@@ -129,7 +132,12 @@ fun GroupMembersScreen(id: String, onClose: () -> Unit) {
         if (!isMe && !targetOwner && (iOwner || (iAdmin && !targetAdmin))) {
             ops.add(
                 Op("踢出", "移出群聊", true) {
-                    confirm = Confirm("移出成员", "确定要将“${p.shown}”移出群聊吗？", "移出") { vm.kick(p.id) }
+                    confirm = Confirm("移出成员", "确定要将“${p.shown}”移出群聊吗？", "移出") {
+                        vm.kick(p.id)
+                        // 移出后把群里单独换的头像也清掉
+                        val key = memberAvatarKey(id, p.id)
+                        if (looks.picks[key].orEmpty().isNotBlank()) LookStore.get(app).pick(key, "")
+                    }
                 }
             )
         }
@@ -163,12 +171,11 @@ fun GroupMembersScreen(id: String, onClose: () -> Unit) {
     }
 
     picked?.let { p ->
-        // 群里单独建的成员才能改名字、人设、头像，好友的资料不在这里改
-        val own = memberChars.firstOrNull { it.id == p.id && NpcMembers.isMember(it) }
-        val edit = if (own == null) emptyList() else listOf(
+        val target = memberChars.firstOrNull { it.id == p.id }
+        val edit = if (target == null) emptyList() else listOf(
             AppleAction("编辑资料") {
                 picked = null
-                editing = own
+                editing = target
             }
         )
         val actions = edit + opsFor(p).map { op ->
@@ -181,7 +188,13 @@ fun GroupMembersScreen(id: String, onClose: () -> Unit) {
     }
 
     editing?.let { member ->
-        MemberEditDialog(member, memberChars.filter { it.id != member.id }.map { it.name }.toSet()) { editing = null }
+        MemberEditDialog(
+            groupId = id,
+            meta = meta,
+            member = member,
+            isNpc = NpcMembers.isMember(member),
+            takenNames = memberChars.filter { it.id != member.id }.map { it.name }.toSet()
+        ) { editing = null }
     }
 
     ask?.let { a ->

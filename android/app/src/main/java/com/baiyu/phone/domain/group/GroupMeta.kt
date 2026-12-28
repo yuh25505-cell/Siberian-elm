@@ -5,7 +5,7 @@ import org.json.JSONObject
 
 /**
  * 群里的管理信息，存成一段文字放在群的 groupMeta 里。
- * 谁是群主、谁是管理员、谁被禁言、每个人的头衔、成员的群昵称；用 id 区分人，我自己的 id 固定是 "user"。
+ * 谁是群主、谁是管理员、谁被禁言、每个人的头衔、成员的群昵称和群里单独的人设；用 id 区分人，我自己的 id 固定是 "user"。
  * 没存过就是默认：我是群主，其他都是空的。
  */
 data class GroupMeta(
@@ -13,7 +13,8 @@ data class GroupMeta(
     val admins: Set<String> = emptySet(),
     val muted: Set<String> = emptySet(),
     val titles: Map<String, String> = emptyMap(),
-    val nicks: Map<String, String> = emptyMap()
+    val nicks: Map<String, String> = emptyMap(),
+    val personas: Map<String, String> = emptyMap()
 ) {
     fun isOwner(id: String): Boolean = id == owner
 
@@ -26,6 +27,9 @@ data class GroupMeta(
 
     /** 成员在群里显示的名字：设过群昵称用群昵称，否则用本名。 */
     fun nick(id: String, fallback: String): String = nicks[id]?.takeIf { it.isNotBlank() } ?: fallback
+
+    /** 成员在这个群里单独的人设；没改过是 null。 */
+    fun persona(id: String): String? = personas[id]?.takeIf { it.isNotBlank() }
 
     fun withAdmin(id: String, on: Boolean) = copy(admins = if (on) admins + id else admins - id)
 
@@ -41,6 +45,11 @@ data class GroupMeta(
         return copy(nicks = if (t.isEmpty()) nicks - id else nicks + (id to t))
     }
 
+    fun withPersona(id: String, text: String): GroupMeta {
+        val t = text.trim()
+        return copy(personas = if (t.isEmpty()) personas - id else personas + (id to t))
+    }
+
     /** 转让群主：新群主同时成为管理员，和网页版一致。 */
     fun withOwner(id: String) = copy(owner = id, admins = admins + id)
 
@@ -49,7 +58,8 @@ data class GroupMeta(
         admins = admins - id,
         muted = muted - id,
         titles = titles - id,
-        nicks = nicks - id
+        nicks = nicks - id,
+        personas = personas - id
     )
 
     fun encode(): String = JSONObject()
@@ -58,6 +68,7 @@ data class GroupMeta(
         .put("muted", JSONArray(muted.toList()))
         .put("titles", JSONObject(titles))
         .put("nicks", JSONObject(nicks))
+        .put("personas", JSONObject(personas))
         .toString()
 
     companion object {
@@ -72,7 +83,8 @@ data class GroupMeta(
                     admins = strings(o.optJSONArray("admins")),
                     muted = strings(o.optJSONArray("muted")),
                     titles = strMap(o.optJSONObject("titles")),
-                    nicks = strMap(o.optJSONObject("nicks"))
+                    nicks = strMap(o.optJSONObject("nicks")),
+                    personas = strMap(o.optJSONObject("personas"))
                 )
             } catch (_: Exception) {
                 GroupMeta()
