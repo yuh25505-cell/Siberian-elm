@@ -1,5 +1,8 @@
 package com.baiyu.phone.ui.groups
 
+import androidx.compose.material3.Surface
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Dialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,7 +31,6 @@ import com.baiyu.phone.BaiyuApp
 import com.baiyu.phone.data.settings.LookStore
 import com.baiyu.phone.domain.group.GroupMeta
 import com.baiyu.phone.ui.components.AppleAction
-import com.baiyu.phone.ui.components.AppleChoiceDialog
 import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.AppleInputDialog
 import com.baiyu.phone.ui.components.AppleProgressDialog
@@ -239,15 +241,28 @@ fun GroupMembersScreen(id: String, onClose: () -> Unit) {
     if (vm.generating) AppleProgressDialog("生成中")
 
     if (adding) {
-        AppleChoiceDialog(
-            title = "添加成员",
-            options = all.filter { !it.isGroup && it.id !in memberIds }.map { it.id to it.name },
-            selected = emptySet(),
-            multi = true,
-            emptyText = "没有可以添加的角色",
-            onConfirm = { vm.add(it); adding = false },
-            onDismiss = { adding = false }
-        )
+        var picked by remember { mutableStateOf(setOf<String>()) }
+        var nobody by remember { mutableStateOf(false) }
+        Dialog(onDismissRequest = { adding = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(Modifier.fillMaxSize()) {
+                ContactPickerPage(
+                    people = all.filter { !it.isGroup && it.id !in memberIds },
+                    picked = picked,
+                    emptyText = "没有更多可以邀请的联系人了。",
+                    onToggle = { picked = if (it in picked) picked - it else picked + it },
+                    onCancel = { adding = false },
+                    onDone = { if (picked.isEmpty()) nobody = true else { vm.add(picked); adding = false } }
+                )
+            }
+        }
+        if (nobody) {
+            AppleDialog(
+                title = "提示",
+                message = "请至少选择一个要添加的联系人。",
+                onDismiss = { nobody = false },
+                actions = listOf(AppleAction("好", AppleAction.Style.Bold) { nobody = false })
+            )
+        }
     }
 
     vm.notice?.let { msg ->

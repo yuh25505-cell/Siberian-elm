@@ -73,6 +73,7 @@ import com.baiyu.phone.ui.characters.SparkBadges
 import com.baiyu.phone.ui.chat.PatDialog
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
+import com.baiyu.phone.ui.components.AppleInputDialog
 import com.baiyu.phone.ui.components.Avatar
 import com.baiyu.phone.ui.components.HeaderBack
 import com.baiyu.phone.ui.components.HeaderIconButton
@@ -157,7 +158,7 @@ private fun SwipeRow(
 fun CharacterListScreen(
     onOpenChat: (String) -> Unit,
     @Suppress("UNUSED_PARAMETER") onOpenSettings: () -> Unit,
-    onCreateCharacter: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onCreateCharacter: () -> Unit,
     onCreateGroup: () -> Unit,
     onEditCharacter: (String) -> Unit,
     onEditGroup: (String) -> Unit
@@ -182,6 +183,7 @@ fun CharacterListScreen(
     var deleting by remember { mutableStateOf<CharacterEntity?>(null) }
     var patFor by remember { mutableStateOf<CharacterEntity?>(null) }
     var importFailed by remember { mutableStateOf(false) }
+    var creating by remember { mutableStateOf(false) }
     var showSpace by remember { mutableStateOf(false) }
     var showFavorites by remember { mutableStateOf(false) }
     var showMemories by remember { mutableStateOf(false) }
@@ -336,7 +338,7 @@ fun CharacterListScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                     HeaderIconButton(onCreateGroup) { StrokeIcon(GROUP_ICON, 24.dp, accent) }
                     HeaderIconButton({ picker.launch(arrayOf("*/*")) }) { StrokeIcon(IMPORT_ICON, 22.dp, accent) }
-                    HeaderIconButton(onCreateCharacter) {
+                    HeaderIconButton({ creating = true }) {
                         Text("+", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = accent)
                     }
                 }
@@ -478,6 +480,17 @@ fun CharacterListScreen(
                     vm.delete(c.id)
                 }
             )
+        )
+    }
+
+    if (creating) {
+        AppleInputDialog(
+            title = "创建新聊天",
+            message = "请输入Ta的名字",
+            initial = "",
+            confirmText = "确定",
+            onConfirm = { text -> creating = false; if (text.isNotBlank()) vm.createChat(text.trim()) },
+            onDismiss = { creating = false }
         )
     }
 
