@@ -28,8 +28,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.baiyu.phone.BaiyuApp
+import com.baiyu.phone.data.entity.CharacterEntity
 import com.baiyu.phone.data.settings.LookStore
 import com.baiyu.phone.domain.group.GroupMeta
+import com.baiyu.phone.domain.group.NpcMembers
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.AppleInputDialog
@@ -71,6 +73,7 @@ fun GroupMembersScreen(id: String, onClose: () -> Unit) {
     var asking by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf(false) }
     var newName by remember { mutableStateOf<String?>(null) }
+    var editing by remember { mutableStateOf<CharacterEntity?>(null) }
 
     val g = group
     if (g == null) {
@@ -160,13 +163,25 @@ fun GroupMembersScreen(id: String, onClose: () -> Unit) {
     }
 
     picked?.let { p ->
-        val actions = opsFor(p).map { op ->
+        // 群里单独建的成员才能改名字、人设、头像，好友的资料不在这里改
+        val own = memberChars.firstOrNull { it.id == p.id && NpcMembers.isMember(it) }
+        val edit = if (own == null) emptyList() else listOf(
+            AppleAction("编辑资料") {
+                picked = null
+                editing = own
+            }
+        )
+        val actions = edit + opsFor(p).map { op ->
             AppleAction(op.long, if (op.danger) AppleAction.Style.Destructive else AppleAction.Style.Normal) {
                 picked = null
                 op.run()
             }
         } + AppleAction("取消") { picked = null }
         AppleDialog(title = p.shown, onDismiss = { picked = null }, actions = actions)
+    }
+
+    editing?.let { member ->
+        MemberEditDialog(member, memberChars.filter { it.id != member.id }.map { it.name }.toSet()) { editing = null }
     }
 
     ask?.let { a ->
