@@ -4,23 +4,26 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -68,52 +71,97 @@ internal object LocationCodec {
     }
 }
 
-private val UserPin = Color(0xFF007AFF)
-private val AiPin = Color(0xFFFF2D55)
+private val UserPin = Color(0xFF4CAF50)
+private val AiPin = Color(0xFFFF5252)
 
-/** 聊天里的定位卡片：上面是路线图，下面是两个人的位置和距离。 */
+/** 聊天里的定位卡片：上面是网格地图，下面是两个人的位置和距离。 */
 @Composable
-internal fun LocationBody(l: LocationInfo, fromUser: Boolean, myName: String) {
+internal fun LocationBody(l: LocationInfo, fromUser: Boolean, myName: String, textColor: Color? = null) {
     val app = LocalContext.current.applicationContext as BaiyuApp
-    val colors = MaterialTheme.colorScheme
+    val web = webCardColors()
+    val main = textColor ?: web.title
     val cid = AppState.openChatId
     val aiName by produceState("Ta", cid) {
         if (cid != null) app.db.characterDao().get(cid)?.let { value = it.name }
     }
     val userPlace = if (fromUser) l.mine else l.theirs
     val aiPlace = if (fromUser) l.theirs else l.mine
-    Column(Modifier.width(220.dp)) {
+
+    @Composable
+    fun place(name: String, value: String) {
+        Text(
+            buildAnnotatedString {
+                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append("$name: ") }
+                append(value)
+            },
+            color = main,
+            fontSize = 13.sp,
+            lineHeight = 21.sp
+        )
+    }
+
+    Column(Modifier.width(230.dp)) {
         RouteMap(userPlace.isNotBlank(), aiPlace.isNotBlank(), l.points)
-        if (aiPlace.isNotBlank()) Text("$aiName: $aiPlace", color = colors.onSurface, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
-        if (userPlace.isNotBlank()) Text("$myName: $userPlace", color = colors.onSurface, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
-        HorizontalDivider(Modifier.padding(vertical = 8.dp))
-        Text("相距 ${l.distance}", color = colors.onSurfaceVariant, fontSize = 12.sp)
+        Column(Modifier.padding(12.dp)) {
+            if (aiPlace.isNotBlank()) place(aiName, aiPlace)
+            if (userPlace.isNotBlank()) place(myName, userPlace)
+            Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(1.dp).background(web.line))
+            Text(
+                "相距 ${l.distance}",
+                color = textColor?.copy(alpha = 0.7f) ?: web.sub,
+                fontSize = 12.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+            )
+        }
     }
 }
 
 @Composable
 private fun RouteMap(hasUser: Boolean, hasAi: Boolean, points: List<String>) {
-    val colors = MaterialTheme.colorScheme
+    val dark = webDark()
     val measurer = rememberTextMeasurer()
-    val labelStyle = TextStyle(color = colors.onSurface, fontSize = 10.sp)
+    val labelStyle = TextStyle(
+        color = if (dark) Color(0xFFD1D1D6) else Color(0xFF555555),
+        fontSize = 10.sp,
+        fontWeight = FontWeight.Medium
+    )
     val paw = TextStyle(fontSize = 11.sp)
-    Canvas(
-        Modifier.fillMaxWidth().height(90.dp).clip(RoundedCornerShape(10.dp)).background(colors.background)
-    ) {
+    val ground = if (dark) Color(0xFF232325) else Color(0xFFF0F2F5)
+    val grid = if (dark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.05f)
+    Canvas(Modifier.fillMaxWidth().height(90.dp).background(ground)) {
+        val step = 20.dp.toPx()
+        var gx = 0f
+        while (gx < size.width) {
+            drawLine(grid, Offset(gx, 0f), Offset(gx, size.height), 1.dp.toPx())
+            gx += step
+        }
+        var gy = 0f
+        while (gy < size.height) {
+            drawLine(grid, Offset(0f, gy), Offset(size.width, gy), 1.dp.toPx())
+            gy += step
+        }
         val sx = size.width / 230f
         val sy = size.height / 90f
-        val path = Path().apply {
-            moveTo(20 * sx, 45 * sy)
-            if (points.isEmpty()) quadraticTo(115 * sx, 10 * sy, 210 * sx, 45 * sy)
-            else cubicTo(80 * sx, 70 * sy, 150 * sx, 20 * sy, 210 * sx, 45 * sy)
+        if (points.isNotEmpty()) {
+            val path = Path().apply {
+                moveTo(20 * sx, 45 * sy)
+                cubicTo(80 * sx, 70 * sy, 150 * sx, 20 * sy, 210 * sx, 45 * sy)
+            }
+            drawPath(
+                path,
+                Color(0xCCB4B4B4),
+                style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())))
+            )
         }
-        drawPath(
-            path,
-            colors.outline,
-            style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())))
-        )
-        if (hasUser) drawCircle(UserPin, 6.dp.toPx(), Offset(20 * sx, 45 * sy))
-        if (hasAi) drawCircle(AiPin, 6.dp.toPx(), Offset(210 * sx, 45 * sy))
+
+        fun pin(color: Color, x: Float) {
+            val at = Offset(x * sx, 45 * sy)
+            drawCircle(Color.White, 7.dp.toPx(), at)
+            drawCircle(color, 5.dp.toPx(), at)
+        }
+        if (hasUser) pin(UserPin, 20f)
+        if (hasAi) pin(AiPin, 210f)
 
         fun label(text: String, style: TextStyle, x: Float, y: Float) {
             val result = measurer.measure(

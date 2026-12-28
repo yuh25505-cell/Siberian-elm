@@ -1,11 +1,17 @@
 package com.baiyu.phone.ui.chat
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,21 +63,46 @@ internal object ShareLinkCodec {
         "[分享链接] 来源：${l.source.ifBlank { "未知" }}\n标题：${l.title}\n摘要：${l.description}\n正文：${l.content}"
 }
 
-/** 聊天气泡里的链接卡片。 */
+/** 聊天气泡里的链接卡片。textColor 是页面模板写的字色。 */
 @Composable
-internal fun ShareLinkBody(l: ShareLink) {
+internal fun ShareLinkBody(l: ShareLink, textColor: Color? = null) {
     if (isGiftCard(l)) {
         GiftCardBody(l)
         return
     }
-    val colors = MaterialTheme.colorScheme
-    Column(Modifier.width(220.dp)) {
-        Text(l.title, color = colors.onSurface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        if (l.description.isNotBlank()) {
-            Text(l.description, color = colors.onSurfaceVariant, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+    val web = webCardColors()
+    val main = textColor ?: web.title
+    val sub = textColor?.copy(alpha = 0.7f) ?: web.sub
+    Column(Modifier.width(186.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            l.title.ifBlank { "无标题" },
+            color = main,
+            fontSize = 15.sp,
+            lineHeight = 21.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            l.description.ifBlank { "点击查看详情..." },
+            color = sub,
+            fontSize = 13.sp,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis
+        )
+        Row(
+            Modifier.padding(top = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Canvas(Modifier.size(14.dp)) {
+                val w = 1.3.dp.toPx()
+                drawCircle(sub, radius = (size.minDimension - w) / 2, style = Stroke(w))
+                drawLine(sub, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), w)
+                drawOval(sub, Offset(size.width * 0.3f, w / 2), Size(size.width * 0.4f, size.height - w), style = Stroke(w))
+            }
+            Text(l.source.ifBlank { "链接分享" }, color = sub, fontSize = 12.sp)
         }
-        HorizontalDivider(Modifier.padding(vertical = 8.dp))
-        Text(l.source.ifBlank { "链接" }, color = colors.onSurfaceVariant, fontSize = 12.sp)
     }
 }
 

@@ -28,17 +28,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.baiyu.phone.data.entity.MessageEntity
 import com.baiyu.phone.data.entity.MessageStatus
 import com.baiyu.phone.data.entity.MessageType
 import com.baiyu.phone.domain.reply.Quote
 import com.baiyu.phone.domain.reply.QuoteCodec
 import com.baiyu.phone.domain.template.CardKind
+import com.baiyu.phone.ui.components.AppleAction
+import com.baiyu.phone.ui.components.AppleDialog
 import com.baiyu.phone.ui.components.RoleTag
 import com.baiyu.phone.ui.components.RoleTagData
 import com.baiyu.phone.ui.components.StickerImage
@@ -56,7 +60,7 @@ data class Speaker(
 )
 
 /**
- * 一条消息。平时点一下：语音/图片展开或收起文字，转账卡片触发收款，红包卡片触发领取或看详情，
+ * 一条消息。平时点一下：语音展开或收起文字，描述的照片弹出描述，转账卡片触发收款，红包卡片触发领取或看详情，
  * 投票卡片点选项投票、点底部按钮结束或看结果；
  * 对方的语音条点一下会连着后面同一个人的语音条一起展开并念出来，再点一下全部收起；
  * 长按：弹出消息菜单；多选模式下点一下：选中或取消选中。线下模式的叙事显示成整宽卡片。
@@ -113,49 +117,26 @@ fun MessageBubble(
             when (m.type) {
                 MessageType.RECALLED, MessageType.PAT, MessageType.NARRATIVE, MessageType.SYSTEM, MessageType.STATUS ->
                     CenterNotice(m.content, tap, onLongPress)
-                MessageType.LOVERS_INVITE -> InviteCard(m, { if (selecting) onTap() else onInviteTap() }, onLongPress)
-                MessageType.LOVERS_DISCONNECT -> DisconnectCard(m, { if (selecting) onTap() }, onLongPress)
+                MessageType.LOVERS_INVITE -> CardRow(m, speaker, myName) {
+                    InviteCard(m, { if (selecting) onTap() }, onLongPress)
+                }
+                MessageType.LOVERS_DISCONNECT -> CardRow(m, speaker, myName) {
+                    DisconnectCard(m, { if (selecting) onTap() }, onLongPress)
+                }
                 MessageType.WAIMAI -> WaimaiRow(m, speaker, myName, selecting, onTap, onLongPress)
                 MessageType.OFFLINE -> OfflineCard(m.content, tap, onLongPress)
-                MessageType.ELEME -> Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
+                MessageType.ELEME -> CardRow(m, speaker, myName) {
                     ElemeCard(m, { if (selecting) onTap() }, onLongPress)
-                    Spacer(Modifier.width(8.dp))
-                    BubbleAvatar(m, speaker, myName)
                 }
-                MessageType.KK_ITEM -> Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = if (m.role == "user") Arrangement.End else Arrangement.Start
-                ) {
-                    if (m.role != "user") {
-                        BubbleAvatar(m, speaker, myName)
-                        Spacer(Modifier.width(8.dp))
-                    }
+                MessageType.KK_ITEM -> CardRow(m, speaker, myName) {
                     KkShareCard(m, tap, onLongPress, openable = !selecting)
-                    if (m.role == "user") {
-                        Spacer(Modifier.width(8.dp))
-                        BubbleAvatar(m, speaker, myName)
-                    }
                 }
-                MessageType.TRANSFER -> Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = if (m.role == "user") Arrangement.End else Arrangement.Start
-                ) {
-                    if (m.role != "user") {
-                        BubbleAvatar(m, speaker, myName)
-                        Spacer(Modifier.width(8.dp))
-                    }
+                MessageType.TRANSFER -> CardRow(m, speaker, myName) {
                     TransferCard(
                         m = m,
                         onTap = { if (selecting) onTap() else onTransferTap() },
                         onLongPress = onLongPress
                     )
-                    if (m.role == "user") {
-                        Spacer(Modifier.width(8.dp))
-                        BubbleAvatar(m, speaker, myName)
-                    }
                 }
                 MessageType.RED_PACKET -> RedPacketRow(
                     m = m,
@@ -228,7 +209,8 @@ private fun SideBubble(
     val stickerImage = m.type == MessageType.STICKER && m.extra.isNotBlank()
     val realPhoto = (m.type == MessageType.IMAGE && isUser || m.type == MessageType.NAI_IMAGE) &&
         m.extra.startsWith("/")
-    val pictureOnly = stickerImage || realPhoto
+    val describedPhoto = (m.type == MessageType.IMAGE || m.type == MessageType.NAI_IMAGE) && !realPhoto
+    val pictureOnly = stickerImage || realPhoto || describedPhoto
     val showSpeaker = speaker != null && !isUser
     val link = remember(m.extra, m.type) {
         if (m.type == MessageType.TEXT) ShareLinkCodec.decode(m.extra) else null
@@ -236,7 +218,10 @@ private fun SideBubble(
     val location = remember(m.content, m.type) {
         if (m.type == MessageType.TEXT) LocationCodec.decode(m.content) else null
     }
+    val webCard = link != null || location != null
+    val gift = link != null && isGiftCard(link)
     var reading by remember { mutableStateOf(false) }
+    var describing by remember { mutableStateOf(false) }
     val look = LocalChatLook.current
     val theme = chatTheme(look.theme)
     val size = look.fontSize
@@ -252,25 +237,27 @@ private fun SideBubble(
         else -> null
     }
     val cardText = cardStyle?.text?.current()
+    val web = webCardColors()
     val borderColor = (cardStyle?.borderColor ?: styled.borderColor)?.current()
-    val borderWidth = cardStyle?.borderWidth ?: styled.borderWidth ?: 0
+    val borderWidth = cardStyle?.borderWidth ?: styled.borderWidth ?: if (webCard) 1 else 0
     val radius = cardStyle?.radius ?: styled.radius
     // 没改过圆角时用网页版的形状：靠头像的那个上角小一点。
     val corner = when {
         radius != null -> RoundedCornerShape(radius.dp)
-        link != null || location != null -> RoundedCornerShape(12.dp)
+        location != null || gift -> RoundedCornerShape(12.dp)
+        link != null -> RoundedCornerShape(10.dp)
         isUser -> RoundedCornerShape(topStart = 8.dp, topEnd = 2.dp, bottomEnd = 8.dp, bottomStart = 8.dp)
         else -> RoundedCornerShape(topStart = 2.dp, topEnd = 8.dp, bottomEnd = 8.dp, bottomStart = 8.dp)
     }
     val background = when {
         pictureOnly -> Color.Transparent
-        link != null || location != null -> cardStyle?.fill?.current() ?: colors.surface
+        webCard -> cardStyle?.fill?.current() ?: web.card
         isUser -> templateFill ?: theme?.mine ?: Color.White.copy(alpha = 0.75f)
         else -> templateFill ?: theme?.other ?: Color.White.copy(alpha = 0.7f)
     }
     val webText = Color(0xFF585858)
     val textColor = when {
-        link != null || location != null -> if (isUser) Color.White else colors.onSurface
+        webCard -> web.title
         isUser -> templateText ?: theme?.mineText ?: webText
         m.status == MessageStatus.ERROR -> colors.error
         else -> templateText ?: theme?.otherText ?: webText
@@ -291,6 +278,12 @@ private fun SideBubble(
     }
     val timeLabel: @Composable () -> Unit = {
         Text(time, fontSize = 11.sp, color = Color(0xFF999999), maxLines = 1, modifier = Modifier.padding(bottom = 5.dp))
+    }
+    val padH = if (pictureOnly || location != null || gift) 0.dp else 12.dp
+    val padV = when {
+        pictureOnly || location != null || gift -> 0.dp
+        link != null -> 12.dp
+        else -> 8.dp
     }
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -330,36 +323,39 @@ private fun SideBubble(
                             if (pictureOnly || borderWidth == 0) {
                                 Modifier
                             } else {
-                                Modifier.border(borderWidth.dp, borderColor ?: colors.outlineVariant, corner)
+                                Modifier.border(
+                                    borderWidth.dp,
+                                    borderColor ?: if (webCard) web.line else colors.outlineVariant,
+                                    corner
+                                )
                             }
                         )
                         .combinedClickable(
-                            onClick = { if (link != null && !selecting) reading = true else onTap() },
+                            onClick = {
+                                when {
+                                    selecting -> onTap()
+                                    link != null -> reading = true
+                                    describedPhoto -> describing = true
+                                    else -> onTap()
+                                }
+                            },
                             onLongClick = onLongPress
                         )
-                        .padding(
-                            horizontal = if (pictureOnly) 0.dp else 12.dp,
-                            vertical = if (pictureOnly) 0.dp else 8.dp
-                        )
+                        .padding(horizontal = padH, vertical = padV)
                 ) {
                     when (m.type) {
                         MessageType.VOICE -> {
-                            Revealable(
-                                title = "▶  ${(m.content.length / 3).coerceIn(1, 60)}″",
-                                detail = m.content,
-                                open = open,
-                                color = textColor
-                            )
+                            VoiceBar(m.content, open, textColor, isUser)
                             VoicePlayback(m)
                         }
                         MessageType.IMAGE, MessageType.NAI_IMAGE -> if (realPhoto) {
                             StickerImage(m.extra, 200.dp, Modifier.clip(RoundedCornerShape(10.dp)))
                         } else {
-                            Revealable(
-                                title = "🖼  图片",
-                                detail = m.content,
-                                open = open,
-                                color = textColor
+                            AsyncImage(
+                                model = DESCRIBED_PHOTO,
+                                contentDescription = "照片",
+                                contentScale = ContentScale.FillWidth,
+                                modifier = Modifier.width(180.dp).clip(RoundedCornerShape(12.dp))
                             )
                         }
                         MessageType.STICKER -> if (stickerImage) {
@@ -372,9 +368,9 @@ private fun SideBubble(
                             )
                         }
                         else -> if (link != null) {
-                            CardText(cardText) { ShareLinkBody(link) }
+                            ShareLinkBody(link, cardText)
                         } else if (location != null) {
-                            CardText(cardText) { LocationBody(location, isUser, myName) }
+                            LocationBody(location, isUser, myName, cardText)
                         } else {
                             Column {
                                 if (quote != null) QuoteBlock(quote, textColor)
@@ -397,6 +393,14 @@ private fun SideBubble(
         }
     }
     if (reading && link != null) ShareLinkReader(link) { reading = false }
+    if (describing) {
+        AppleDialog(
+            title = "照片描述",
+            message = m.content,
+            onDismiss = { describing = false },
+            actions = listOf(AppleAction("好", AppleAction.Style.Bold) { describing = false })
+        )
+    }
 }
 
 @Composable
@@ -416,23 +420,5 @@ private fun QuoteBlock(q: Quote, color: Color) {
             maxLines = 3,
             overflow = TextOverflow.Ellipsis
         )
-    }
-}
-
-/** 语音、图片：先显示一行，点一下展开文字内容，再点收起。 */
-@Composable
-private fun Revealable(title: String, detail: String, open: Boolean, color: Color) {
-    Column {
-        val size = LocalChatLook.current.fontSize
-        Text(text = title, color = color, fontSize = size.sp)
-        if (open) {
-            Text(
-                text = detail,
-                color = color,
-                fontSize = (size - 1).sp,
-                lineHeight = (size + 5).sp,
-                modifier = Modifier.padding(top = 6.dp)
-            )
-        }
     }
 }
