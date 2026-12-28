@@ -115,8 +115,9 @@ fun MessageBubble(
         }
         Box(Modifier.weight(1f)) {
             when (m.type) {
-                MessageType.RECALLED, MessageType.PAT, MessageType.NARRATIVE, MessageType.SYSTEM, MessageType.STATUS ->
+                MessageType.RECALLED, MessageType.PAT, MessageType.SYSTEM, MessageType.STATUS ->
                     CenterNotice(m.content, tap, onLongPress)
+                MessageType.NARRATIVE -> NarrativeNotice(m.content, tap, onLongPress)
                 MessageType.LOVERS_INVITE -> CardRow(m, speaker, myName) {
                     InviteCard(m, { if (selecting) onTap() }, onLongPress)
                 }
@@ -157,21 +158,6 @@ fun MessageBubble(
             }
         }
     }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun CenterNotice(text: String, onTap: () -> Unit, onLongPress: () -> Unit) {
-    Text(
-        text = text,
-        modifier = Modifier
-            .fillMaxWidth()
-            .combinedClickable(onClick = onTap, onLongClick = onLongPress)
-            .padding(vertical = 4.dp),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        fontSize = 13.sp,
-        textAlign = TextAlign.Center
-    )
 }
 
 /** 线下模式的叙事：整宽圆角卡片，左对齐，行距大一点方便读长段文字。 */

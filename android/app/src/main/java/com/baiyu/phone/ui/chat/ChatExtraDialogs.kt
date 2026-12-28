@@ -1,9 +1,17 @@
 package com.baiyu.phone.ui.chat
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -14,15 +22,23 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.baiyu.phone.ui.components.AppleAction
 import com.baiyu.phone.ui.components.AppleDialogFrame
 
@@ -112,5 +128,70 @@ internal fun DialogField(
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             modifier = Modifier.fillMaxWidth()
         )
+    }
+}
+
+/** 处理对方转账的弹窗：和网页版一样的粉色卡片，右上角叉掉，下面两个按钮。 */
+@Composable
+internal fun TransferActionDialog(
+    from: String,
+    onAccept: () -> Unit,
+    onDecline: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val dark = webDark()
+    val card = if (dark) Color(0xFF2C2C2E) else Color(0xFFFFF0F5)
+    val edge = if (dark) Color(0xFF5A3A48) else Color(0xFFFFCCE0)
+    val title = if (dark) Color(0xFFE79AB8) else Color(0xFFA35C7B)
+    val body = if (dark) Color(0xFFD1D1D6) else Color(0xFF555555)
+    val shape = RoundedCornerShape(20.dp)
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.width(290.dp).clip(shape).background(card).border(1.dp, edge, shape)) {
+            Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("请选择操作", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = title)
+                Text(
+                    buildAnnotatedString {
+                        append("你收到了来自 ")
+                        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(from) }
+                        append(" 的一笔转账。")
+                    },
+                    fontSize = 15.sp,
+                    lineHeight = 22.sp,
+                    color = body,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 15.dp, bottom = 25.dp)
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(15.dp)) {
+                    TransferAction("残忍拒绝", listOf(Color(0xFFC2C2C2), Color(0xFFA0A0A0)), Modifier.weight(1f), onDecline)
+                    TransferAction("开心收下", listOf(Color(0xFFFF85B3), Color(0xFFFF69B4)), Modifier.weight(1f), onAccept)
+                }
+            }
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(10.dp)
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.1f))
+                    .clickable(onClick = onDismiss),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("×", fontSize = 20.sp, color = title)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TransferAction(text: String, colors: List<Color>, modifier: Modifier, onClick: () -> Unit) {
+    Box(
+        modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(Brush.linearGradient(colors))
+            .clickable(onClick = onClick)
+            .padding(12.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
     }
 }

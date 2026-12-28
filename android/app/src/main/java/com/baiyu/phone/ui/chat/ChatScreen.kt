@@ -359,11 +359,15 @@ fun ChatScreen(
                                         } else {
                                             null
                                         }
-                                        Box(
+                                        // 和网页版一样：每天第一条消息上面显示日期时间（列表是倒着排的，下一个下标是更早的一条）
+                                        val older = if (index + 1 < items.itemCount) items.peek(index + 1) else null
+                                        val newDay = older == null || isNewDay(m.createdAt, older.createdAt)
+                                        Column(
                                             Modifier.fillMaxWidth().background(
                                                 if (m.id == flashId) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else Color.Transparent
                                             )
                                         ) {
+                                            if (newDay) DateStamp(m.createdAt)
                                             MessageBubble(
                                                 m = m,
                                                 selecting = selecting,
@@ -548,8 +552,9 @@ fun ChatScreen(
     if (photoInput) {
         AppleInputDialog(
             title = "发送照片",
+            message = "请用文字描述您要发送的照片：",
             initial = "",
-            confirmText = "发送",
+            confirmText = "确定",
             multiline = true,
             onConfirm = { text -> if (text.isNotBlank()) guard { vm.sendPhoto(text.trim()) }; photoInput = false },
             onDismiss = { photoInput = false }
@@ -639,23 +644,16 @@ fun ChatScreen(
     }
 
     transferMsg?.let { m ->
-        val info = TransferCodec.decode(m.extra)
-        val note = m.content.ifBlank { "无" }
-        AppleDialog(
-            title = "收到转账 ¥${info?.let { TransferCodec.money(it.amount) }.orEmpty()}",
-            message = "备注：$note",
-            onDismiss = { transferMsg = null },
-            actions = listOf(
-                AppleAction("收款", AppleAction.Style.Bold) {
-                    vm.respondTransfer(m, true)
-                    transferMsg = null
-                },
-                AppleAction("退还", AppleAction.Style.Destructive) {
-                    vm.respondTransfer(m, false)
-                    transferMsg = null
-                },
-                AppleAction("取消") { transferMsg = null }
-            )
+        val from = if (isGroup) {
+            members[m.sender]?.let { meta.nick(it.id, it.name) } ?: "成员"
+        } else {
+            vm.characterName()
+        }
+        TransferActionDialog(
+            from = from,
+            onAccept = { vm.respondTransfer(m, true); transferMsg = null },
+            onDecline = { vm.respondTransfer(m, false); transferMsg = null },
+            onDismiss = { transferMsg = null }
         )
     }
 
