@@ -63,6 +63,10 @@ private class ShareText(
 fun KkShareCard(m: MessageEntity, onTap: () -> Unit, onLongPress: () -> Unit, openable: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     val info = remember(m.extra) { runCatching { JSONObject(m.extra) }.getOrDefault(JSONObject()) }
+    if (info.has("ratingType")) {
+        DateChatCard(m, info, onTap, onLongPress, openable)
+        return
+    }
     val head = info.optString("head").ifBlank { "🔍 查岗线索：${info.optString("item")}" }
     val payId = info.optString("payId")
     val foot = if (payId.isBlank()) {

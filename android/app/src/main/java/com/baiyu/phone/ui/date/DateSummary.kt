@@ -38,14 +38,8 @@ import org.json.JSONObject
 /** 把约会记录发进聊天：聊天里显示卡片，点开看全部，AI 能读到全文。 */
 private suspend fun shareDateCard(app: BaiyuApp, r: DateRecord) {
     val story = r.story.joinToString("\n")
-    val lines = JSONArray()
-    r.story.forEach {
-        val mine = it.startsWith("【你的选择】: ")
-        val text = it.removePrefix("【你的选择】: ").removePrefix("【旁白】: ")
-        lines.put(JSONObject().put("n", if (mine) "我" else "旁白").put("t", text).put("u", mine))
-    }
-    val card = JSONObject().put("head", r.rating).put("meta", r.sceneName)
-        .put("content", "和${r.charName}的约会").put("foot", "约会记录").put("record", lines)
+    val card = JSONObject().put("ratingType", r.ratingType).put("rating", r.rating)
+        .put("sceneName", r.sceneName).put("charName", r.charName).put("story", JSONArray(r.story))
     val text = "[约会记录]\n约会场所: ${r.sceneName}\n约会评级: ${r.rating}\n--------------------\n$story"
     val now = System.currentTimeMillis()
     app.db.withTransaction {

@@ -21,6 +21,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -38,7 +39,8 @@ fun AppleInputDialog(
     onDismiss: () -> Unit,
     multiline: Boolean = false,
     allowBlank: Boolean = title == "编辑对方状态",
-    preview: (@Composable () -> Unit)? = null
+    preview: (@Composable () -> Unit)? = null,
+    message: String? = null
 ) {
     var text by remember { mutableStateOf(initial) }
     val focus = remember { FocusRequester() }
@@ -57,6 +59,9 @@ fun AppleInputDialog(
         )
     ) {
         Text(text = title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        if (message != null) {
+            Text(text = message, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp))
+        }
         preview?.invoke()
         Box(
             modifier = Modifier
